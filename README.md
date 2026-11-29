@@ -7,14 +7,14 @@
 **专为分子生物学与湿实验科研打造的原生 macOS 全栈工作台**  
 *分子克隆引物设计 · 环形质粒与双链图谱 · Sanger 四色峰图 · 16-bit WB / 凝胶 / qPCR 定量 · 三维蛋白口袋与 AI MCP 协同*
 
-[![Version](https://img.shields.io/badge/Release-v20261120-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/xin67/Labworker/releases/tag/v20261120)
-[![macOS](https://img.shields.io/badge/macOS-14.0%2B%20Sonoma%20%7C%20Liquid%20Glass-1D1D1F?style=for-the-badge)](https://github.com/xin67/Labworker/releases/tag/v20261120)
+[![Version](https://img.shields.io/badge/Release-v20261129-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/xin67/Labworker/releases/tag/v20261129)
+[![macOS](https://img.shields.io/badge/macOS-14.0%2B%20Sonoma%20%7C%20Liquid%20Glass-1D1D1F?style=for-the-badge)](https://github.com/xin67/Labworker/releases/tag/v20261129)
 [![Swift](https://img.shields.io/badge/Swift-6.0%2B%20%7C%20Zero%203rd--Party%20Deps-F05138?style=for-the-badge&logo=swift&logoColor=white)](#-架构设计与协同工作流)
 [![MCP](https://img.shields.io/badge/MCP%20Tools-23%20Ready-30D158?style=for-the-badge)](#-ai-智能体协同)
 [![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-D93F0B?style=for-the-badge)](LICENSE)
 [![Commercial Use](https://img.shields.io/badge/Commercial%20Use-Prohibited-E5484D?style=for-the-badge)](#-许可协议与禁止商用声明)
 
-[⬇️ 下载最新版 DMG (`v20261120`)](https://github.com/xin67/Labworker/releases/tag/v20261120) &nbsp;·&nbsp; [🆕 v20261120 最新进展](#-v20261120-最新进展) &nbsp;·&nbsp; [📸 实机界面画廊](#-实机界面与核心能力展示) &nbsp;·&nbsp; [🧩 18 个功能模块](#-18-个全栈功能模块) &nbsp;·&nbsp; [🤖 MCP 智能体接入](#-ai-智能体协同) &nbsp;·&nbsp; [🔧 安装与源码构建](#-安装与源码构建) &nbsp;·&nbsp; [🙏 致谢](#-致谢与参考项目) &nbsp;·&nbsp; [📄 禁止商用协议](#-许可协议与禁止商用声明)
+[⬇️ 下载最新版 DMG (`v20261129`)](https://github.com/xin67/Labworker/releases/tag/v20261129) &nbsp;·&nbsp; [🆕 v20261129 最新进展](#-v20261129-最新进展) &nbsp;·&nbsp; [📸 实机界面画廊](#-实机界面与核心能力展示) &nbsp;·&nbsp; [🧩 18 个功能模块](#-18-个全栈功能模块) &nbsp;·&nbsp; [🤖 MCP 智能体接入](#-ai-智能体协同) &nbsp;·&nbsp; [🔧 安装与源码构建](#-安装与源码构建) &nbsp;·&nbsp; [🙏 致谢](#-致谢与参考项目) &nbsp;·&nbsp; [📄 禁止商用协议](#-许可协议与禁止商用声明)
 
 <br/>
 
@@ -38,13 +38,26 @@
 
 ---
 
-## 🆕 v20261120 最新进展
+## 🆕 v20261129 最新进展
 
-- **🧬 五大高阶引擎全量直连桌面 GUI & MCP 23 工具**：在 `CloneStudioCore`、`CloneStudio` 桌面工作台与 `labworker-mcp` 服务端全线打通 **Golden Gate 组装**（`多片段克隆` 双模式切换；基于 NEB T4 4-bp 连接保真度矩阵，支持 `BsaI / BsmBI / BbsI / SapI` 2–6 片段零错配接头分配与同义 Domestication）、**诊断性限制酶切推荐**（`质粒池` + `凝胶分子量` 虚拟预测道直连）、**离线质粒自动注释**（`质粒池` 内置 FASTA 自动注释，基于 `Libraries.sqlite` **1,415** 条 NCBI GenBank + FPbase 真实公共元件词典与 k-mer 索引）、**HDR 同源修复供体设计**（`sgRNA 设计` 切换页签：ssODN/dsDNA、PAM/Seed 同义阻断突变、可选 RFLP 与 Out-Out PCR 引物）及 **CRISPR 编辑池 Sanger NNLS 峰图反卷积**（`测序验证` 切换页签：基于 `Accelerate vDSP` 求解 `Indel%`、`KO Score`、`HDR%` 与拟合优度 $R^2$）。
-- **🖥️ macOS 14.0+ 全系覆盖与免付费公证零门槛分发**：全面下调部署门槛至 `macOS 14.0 (Sonoma)` 并升级 CI 至 `macos-15`；内置自托管 Homebrew Cask（`Casks/labworker.rb`）、`install.sh` 一键免隔离安装脚本及 DMG 内附 `一键修复首次无法打开.command`，彻底消除无付费 Apple 开发者账号情况下的 Gatekeeper 首次打开阻碍。
-- **🧪 同源重组 PCR 虚拟电泳与凝胶定量升级**：全部克隆/突变/删除工作台内置实时**同源重组 PCR 凝胶电泳模拟**；`凝胶分子量` 升级支持质粒酶切、诊断性酶切推荐直连、单/多片段克隆、入门克隆、片段删除、定点突变与自定义条带多模式虚拟预测道叠加，并优化多泳道标题防重叠排布。
-- **🌐 靶点设计内嵌多源在线共识 & 全能生物计算器**：`sgRNA 设计`（**VBC-Score + UCSC CRISPOR + CHOPCHOP** 三源并发共识）与 `shRNA 设计`（**Broad GPP Public Portal**）内嵌在线核验；**生物计算器**整合摩尔比配液、核酸/蛋白定量与溶液换算；全套工作台收口为 **5 大分类 · 18 个全栈模块**，全部核心算法经 **67 项自动化测试**与 10 组跨语言黄金测试向量验证。
-- **🔬 全栈实验定量、全质粒验证、离线 Mol* 3D 与国际订购升级**：`序列工具` 新增五宿主（Human / Mouse / E. coli / Yeast / Insect）**多约束密码子优化与 5' 发夹避让器**；`测序验证` 集成 **全质粒 Nanopore 环状 SV 验证与多 Sanger 双向拼接 Contig**（`.fasta`/`.fastq`）；`质粒池` / `蛋白工作台` 打通 **GenBank / OpenCloning JSON / SBOL3 / 完整 `mmCIF` 解析**及 **NCBI / Addgene / RCSB / AlphaFold 在线拉取**；`蛋白工作台` 新增随包离线 **`Mol*` 全原子 3D 视窗**及本地 **`vina`/`smina`/`gnina`/`boltz` 对接共折叠桥接与 Pose 回放**；`qPCR 定量` 支持四仪器自动解析、**`.rdml` 双向读写**与 **8 项 MIQE 清单**；`微孔板设计` 内置 **酶标仪曲线拟合工作台**（BCA / 4PL-5PL / IC50 / CCK-8 ANOVA）；`订购中心` 扩展支持 **IDT / Twist / GenScript / Eurofins / BGI** 批量 `.xlsx`/`.csv` 与 **自定义 JSON 列映射模板**。
+- **🌐 全局 macOS 默认字体与简体中文 / 学术英文双语界面**：全应用 UI、序列双链画布、Sanger 峰图对齐及离线 HTML 报告全面统一为 **macOS 默认系统字体（SF Pro）** 与固定步距等宽数字/字符网格，修复窄窗分栏重叠与文本截断；新增「系统设置 → 界面语言」实时热切换 **简体中文 / Academic English**（覆盖 **2,600** 项生命科学学术术语词条）。
+- **🧬 分子克隆与热力学底层科学严谨度全面升级（Batch 1–3）**：
+  - **Golden Gate 与酶切甲基化**：基于 Pryor et al. (2020) 实测 4-bp/3-bp 连接保真度矩阵严格排除自连与错配，修复双链重叠位点驯化与线性端 n+1 接缝扫描；`DiagnosticDigestEngine` 与 Python MCP 同步按 Dam `[1,2]` / Dcm `[1,3]` / CpG `[0,1]` 真实甲基化位点精确判定酶切阻断与推荐评分。
+  - **引物热力学 DP 与同源臂**：补齐 **SantaLucia & Peyret (2001) `DNA_TMM1` 全部 48 项末端错配** 与 **Watkins & SantaLucia (2005) 36 项肌苷 (I)** 最近邻参数，统一开氏常数 `273.15 K`、发夹/二聚体 3' 五聚体稳定性（$\Delta G$）及同源臂长度/模板边界校正。
+  - **HDR 供体与质粒/全质粒测序**：`HDRDonorEngine` 支持 **Richardson (2016) 36/91 nt 非对称 ssODN**、负链 CDS 自动择优与 Paquet (2016) 切点-编辑距离提示；`PlasmidAnnotationEngine` 前置 **六框翻译蛋白同源检索** 并清理 `<21 bp` 噪声碎片；`CodonOptimizationEngine` 升级为 **Turner 2004 RNA 5'-UTR 折叠**与五宿主 64 密码子 HEG 权重；`GelAnalysisEngine` 升级 **Fritsch–Carlson PCHIP 单调保形样条**。
+- **📊 定量分析、蛋白生物物理与外部权威基准门禁（Batch 2 & Batch 4）**：
+  - **微孔板 / WB / qPCR / CRISPR 反卷积**：新增酶标仪 4PL/5PL/IC50/CCK-8 ANOVA 参数约束与模型选择、16-bit WB 线性度校验与饱和剔除、qPCR MIQE 2.0 多内参中心化 / Welch's *t*-test / Holm–Bonferroni 校正，以及 CRISPR ICE NNLS 基线与漂移校验。
+  - **蛋白质与结构生物物理**：修正 IUPAC 二面角符号、DIWV `Y→H = 13.34` 与 mmCIF/PDB 实验结构判定；Python MCP 补齐自适应 LIGSITE P-S-P 7 方向扫描与 vdW 聚类。
+  - **双端 1:1 黄金向量与防篡改门禁**：Swift (`CloneStudioCore` **67 项自动化测试**) 与 Python (`clonestudio_mcp_server.py` **23 项工具**) 全量通过 **10 组外部权威基准测试向量（共 61 条用例）** 及双端 **10/10 全量防篡改校验**。
+
+<details>
+<summary>📌 查看历史版本重点（v20261120）</summary>
+
+- **五大高阶引擎全量直连桌面 GUI & MCP 23 工具**：Golden Gate 组装、诊断性限制酶切推荐、离线质粒自动注释（1,415 条特征库）、HDR 同源修复供体设计、CRISPR 编辑池 Sanger NNLS 峰图反卷积。
+- **macOS 14.0+ 全系覆盖与免付费公证零门槛分发**：降至 `macOS 14.0 (Sonoma)`，内置 Homebrew Cask、`install.sh` 一键免隔离脚本及 DMG 内附放行工具。
+- **全栈实验定量、全质粒验证、离线 Mol* 3D 与国际订购升级**：五宿主密码子优化、Nanopore 环状 SV 与多 Sanger 拼接、GenBank/OpenCloning/SBOL3/mmCIF 读写、内置离线 Mol* 3D 与本地 Vina/Smina/Gnina/Boltz 桥接、qPCR `.rdml` 与酶标仪曲线拟合工作台、IDT/Twist/GenScript/Eurofins/BGI 批量订购表。
+
+</details>
 
 ---
 
@@ -274,11 +287,11 @@ brew install --cask labworker
 ```bash
 curl -fsSL https://raw.githubusercontent.com/xin67/Labworker/main/labworker/Scripts/install.sh | bash
 ```
-> 亦支持下载本地 DMG 后执行离线校验安装：`bash labworker/Scripts/install.sh --local-dmg Labworker-20261120.dmg`。
+> 亦支持下载本地 DMG 后执行离线校验安装：`bash labworker/Scripts/install.sh --local-dmg Labworker-20261129.dmg`。
 
 ### 方式 C：直接安装发布版 DMG（内置一键放行工具）
 
-1. 前往 [**GitHub Releases (`v20261120`)**](https://github.com/xin67/Labworker/releases/tag/v20261120) 下载 `Labworker-20261120.dmg`。
+1. 前往 [**GitHub Releases (`v20261129`)**](https://github.com/xin67/Labworker/releases/tag/v20261129) 下载 `Labworker-20261129.dmg`。
 2. 双击打开 DMG 镜像，将 `Labworker.app` 拖入左侧 `Applications` 文件夹。
 3. **首次打开防拦截三选一**：
    - 运行 DMG 内附的 **`一键修复首次无法打开.command`**（或查阅 **`首次打开说明.txt`**）；

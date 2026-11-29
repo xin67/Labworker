@@ -14,18 +14,18 @@
 | `../AGENTS.md` | Labworker 仓库级工程开发规范：强制全应用 macOS 默认系统字体、分栏防重叠与响应式排版、简体中文/学术英文双语本地化与验证门禁铁律 |
 | `../LICENSE` | 项目根目录许可协议文件（PolyForm Noncommercial License 1.0.0，SPDX: `PolyForm-Noncommercial-1.0.0`，禁止商业用途） |
 | `../NOTICE` | PolyForm Noncommercial License 1.0.0 要求的 `Required Notice:` 版权声明及禁止商用与商业授权联系说明 |
-| `../README.md` | GitHub 项目主页图文展示文档：含应用图标、7 张内置公开示例实机界面截图、Mermaid 架构工作流、18 模块速览、MCP 配置、参考项目致谢、`v20261120` DMG 下载、源码构建及禁止商用声明 |
+| `../README.md` | GitHub 项目主页图文展示文档：含应用图标、7 张内置公开示例实机界面截图、Mermaid 架构工作流、18 模块速览、MCP 配置、参考项目致谢、`v20261129` DMG 下载、源码构建及禁止商用声明 |
 | `../docs/images/*.png` | GitHub 根目录 `README.md` 引用的实机高分界面截图集（`01-single-clone-map.png` 至 `07-sgrna-consensus.png`，仅使用公开示例数据，零隐私脱敏留档） |
 | `../.github/workflows/ci.yml` | GitHub Actions `macos-15` 自动化 CI 门禁：在每次 `push`/`pull_request` 执行 `swift build --disable-sandbox`、Python 跨语言测试向量、防篡改校验及 `check_doc_counts.sh` 全量回归 |
 | `../Casks/labworker.rb` | 自托管 Homebrew Cask 安装配方：支持 `depends_on macos: ">= :sonoma"` 及 `postflight` 自动清除 `com.apple.quarantine` 属性（无需 Apple Developer ID 公证） |
 | `labworker/LICENSE` | `labworker/` 子目录同步许可协议文件（PolyForm Noncommercial License 1.0.0） |
 | `labworker/NOTICE` | `labworker/` 子目录同步版权与禁止商用 `Required Notice:` 声明 |
-| `labworker/README.md` | 面向其他 AI 智能体（Claude / Cursor / Windsurf / Gemini / Codex）与开发者的项目全景功能说明书、18 模块算法速查、UI 响应式规范、MCP 20261120 协议指南及非商用限制说明 |
+| `labworker/README.md` | 面向其他 AI 智能体（Claude / Cursor / Windsurf / Gemini / Codex）与开发者的项目全景功能说明书、18 模块算法速查、UI 响应式规范、MCP 20261129 协议指南及非商用限制说明 |
 | `labworker/HANDOVER.md` | AI 项目架构交接与维护规范手册：包含目录拓扑、Single Source of Truth 门禁契约、双端 (Swift + Python MCP) 同步机制、跨语言测试向量与编码红线 |
 | `labworker/Package.swift` | SwiftPM 工程定义（Swift 6.0+ / 最低支持 `macOS 14.0+` Sonoma，macOS 26/27 渐进增强原生 Liquid Glass），包含 `CloneStudio`（macOS 桌面端）、`CloneStudioCore`（核心算法与业务服务库）、`CloneStudioVerify`（命令行回归自检靶点）三个 Target |
 | `labworker/ARCHITECTURE.md` | 项目全量核心文件职责权威清单与工程维护规范 |
 | `labworker/Labworker.app` | 每次原子步骤完成后由 `labworker/Scripts/build_app.sh` 自动构建并签名的最新可执行 macOS 应用包 |
-| `labworker/Scripts/build_app.sh` | Release 编译、组装 `labworker/Labworker.app` 应用包、写入 `Info.plist`（版本 `20261120`、`LSMinimumSystemVersion = 14.0`）并执行 Apple Ad-hoc 签名校验 |
+| `labworker/Scripts/build_app.sh` | Release 编译、组装 `labworker/Labworker.app` 应用包、写入 `Info.plist`（版本 `20261129`、`LSMinimumSystemVersion = 14.0`）并执行 Apple Ad-hoc 签名校验 |
 | `labworker/Scripts/package_dmg.sh` | 基于 `Labworker.app` 读取版本号生成 `Labworker-<version>.dmg`（含 `/Applications` 快捷方式、中英双语 `首次打开说明.txt`、`一键修复首次无法打开.command` Gatekeeper 绕行工具、`ditto` 无损拷贝、UDZO 压缩、`hdiutil verify` + `.sha256` 输出及 `--update-cask` 自动同步 Cask） |
 | `labworker/Scripts/install.sh` | 免 Apple 开发者账号一键命令行安装脚本：从 GitHub Releases（或 `--local-dmg`）下载 DMG、验证 SHA-256 与 Ad-hoc 签名、拷贝至 `/Applications` 并自动移除 `com.apple.quarantine` 隔离属性 |
 | `labworker/Scripts/check_doc_counts.sh` | 自动提取 `CloneStudioVerify` 测试数、`MCP_TOOLS` 工具数与 `NavItem` 模块数真值，校验证书/文档数字一致性，并自动核验 `Sources/`、`Scripts/`、`python/`、`Tests/` 下全量文件均已在 `ARCHITECTURE.md` 登记 |
@@ -161,7 +161,7 @@
 ### 3.6 打包资源 (`Resources/`)
 - 图标资源：`AppIcon.icns`、`AppIcon_Light.icns`、`AppIcon_Dark.icns`、`AppIcon_1024.png`、`AppIcon_Light_1024.png`、`AppIcon_Dark_1024.png`、`StatusBarIcon.png`、`StatusBarIcon@2x.png`。
 - 数据库与配置：`Libraries.sqlite`（离线基因组 `sgrna`/`shrna` 靶点库、**1,415** 个真实公共质粒元件 `plasmid_features` 特征库及 `neb_t4_overhang_stats`/`neb_t4_ligase_fidelity` 连接保真度矩阵）、`select.json`、`en_translations.json`（全应用生命科学/分子生物学学术英文映射词典）。
-- Python 桥接脚本：`snapgene_bridge.py`、`export_order.py`、`chopchop_query.py`、`clonestudio_mcp_server.py`（MCP 20261120 标准协议服务端，暴露 23 项工具含 `deconvolute_crispr_sanger`、`auto_annotate_sequence`、`design_golden_gate_assembly`、`design_hdr_donor` 四大高阶复合引擎，带严格 Pydantic / TypedDict 与 JSON `inputSchema`/`outputSchema` 校验）。
+- Python 桥接脚本：`snapgene_bridge.py`、`export_order.py`、`chopchop_query.py`、`clonestudio_mcp_server.py`（MCP 20261129 标准协议服务端，暴露 23 项工具含 `deconvolute_crispr_sanger`、`auto_annotate_sequence`、`design_golden_gate_assembly`、`design_hdr_donor` 四大高阶复合引擎，带严格 Pydantic / TypedDict 与 JSON `inputSchema`/`outputSchema` 校验）。
 - 离线 3D 渲染静态资源：`molstar.js`、`molstar.css`（Mol* Viewer v5.13.1，MIT 许可）、`molstar_host.html`（无外网依赖本地 `WKWebView` 宿主页）。
 - 商业订购表母版：`擎科引物合成订购表.xlsx`、`擎科测序订购表专属电子订单.xlsx`、`生工DNA测序订购表.xlsx`、`DNA测序订购表_V9(1).xlsx`。
 

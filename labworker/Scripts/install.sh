@@ -4,7 +4,7 @@ set -euo pipefail
 # Labworker 一键安装脚本（免 Apple 开发者账号公证，自动校验 SHA-256 与 ad-hoc 签名并清除 Gatekeeper 隔离属性）
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/xin67/Labworker/main/labworker/Scripts/install.sh | bash
-#   bash install.sh --local-dmg /path/to/Labworker-20261120.dmg
+#   bash install.sh --local-dmg /path/to/Labworker-20261129.dmg
 
 REPO="xin67/Labworker"
 TAG=""
@@ -18,7 +18,7 @@ Labworker macOS Installer (Zero-Cost Ad-Hoc Gatekeeper Bypass)
 
 Options:
   --repo <owner/repo>    GitHub repository (default: xin67/Labworker)
-  --tag <tag>            Release tag to install, e.g. v20261120 (default: latest release)
+  --tag <tag>            Release tag to install, e.g. v20261129 (default: latest release)
   --local-dmg <path>     Install from a local .dmg file instead of downloading
   --dest <dir>           Destination Applications directory (default: /Applications)
   --dry-run              Resolve paths/URLs and validate arguments without modifying /Applications
@@ -104,7 +104,7 @@ data = json.load(sys.stdin)
 print(data.get("tag_name", ""))
 ' 2>/dev/null || true)"
         if [[ -z "$TAG" ]]; then
-            TAG="v20261120"
+            TAG="v20261129"
             echo "⚠️  Could not query latest tag from GitHub API; falling back to ${TAG}."
         fi
     fi

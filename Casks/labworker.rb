@@ -1,6 +1,6 @@
 cask "labworker" do
-  version "20261120"
-  sha256 "a39d65dfbffb746fb4ab11fa092fc86a92b8493829c9a48703b3f406c6366e3f"
+  version "20261129"
+  sha256 "43fa2087bea29757b9d942a9e10e6e20e681dee1ff05f9323d246ec08d0a8d41"
 
   url "https://github.com/xin67/Labworker/releases/download/v#{version}/Labworker-#{version}.dmg",
       verified: "github.com/xin67/Labworker/"

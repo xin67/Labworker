@@ -9871,7 +9871,7 @@ def handle_jsonrpc_request(req: dict) -> dict:
                 },
                 "serverInfo": {
                     "name": "labworker-mcp",
-                    "version": "20261120"
+                    "version": "20261129"
                 }
             }
         }

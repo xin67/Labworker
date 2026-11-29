@@ -953,13 +953,13 @@ public final class PlasmidPoolManager: ObservableObject {
         }
     }
     
-    // MARK: - MCP Server 20261120 配置与跨进程实时联动
+    // MARK: - MCP Server 20261129 配置与跨进程实时联动
     public var mcpServerScriptPath: String {
         CloneStudioResourceLocator.path(forResource: "clonestudio_mcp_server", ofType: "py")
             ?? CloneStudioResourceLocator.projectRootDirectory.appendingPathComponent("Sources/CloneStudioCore/Resources/clonestudio_mcp_server.py").path
     }
     
-    /// Labworker MCP Server 20261120 支持的 23 大全栈实验工具清单（供设置面板展示与检索）
+    /// Labworker MCP Server 20261129 支持的 23 大全栈实验工具清单（供设置面板展示与检索）
     public struct MCPToolDescriptor: Identifiable, Sendable {
         public var id: String { name }
         public let name: String
@@ -1013,10 +1013,10 @@ public final class PlasmidPoolManager: ObservableObject {
     public func copyMCPConfigToClipboard() {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(mcpConfigJSONString, forType: .string)
-        AppState.shared.showToast("已复制 Labworker MCP 20261120 配置 JSON 到剪贴板！")
+        AppState.shared.showToast("已复制 Labworker MCP 20261129 配置 JSON 到剪贴板！")
     }
     
-    /// 一键将 Labworker MCP Server 20261120 注入 Claude Desktop、Cursor 与 Windsurf 的配置文件中
+    /// 一键将 Labworker MCP Server 20261129 注入 Claude Desktop、Cursor 与 Windsurf 的配置文件中
     public func installMCPToLocalAIClients() {
         let scriptPath = mcpServerScriptPath
         let fm = FileManager.default
@@ -1054,7 +1054,7 @@ public final class PlasmidPoolManager: ObservableObject {
         }
         
         if !installedNames.isEmpty {
-            AppState.shared.showToast(L10n.tr("已自动注入 Labworker MCP 20261120 至：\(installedNames.joined(separator: "、"))", "Configured Labworker MCP 20261120 for: \(installedNames.joined(separator: ", "))"))
+            AppState.shared.showToast(L10n.tr("已自动注入 Labworker MCP 20261129 至：\(installedNames.joined(separator: "、"))", "Configured Labworker MCP 20261129 for: \(installedNames.joined(separator: ", "))"))
         } else {
             copyMCPConfigToClipboard()
         }

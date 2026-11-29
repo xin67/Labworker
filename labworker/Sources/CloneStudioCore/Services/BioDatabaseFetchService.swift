@@ -37,7 +37,7 @@ public enum BioDatabaseFetchService {
         cfg.timeoutIntervalForRequest = 20
         cfg.timeoutIntervalForResource = 35
         cfg.httpAdditionalHeaders = [
-            "User-Agent": "Labworker/20261120 (macOS Wet-Lab Workbench)"
+            "User-Agent": "Labworker/20261129 (macOS Wet-Lab Workbench)"
         ]
         return URLSession(configuration: cfg)
     }()
