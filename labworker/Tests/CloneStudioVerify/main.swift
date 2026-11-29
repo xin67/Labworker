@@ -2377,19 +2377,41 @@ do {
             let mvConc = (inp["mv_conc"] as? NSNumber)?.doubleValue
             let dvConc = (inp["dv_conc"] as? NSNumber)?.doubleValue ?? 0.0
             let dntpConc = (inp["dntp_conc"] as? NSNumber)?.doubleValue ?? 0.0
+            let saltModeRaw = inp["salt_correction"] as? String ?? "santaLucia2004"
+            let concModeRaw = inp["concentration_mode"] as? String ?? "asymmetricExcess"
+            let saltMode = TmCalculator.SaltCorrectionMode(rawValue: saltModeRaw) ?? .santaLucia2004
+            let concMode = TmCalculator.ConcentrationMode(rawValue: concModeRaw) ?? .asymmetricExcess
 
-            var effectiveNaMolar = naMolar
-            if let mv = mvConc {
-                let cond = PrimerQualityEngine.Conditions(mvConc: mv, dvConc: dvConc, dntpConc: dntpConc)
-                effectiveNaMolar = cond.equivalentMonovalentMolar
+            let res: TmCalculator.Result
+            if saltMode == .santaLucia2004 {
+                var effectiveNaMolar = naMolar
+                if let mv = mvConc {
+                    let cond = PrimerQualityEngine.Conditions(mvConc: mv, dvConc: dvConc, dntpConc: dntpConc)
+                    effectiveNaMolar = cond.equivalentMonovalentMolar
+                }
+                res = TmCalculator.calculate(
+                    sequence: seq,
+                    fivePrimeOverhang: ov5,
+                    threePrimeOverhang: ov3,
+                    naConcentration: effectiveNaMolar * 1000.0,
+                    primerConcNanoMolar: primerConc * 1e9,
+                    saltCorrection: .santaLucia2004,
+                    concentrationMode: concMode
+                )
+            } else {
+                let monMm = mvConc ?? (naMolar * 1000.0)
+                res = TmCalculator.calculate(
+                    sequence: seq,
+                    fivePrimeOverhang: ov5,
+                    threePrimeOverhang: ov3,
+                    naConcentration: monMm,
+                    primerConcNanoMolar: primerConc * 1e9,
+                    mgConcentration: dvConc,
+                    dntpConcentration: dntpConc,
+                    saltCorrection: saltMode,
+                    concentrationMode: concMode
+                )
             }
-            let res = TmCalculator.calculate(
-                sequence: seq,
-                fivePrimeOverhang: ov5,
-                threePrimeOverhang: ov3,
-                naConcentration: effectiveNaMolar * 1000.0,
-                primerConcNanoMolar: primerConc * 1e9
-            )
             let expTm = (exp["tm"] as? NSNumber)?.doubleValue ?? -999.0
             if abs(res.tm - expTm) > tol {
                 throw NSError(domain: "VectorMismatch", code: 1, userInfo: [NSLocalizedDescriptionKey: "tm_santalucia.\(cid): got \(res.tm), expected \(expTm) (±\(tol))"])
@@ -2445,6 +2467,12 @@ do {
             if res.structureFound != expFound || abs(res.dg - expDg) > tol || abs(res.tm - expTm) > max(0.2, tol * 4.0) {
                 throw NSError(domain: "VectorMismatch", code: 3, userInfo: [NSLocalizedDescriptionKey: "primer_thermo_dg.\(cid): got (found=\(res.structureFound), dg=\(res.dg), tm=\(res.tm)), expected (found=\(expFound), dg=\(expDg), tm=\(expTm))"])
             }
+            if let expDh = (exp["dh"] as? NSNumber)?.doubleValue, abs(res.dh - expDh) > max(0.1, tol * 2.0) {
+                throw NSError(domain: "VectorMismatch", code: 3, userInfo: [NSLocalizedDescriptionKey: "primer_thermo_dg.\(cid).dh: got \(res.dh), expected \(expDh)"])
+            }
+            if let expDs = (exp["ds"] as? NSNumber)?.doubleValue, abs(res.ds - expDs) > max(0.2, tol * 4.0) {
+                throw NSError(domain: "VectorMismatch", code: 3, userInfo: [NSLocalizedDescriptionKey: "primer_thermo_dg.\(cid).ds: got \(res.ds), expected \(expDs)"])
+            }
 
         case "protein_pi_ddg":
             let seq = inp["sequence"] as? String ?? ""
@@ -2466,6 +2494,9 @@ do {
                abs(rep.gravy - expGravy) > tol ||
                evals.count != expDdgs.count {
                 throw NSError(domain: "VectorMismatch", code: 4, userInfo: [NSLocalizedDescriptionKey: "protein_pi_ddg.\(cid) property mismatch"])
+            }
+            if let expII = (exp["instability_index"] as? NSNumber)?.doubleValue, abs(rep.instabilityIndex - expII) > max(0.05, tol) {
+                throw NSError(domain: "VectorMismatch", code: 4, userInfo: [NSLocalizedDescriptionKey: "protein_pi_ddg.\(cid) instability_index mismatch: got \(rep.instabilityIndex), expected \(expII)"])
             }
             for (i, ev) in evals.enumerated() {
                 if ev.modelType != "empirical_heuristic" {
@@ -2528,6 +2559,13 @@ do {
             if let expPAdj = (exp["p_adjusted"] as? NSNumber)?.doubleValue {
                 guard let actualPAdj = grp.pAdjusted, abs(actualPAdj - expPAdj) <= tol else {
                     throw NSError(domain: "VectorMismatch", code: 5, userInfo: [NSLocalizedDescriptionKey: "qpcr_ddct.\(cid) pAdjusted mismatch"])
+                }
+            }
+            if let expDdctLo = (exp["ddct_ci95_low"] as? NSNumber)?.doubleValue,
+               let expDdctHi = (exp["ddct_ci95_high"] as? NSNumber)?.doubleValue {
+                guard let actualLo = grp.ddCtCI95Low, let actualHi = grp.ddCtCI95High,
+                      abs(actualLo - expDdctLo) <= tol && abs(actualHi - expDdctHi) <= tol else {
+                    throw NSError(domain: "VectorMismatch", code: 5, userInfo: [NSLocalizedDescriptionKey: "qpcr_ddct.\(cid) ddCtCI95 mismatch"])
                 }
             }
             if let expFoldLo = (exp["fold_ci95_low"] as? NSNumber)?.doubleValue,
@@ -2769,7 +2807,7 @@ do {
                         }
                     }
                 }
-            } else {
+            } else if mode == "diagnostic_digest" {
                 let emptySeq = inp["empty_vector_sequence"] as? String ?? ""
                 let recombSeq = inp["recombinant_sequence"] as? String ?? ""
                 let isCirc = inp["is_circular"] as? Bool ?? true
@@ -2836,6 +2874,38 @@ do {
                         )
                     }
                 }
+            } else if mode == "methylation_digest" {
+                let rawSeq = inp["sequence"] as? String ?? ""
+                let cleanS = BioSequence.clean(rawSeq)
+                let enzNames = inp["enzyme_names"] as? [String] ?? []
+                let isCirc = inp["is_circular"] as? Bool ?? true
+                let damM = inp["dam_methylated"] as? Bool ?? false
+                let dcmM = inp["dcm_methylated"] as? Bool ?? false
+                let cpgM = inp["cpg_methylated"] as? Bool ?? false
+                let enzymes = enzNames.compactMap { RestrictionEnzymeDatabase.shared.find(name: $0) }
+                let bands = DiagnosticDigestEngine.digestFragments(
+                    sequence: cleanS,
+                    enzymes: enzymes,
+                    isCircular: isCirc,
+                    damMethylated: damM,
+                    dcmMethylated: dcmM,
+                    cpgMethylated: cpgM
+                )
+                let expLen = (exp["sequence_length_bp"] as? NSNumber)?.intValue ?? 0
+                let expBands = (exp["bands_bp"] as? [NSNumber])?.map(\.intValue) ?? []
+                if cleanS.count != expLen || bands != expBands {
+                    throw NSError(
+                        domain: "VectorMismatch",
+                        code: 9,
+                        userInfo: [NSLocalizedDescriptionKey: "golden_gate_and_digest.\(cid) methylation_digest mismatch: got len=\(cleanS.count) bands=\(bands), expected len=\(expLen) bands=\(expBands)"]
+                    )
+                }
+            } else {
+                throw NSError(
+                    domain: "VectorMismatch",
+                    code: 9,
+                    userInfo: [NSLocalizedDescriptionKey: "golden_gate_and_digest.\(cid) unknown mode \(mode)"]
+                )
             }
 
         case "crispr_hdr_donor":
@@ -2855,7 +2925,10 @@ do {
                 rightArmLengthBp: (inp["right_arm_length_bp"] as? NSNumber)?.intValue,
                 cdsStart1Based: (inp["cds_start_1based"] as? NSNumber)?.intValue,
                 cdsEnd1Based: (inp["cds_end_1based"] as? NSNumber)?.intValue,
+                cdsStrand: inp["cds_strand"] as? String ?? "+",
+                cdsFrameOffset: (inp["cds_frame_offset"] as? NSNumber)?.intValue,
                 autoDetectCDS: (inp["auto_detect_cds"] as? NSNumber)?.boolValue ?? true,
+                asymmetricRichardsonSSODN: (inp["asymmetric_richardson_ssodn"] as? NSNumber)?.boolValue ?? false,
                 enableRFLP: (inp["enable_rflp"] as? NSNumber)?.boolValue ?? false,
                 rflpSearchRadiusBp: (inp["rflp_search_radius_bp"] as? NSNumber)?.intValue ?? 15,
                 outOutMarginBp: (inp["out_out_margin_bp"] as? NSNumber)?.intValue ?? 100,
@@ -2905,6 +2978,15 @@ do {
                rep.donorLengthBp != ((exp["donor_length_bp"] as? NSNumber)?.intValue ?? -1) ||
                rep.donorSequence != (exp["donor_sequence"] as? String ?? "") {
                 throw NSError(domain: "VectorMismatch", code: 10, userInfo: [NSLocalizedDescriptionKey: "crispr_hdr_donor.\(cid) scalar/donor mismatch: got strat=\(rep.blockingStrategy.rawValue) pam=\(rep.editedPamSequence) conserved=\(rep.aminoAcidConserved)"])
+            }
+            if let eCdsStrand = exp["cds_strand"] as? String, rep.cdsStrand != eCdsStrand {
+                throw NSError(domain: "VectorMismatch", code: 10, userInfo: [NSLocalizedDescriptionKey: "crispr_hdr_donor.\(cid).cds_strand mismatch: got \(rep.cdsStrand), expected \(eCdsStrand)"])
+            }
+            if let eCutDist = (exp["cut_to_edit_distance_bp"] as? NSNumber)?.intValue, rep.cutToEditDistanceBp != eCutDist {
+                throw NSError(domain: "VectorMismatch", code: 10, userInfo: [NSLocalizedDescriptionKey: "crispr_hdr_donor.\(cid).cut_to_edit_distance_bp mismatch: got \(rep.cutToEditDistanceBp), expected \(eCutDist)"])
+            }
+            if let eOrient = exp["donor_strand_orientation"] as? String, rep.donorStrandOrientation != eOrient {
+                throw NSError(domain: "VectorMismatch", code: 10, userInfo: [NSLocalizedDescriptionKey: "crispr_hdr_donor.\(cid).donor_strand_orientation mismatch: got \(rep.donorStrandOrientation), expected \(eOrient)"])
             }
             try assertMutList(rep.blockingMutations, exp["blocking_mutations"], "blocking_mutations")
 
@@ -2956,40 +3038,70 @@ do {
     }
 
     var totalSwiftCases = 0
-    var firstDocFunc = ""
-    var firstDocCase: [String: Any] = [:]
+    var fileFirstCases: [(fileName: String, functionName: String, firstCase: [String: Any])] = []
     for vf in vectorFiles {
         let data = try Data(contentsOf: vf)
         let doc = try JSONSerialization.jsonObject(with: data) as! [String: Any]
         let fn = doc["function"] as! String
         let cases = doc["cases"] as! [[String: Any]]
+        if let firstC = cases.first {
+            fileFirstCases.append((vf.lastPathComponent, fn, firstC))
+        }
         for c in cases {
-            if totalSwiftCases == 0 {
-                firstDocFunc = fn
-                firstDocCase = c
-            }
             try checkSwiftVectorCase(functionName: fn, caseDict: c)
             totalSwiftCases += 1
         }
     }
     assert(totalSwiftCases >= 50, "Expected >= 50 shared vector test cases, executed \(totalSwiftCases)")
 
-    // 验证故意篡改 expected 值时 Swift 端必然抛出错误（防静默通过）
-    var tamperedCase = firstDocCase
-    var tamperedExp = (tamperedCase["expected"] as? [String: Any]) ?? [:]
-    tamperedExp["tm"] = 999.99
-    tamperedExp["p_adjusted"] = [999.99]
-    tamperedExp["wt_percent"] = 999.99
-    tamperedCase["expected"] = tamperedExp
-    var caughtSwiftTamper = false
-    do {
-        try checkSwiftVectorCase(functionName: firstDocFunc, caseDict: tamperedCase)
-    } catch {
-        caughtSwiftTamper = true
+    // 验证故意篡改 expected 值时 Swift 端对全部 10 个向量文件均必然抛出错误（防静默通过）
+    func mutateExpectedDict(_ exp: [String: Any]) -> [String: Any] {
+        var mut = exp
+        let sortedKeys = mut.keys.sorted()
+        for k in sortedKeys {
+            if let num = mut[k] as? NSNumber, CFGetTypeID(num) != CFBooleanGetTypeID() {
+                mut[k] = num.doubleValue + 999.0
+                return mut
+            }
+        }
+        for k in sortedKeys {
+            if let str = mut[k] as? String {
+                mut[k] = str + "_TAMPERED"
+                return mut
+            }
+        }
+        for k in sortedKeys {
+            if let arr = mut[k] as? [Any] {
+                mut[k] = Array(repeating: 999.0, count: max(1, arr.count))
+                return mut
+            }
+        }
+        for k in sortedKeys {
+            if let b = mut[k] as? Bool {
+                mut[k] = !b
+                return mut
+            }
+        }
+        return mut
     }
-    assert(caughtSwiftTamper, "Tampering with expected value in shared vector MUST trigger Swift assertion failure")
 
-    // 验证 Python 端 run_python_vectors.py 正常通过 (exit 0) 且 --tamper-check 捕获篡改 (exit != 0)
+    var swiftTamperCaughtCount = 0
+    for entry in fileFirstCases {
+        var tamperedCase = entry.firstCase
+        let origExp = (tamperedCase["expected"] as? [String: Any]) ?? [:]
+        tamperedCase["expected"] = mutateExpectedDict(origExp)
+        var caughtThisFile = false
+        do {
+            try checkSwiftVectorCase(functionName: entry.functionName, caseDict: tamperedCase)
+        } catch {
+            caughtThisFile = true
+        }
+        assert(caughtThisFile, "Tampering with expected value in \(entry.fileName) MUST trigger Swift assertion failure")
+        swiftTamperCaughtCount += 1
+    }
+    assert(swiftTamperCaughtCount == vectorFiles.count && swiftTamperCaughtCount == 10, "Swift tamper check must cover all 10 vector files, got \(swiftTamperCaughtCount)")
+
+    // 验证 Python 端 run_python_vectors.py 正常通过 (exit 0) 且 --tamper-check 捕获全量 10 文件篡改 (exit == 2)
     let pyRunner = vectorsDir.appendingPathComponent("run_python_vectors.py").path
     let preferredPy = fm.isExecutableFile(atPath: "/opt/homebrew/bin/python3") ? "/opt/homebrew/bin/python3" : "/usr/bin/python3"
     let pyProcOk = Process()
@@ -3008,9 +3120,9 @@ do {
     pyProcTamper.standardError = Pipe()
     try pyProcTamper.run()
     pyProcTamper.waitUntilExit()
-    assert(pyProcTamper.terminationStatus != 0, "run_python_vectors.py --tamper-check must exit with non-zero status")
+    assert(pyProcTamper.terminationStatus == 2, "run_python_vectors.py --tamper-check must exit with status 2 across all 10 vector files, got \(pyProcTamper.terminationStatus)")
 
-    pass("Swift–Python Shared JSON Test Vectors (\(vectorFiles.count) files, \(totalSwiftCases) cases, Swift & Python tamper-check verified) passed.")
+    pass("Swift–Python Shared JSON Test Vectors (\(vectorFiles.count) files, \(totalSwiftCases) cases, Swift & Python 10/10 tamper-check verified) passed.")
 } catch {
     fatalError("P12 shared test vectors verification failed: \(error)")
 }

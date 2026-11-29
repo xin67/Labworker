@@ -1,5 +1,15 @@
 {
   "function": "holm_adjust",
+  "oracle": {
+    "name": "R stats::p.adjust(method='holm')",
+    "version": "R 4.x stats / Holm (1979)",
+    "parameters": {
+      "method": "holm"
+    },
+    "references": [
+      "https://doi.org/10.2307/4615733"
+    ]
+  },
   "cases": [
     {
       "id": "holm_standard_4_comparisons",
@@ -29,19 +39,21 @@
           0.02,
           0.025,
           0.4,
-          0.6
+          0.55,
+          0.7
         ]
       },
       "expected": {
         "p_adjusted": [
-          0.08,
-          0.08,
-          0.8,
-          0.8
+          0.1,
+          0.1,
+          1.0,
+          1.0,
+          1.0
         ]
       },
       "tolerance": 1e-12,
-      "note": "R p.adjust(c(0.02, 0.025, 0.40, 0.60), method='holm') 逐步下降单调性累积最大值与 1.0 上界截断"
+      "note": "R p.adjust(c(0.02, 0.025, 0.40, 0.55, 0.70), method='holm') 逐步下降单调性累积最大值与 min(1.0, ...) 上界夹逼"
     },
     {
       "id": "holm_edge_empty_and_single",

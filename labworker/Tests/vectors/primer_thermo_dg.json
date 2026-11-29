@@ -1,5 +1,22 @@
 {
   "function": "primer_thermo_dg",
+  "oracle": {
+    "name": "SantaLucia & Hicks (2004) Unified NN + Zuker-Stiegler DP Cross-Engine Parity",
+    "version": "SantaLucia & Hicks 2004 Unified NN + Peyret 2001 TMM1 (note: differs from primer3-py SantaLucia 1998 NN by ~0.2-0.5 kcal/mol)",
+    "parameters": {
+      "mv_conc_mM": 50.0,
+      "dv_conc_mM": 1.5,
+      "dntp_conc_mM": 0.6,
+      "dna_conc_nM": 50.0,
+      "temp_c": 37.0,
+      "nn_table": "SantaLucia & Hicks 2004 unified",
+      "symmetry_penalty_ds": -1.4
+    },
+    "references": [
+      "https://doi.org/10.1146/annurev.biophys.32.110601.141800",
+      "https://doi.org/10.1093/nar/gks596"
+    ]
+  },
   "cases": [
     {
       "id": "thermo_hairpin_gcgaattcgc_std",
@@ -127,6 +144,49 @@
       },
       "tolerance": 1e-06,
       "note": "边界用例：长度 < 7 bp 无法形成最小茎环结构 (stem>=3, loop>=3)"
+    },
+    {
+      "id": "thermo_hairpin_1bp_bulge_dp",
+      "input": {
+        "kind": "hairpin",
+        "seq1": "CGCGACGCGTTTTCGCGCGCG",
+        "mv_conc": 50.0,
+        "dv_conc": 1.5,
+        "dntp_conc": 0.6,
+        "dna_conc": 50.0,
+        "temp_c": 37.0
+      },
+      "expected": {
+        "structure_found": true,
+        "dg": -7.38,
+        "dh": -79.2,
+        "ds": -231.56,
+        "tm": 68.9
+      },
+      "tolerance": 0.05,
+      "note": "Batch 3 凸环 DP 扩展验证：1-bp 凸环 (A bulge + TTTT 四环 + CGCG/GCGC 双茎段) Zuker-Stiegler 发夹折叠"
+    },
+    {
+      "id": "thermo_heterodimer_dna_tmm1_gg_cg",
+      "input": {
+        "kind": "heterodimer",
+        "seq1": "GTACGTACGG",
+        "seq2": "GCGTACGTAC",
+        "mv_conc": 50.0,
+        "dv_conc": 1.5,
+        "dntp_conc": 0.6,
+        "dna_conc": 50.0,
+        "temp_c": 37.0
+      },
+      "expected": {
+        "structure_found": true,
+        "dg": -8.45,
+        "dh": -75.7,
+        "ds": -216.83,
+        "tm": 26.1
+      },
+      "tolerance": 0.05,
+      "note": "SantaLucia & Peyret (2001) DNA_TMM1 GG/CG (-6.7 kcal/mol, -19.2 cal/K/mol) 末端错配异二聚体精确校验"
     }
   ]
 }

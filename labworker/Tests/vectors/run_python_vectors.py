@@ -72,7 +72,9 @@ def run_case(func_name: str, case: dict):
             primer_conc=float(inp.get("primer_conc", 250e-9)),
             mv_conc=inp.get("mv_conc"),
             dv_conc=float(inp.get("dv_conc", 0.0)),
-            dntp_conc=float(inp.get("dntp_conc", 0.0))
+            dntp_conc=float(inp.get("dntp_conc", 0.0)),
+            salt_correction=inp.get("salt_correction", "santaLucia2004"),
+            concentration_mode=inp.get("concentration_mode", "asymmetricExcess")
         )
         assert_close(tm, exp["tm"], tol, f"{func_name}.{cid}.tm")
 
@@ -107,6 +109,10 @@ def run_case(func_name: str, case: dict):
             res = mcp.calc_dimer(inp["seq1"], inp["seq2"], mv, dv, dntp, dna, temp_c)
         assert_close(res["structure_found"], exp["structure_found"], tol, f"{func_name}.{cid}.structure_found")
         assert_close(res["dg"], exp["dg"], tol, f"{func_name}.{cid}.dg")
+        if "dh" in exp:
+            assert_close(res["dh"], exp["dh"], max(0.1, tol * 2), f"{func_name}.{cid}.dh")
+        if "ds" in exp:
+            assert_close(res["ds"], exp["ds"], max(0.2, tol * 4), f"{func_name}.{cid}.ds")
         assert_close(res["tm"], exp["tm"], max(0.2, tol * 4), f"{func_name}.{cid}.tm")
 
     elif func_name == "protein_pi_ddg":
@@ -116,6 +122,8 @@ def run_case(func_name: str, case: dict):
         assert_close(out["isoelectric_point"], exp["isoelectric_point"], tol, f"{func_name}.{cid}.isoelectric_point")
         assert_close(out["net_charge_at_ph"], exp["net_charge_at_ph"], tol, f"{func_name}.{cid}.net_charge_at_ph")
         assert_close(out["gravy"], exp["gravy"], tol, f"{func_name}.{cid}.gravy")
+        if "instability_index" in exp:
+            assert_close(out["instability_index"], exp["instability_index"], max(0.05, tol), f"{func_name}.{cid}.instability_index")
         assert_close(out.get("ddg_model_type"), "empirical_heuristic", 0, f"{func_name}.{cid}.ddg_model_type")
         for idx, m in enumerate(out["mutant_evaluations"]):
             assert_close(m.get("model_type"), "empirical_heuristic", 0, f"{func_name}.{cid}.mutant[{idx}].model_type")
@@ -231,6 +239,23 @@ def run_case(func_name: str, case: dict):
                 assert_close(ar["min_intra_lane_gap_y"], er["min_intra_lane_gap_y"], tol, f"{func_name}.{cid}.rec[{idx}].min_intra_lane_gap_y")
                 assert_close(ar["max_band_size_diff_bp"], er["max_band_size_diff_bp"], 0, f"{func_name}.{cid}.rec[{idx}].max_band_size_diff_bp")
                 assert_close(ar["score"], er["score"], tol, f"{func_name}.{cid}.rec[{idx}].score")
+        elif mode == "methylation_digest":
+            clean_s = mcp.clean_seq(inp.get("sequence", ""))
+            enz_names = inp.get("enzyme_names", [])
+            is_circ = bool(inp.get("is_circular", True))
+            dam_m = bool(inp.get("dam_methylated", False))
+            dcm_m = bool(inp.get("dcm_methylated", False))
+            cpg_m = bool(inp.get("cpg_methylated", False))
+            bands = mcp.simulate_digest_fragments(
+                clean_s,
+                enz_names,
+                is_circular=is_circ,
+                dam_methylated=dam_m,
+                dcm_methylated=dcm_m,
+                cpg_methylated=cpg_m,
+            )
+            assert_close(len(clean_s), exp["sequence_length_bp"], 0, f"{func_name}.{cid}.sequence_length_bp")
+            assert_close(bands, exp["bands_bp"], 0, f"{func_name}.{cid}.bands_bp")
         else:
             raise AssertionError(f"{func_name}.{cid}: unknown mode {mode}")
 
@@ -254,6 +279,12 @@ def run_case(func_name: str, case: dict):
         assert_close(rep["right_arm_length_bp"], exp["right_arm_length_bp"], 0, f"{func_name}.{cid}.right_arm_length_bp")
         assert_close(rep["donor_length_bp"], exp["donor_length_bp"], 0, f"{func_name}.{cid}.donor_length_bp")
         assert_close(rep["donor_sequence"], exp["donor_sequence"], 0, f"{func_name}.{cid}.donor_sequence")
+        if "cds_strand" in exp:
+            assert_close(rep["cds_strand"], exp["cds_strand"], 0, f"{func_name}.{cid}.cds_strand")
+        if "cut_to_edit_distance_bp" in exp:
+            assert_close(rep["cut_to_edit_distance_bp"], exp["cut_to_edit_distance_bp"], 0, f"{func_name}.{cid}.cut_to_edit_distance_bp")
+        if "donor_strand_orientation" in exp:
+            assert_close(rep["donor_strand_orientation"], exp["donor_strand_orientation"], 0, f"{func_name}.{cid}.donor_strand_orientation")
 
         exp_rflp = exp.get("rflp")
         act_rflp = rep.get("rflp")
@@ -295,6 +326,32 @@ def run_case(func_name: str, case: dict):
         raise AssertionError(f"Unknown vector function: {func_name}")
 
 
+def _mutate_expected(exp: dict) -> dict:
+    mut_exp = copy.deepcopy(exp)
+    keys = sorted(mut_exp.keys())
+    for k in keys:
+        v = mut_exp[k]
+        if not isinstance(v, bool) and isinstance(v, (int, float)):
+            mut_exp[k] = v + 999.0 if isinstance(v, float) else v + 999
+            return mut_exp
+    for k in keys:
+        v = mut_exp[k]
+        if isinstance(v, str):
+            mut_exp[k] = v + "_TAMPERED"
+            return mut_exp
+    for k in keys:
+        v = mut_exp[k]
+        if isinstance(v, list):
+            mut_exp[k] = [999.0] * max(1, len(v))
+            return mut_exp
+    for k in keys:
+        v = mut_exp[k]
+        if isinstance(v, bool):
+            mut_exp[k] = not v
+            return mut_exp
+    raise AssertionError(f"Could not find mutable field in expected: {keys}")
+
+
 def run_all_vectors(tamper_check: bool = False) -> tuple:
     pattern = os.path.join(HERE, "*.json")
     files = sorted(glob.glob(pattern))
@@ -302,42 +359,52 @@ def run_all_vectors(tamper_check: bool = False) -> tuple:
         raise RuntimeError(f"No vector JSON files found in {HERE}")
 
     total_cases = 0
+    if not tamper_check:
+        for fp in files:
+            with open(fp, "r", encoding="utf-8") as f:
+                doc = json.load(f)
+            func_name = doc["function"]
+            for case in doc["cases"]:
+                run_case(func_name, case)
+                total_cases += 1
+        return (len(files), total_cases)
+
+    caught = []
+    uncaught = []
     for fp in files:
         with open(fp, "r", encoding="utf-8") as f:
             doc = json.load(f)
         func_name = doc["function"]
-        for case in doc["cases"]:
-            if tamper_check and total_cases == 0:
-                mut_case = copy.deepcopy(case)
-                for k, v in mut_case["expected"].items():
-                    if isinstance(v, (int, float)):
-                        mut_case["expected"][k] = v + 999.0
-                        break
-                    elif isinstance(v, str):
-                        mut_case["expected"][k] = v + "_TAMPERED"
-                        break
-                    elif isinstance(v, list) and len(v) > 0:
-                        mut_case["expected"][k] = [999.0] * len(v)
-                        break
-                run_case(func_name, mut_case)
-            else:
-                run_case(func_name, case)
-            total_cases += 1
-    return (len(files), total_cases)
+        case0 = doc["cases"][0]
+        mut_case = copy.deepcopy(case0)
+        mut_case["expected"] = _mutate_expected(mut_case["expected"])
+        try:
+            run_case(func_name, mut_case)
+            uncaught.append(os.path.basename(fp))
+        except Exception as exc:
+            caught.append(f"{os.path.basename(fp)}: {exc}")
+        total_cases += 1
+
+    if uncaught:
+        raise RuntimeError(f"Tamper check failed to catch mutations in: {', '.join(uncaught)}")
+    return (len(files), len(caught), caught)
 
 
 if __name__ == "__main__":
     is_tamper = "--tamper-check" in sys.argv
     try:
-        f_cnt, c_cnt = run_all_vectors(tamper_check=is_tamper)
         if is_tamper:
-            sys.stderr.write("ERROR: tamper-check unexpectedly passed!\n")
-            sys.exit(1)
+            f_cnt, caught_cnt, caught_msgs = run_all_vectors(tamper_check=True)
+            if caught_cnt != f_cnt or f_cnt < 10:
+                sys.stderr.write(f"ERROR: tamper-check only caught {caught_cnt}/{f_cnt} files!\n")
+                sys.exit(1)
+            print(f"✅ [run_python_vectors] Tamper check caught mutated expectations across all {caught_cnt}/{f_cnt} vector files:")
+            for msg in caught_msgs:
+                print(f"   - {msg}")
+            sys.exit(2)
+        f_cnt, c_cnt = run_all_vectors(tamper_check=False)
         print(f"✅ [run_python_vectors] All {c_cnt} shared test cases across {f_cnt} JSON vector files passed!")
         sys.exit(0)
     except Exception as exc:
-        if is_tamper:
-            print(f"✅ [run_python_vectors] Tamper check caught mutated expectation as expected: {exc}")
-            sys.exit(2)
         sys.stderr.write(f"❌ [run_python_vectors] Vector assertion failed: {exc}\n")
         sys.exit(1)

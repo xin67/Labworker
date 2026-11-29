@@ -1,5 +1,19 @@
 {
   "function": "crispr_deconv_golden",
+  "oracle": {
+    "name": "Analytical Linear Superposition Ground-Truth Traces (TIDE / Synthego ICE NNLS Deconvolution Specification)",
+    "version": "Brinkman et al. (2014) TIDE / Hsiau et al. (2018) Synthego ICE",
+    "parameters": {
+      "window_length_bp_default": 150,
+      "peak_baseline_rfu": 20.0,
+      "peak_signal_rfu": 1000.0,
+      "fixture_type": "exact_synthetic_ab1_trace_superposition"
+    },
+    "references": [
+      "https://doi.org/10.1093/nar/gku936",
+      "https://doi.org/10.1101/251082"
+    ]
+  },
   "cases": [
     {
       "id": "deconv_01_nhej_frameshift_ko_pool",

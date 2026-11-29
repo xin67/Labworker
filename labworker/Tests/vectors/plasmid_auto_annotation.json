@@ -1,5 +1,18 @@
 {
   "function": "plasmid_auto_annotation",
+  "oracle": {
+    "name": "Curated Canonical Plasmid Features (Addgene/pLannotate Sequences) on Constructed Circular/Linear Fixtures",
+    "version": "Libraries.sqlite plasmid_features + exact/origin-spanning coordinate specification",
+    "parameters": {
+      "fragment_coverage_range": [0.3, 0.9],
+      "circular_origin_spanning": true,
+      "fixture_type": "synthetic_constructs_with_canonical_features"
+    },
+    "references": [
+      "https://doi.org/10.1093/nar/gkab374",
+      "https://github.com/barricklab/pLannotate"
+    ]
+  },
   "cases": [
     {
       "id": "annot_01_circular_origin_spanning_full",
@@ -359,6 +372,37 @@
       },
       "tolerance": 1e-06,
       "note": "多行 FASTA 标题解析 + 2 处 SNP 容差 mCherry (~99.72% 一致率) + U6/EF1a/KanR/SV40 ori 本地自动注释"
+    },
+    {
+      "id": "annot_05_codon_optimized_egfp_6frame_protein_match",
+      "input": {
+        "fasta_text": ">CodonOpt_EGFP_6Frame\nGCTAGTAGCTAGCTAGTCGATCGATGCTAGCTAGTCGATCGATGCTAGCTAGTCGATCGATGCTAGCTAGTCGATCGATGCTAGCTAGTCGATCGATGCTATGGTTTCTAAAGGTGAAGAATTATTTACTGGTGTTGTTCCTATTTTAGTTGAATTAGATGGTGATGTTAATGGTCATAAATTTTCTGTTTCTGGTGAAGGTGAAGGTGACGCTACTTATGGTAAATTAACTTTAAAATTTATTTGTACTACTGGTAAATTACCTGTTCCTTGGCCTACTTTAGTTACTACTTTAACTTATGGTGTTCAATGTTTTTCTCGTTATCCTGATCATATGAAACAACATGATTTTTTTAAATCTGCTATGCCTGAGGGTTATGTTCAAGAACGTACTATTTTTTTTAAAGATGATGGTAATTATAAAACTCGTGCTGAAGTTAAATTTGAAGGTGATACTTTAGTTAATCGTATTGAATTAAAAGGTATTGATTTTAAAGAAGATGGTAATATTTTAGGTCATAAATTAGAATATAATTATAATTCTCATAATGTTTACATTATGGCTGATAAACAAAAAAATGGTATTAAAGTTAATTTTAAAATTCGTCATAATATTGAAGATGGTTCTGTTCAATTAGCTGATCATTATCAACAAAATACTCCTATTGGTGATGGTCCTGTTTTATTACCTGATAATCATTATTTATCTACTCAATCTGCTTTATCTAAGGATCCTAATGAAAAACGTGACCATATGGTTTTATTAGAATTTGTTACTGCTGCTGGTATTACCTTAGGTATGGATGAATTATATAAATAGTCATCGATGCTAGCTAGTCGATCGATGCTAGCTAGTCGATCGATGCTAGCTAGTCGATCGATGCTAGCTAGTCGATCGATGCTAGCTAGTCGATCGATGC",
+        "is_circular": false
+      },
+      "expected": {
+        "plasmid_name": "CodonOpt_EGFP_6Frame",
+        "sequence_length": 920,
+        "is_circular": false,
+        "features_count": 1,
+        "fragment_count": 0,
+        "origin_spanning_count": 0,
+        "features": [
+          {
+            "name": "EGFP",
+            "category": "reporter",
+            "strand": "+",
+            "start_1based": 101,
+            "end_1based": 817,
+            "matched_length": 717,
+            "is_origin_spanning": false,
+            "is_fragment": false,
+            "coverage": 0.99583333,
+            "identity": 1.0
+          }
+        ]
+      },
+      "tolerance": 1e-06,
+      "note": "Batch 3 升级验证：62.8% DNA 一致率（100% 氨基酸同源）密码子重编码 EGFP 通过六框翻译同源检索精确召回"
     }
   ]
 }

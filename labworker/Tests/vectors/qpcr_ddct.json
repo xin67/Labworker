@@ -1,5 +1,19 @@
 {
   "function": "qpcr_ddct",
+  "oracle": {
+    "name": "scipy.stats.ttest_ind(equal_var=False) + Holm-Bonferroni",
+    "version": "scipy 1.18.1",
+    "parameters": {
+      "equal_var": false,
+      "confidence_level": 0.95,
+      "base": 2.0,
+      "multiple_comparison": "holm"
+    },
+    "references": [
+      "https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.ttest_ind.html",
+      "https://doi.org/10.1006/meth.2001.1262"
+    ]
+  },
   "cases": [
     {
       "id": "qpcr_3v3_biological_replicates_welch_ci95",
@@ -87,8 +101,8 @@
         "target_group": "Treated",
         "n_biological": 3,
         "mean_dct": 3.0,
-        "p_value": 0.00024957,
-        "p_adjusted": 0.00024957,
+        "p_value": 0.00024935,
+        "p_adjusted": 0.00024935,
         "ddct_ci95_low": -2.413446,
         "ddct_ci95_high": -1.586554,
         "fold_ci95_low": 3.003313,
@@ -96,7 +110,7 @@
         "stat_note": "ok"
       },
       "tolerance": 0.0001,
-      "note": "scipy.stats.ttest_ind([3.0, 2.8, 3.2], [5.0, 5.15, 4.85], equal_var=False) 精确期望值 (df=3.709199, p=0.00024957)"
+      "note": "scipy.stats.ttest_ind([3.0, 2.8, 3.2], [5.0, 5.15, 4.85], equal_var=False) 精确期望值 (df=3.709199, p=0.00024935)"
     },
     {
       "id": "qpcr_pseudo_replication_1bio_3tech_blocked",

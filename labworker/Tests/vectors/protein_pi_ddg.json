@@ -1,5 +1,21 @@
 {
   "function": "protein_pi_ddg",
+  "oracle": {
+    "name": "Independent ExPASy ProtParam Formula Oracle (Bjellqvist pI, Guruprasad DIWV, Kyte-Doolittle GRAVY, IUPAC MW) + Empirical ΔΔG",
+    "version": "ExPASy ProtParam / Bjellqvist 1993-1994 / Guruprasad 1990",
+    "parameters": {
+      "pka_scale": "Bjellqvist (1993/1994)",
+      "instability_matrix": "Guruprasad et al. (1990) 20x20 DIWV",
+      "hydropathy_scale": "Kyte & Doolittle (1982)",
+      "ddg_model": "empirical_heuristic (zero-bias self-mutation invariant)"
+    },
+    "references": [
+      "https://web.expasy.org/protparam/",
+      "https://doi.org/10.1002/elps.11501401163",
+      "https://doi.org/10.1093/protein/4.2.155",
+      "https://doi.org/10.1016/0022-2836(82)90515-0"
+    ]
+  },
   "cases": [
     {
       "id": "protein_prdx_113aa_ph7",
@@ -17,13 +33,14 @@
         "isoelectric_point": 4.85,
         "net_charge_at_ph": -3.49,
         "gravy": 0.225,
+        "instability_index": 27.81,
         "mutant_ddg": [
           1.04,
           3.66
         ]
       },
       "tolerance": 0.02,
-      "note": "ExPASy ProtParam Bjellqvist (1993/1994) 二分法 pI、Kyte-Doolittle GRAVY 与 WT 校验零偏置启发式 ΔΔG 基准值"
+      "note": "ExPASy ProtParam Bjellqvist (1993/1994) 二分法 pI、Guruprasad (1990) DIWV Instability Index、Kyte-Doolittle GRAVY 与启发式 ΔΔG 基准值"
     },
     {
       "id": "protein_all20_standard_aa_ph74",
@@ -40,12 +57,38 @@
         "isoelectric_point": 6.78,
         "net_charge_at_ph": -0.38,
         "gravy": -0.49,
+        "instability_index": 84.74,
         "mutant_ddg": [
           0.74
         ]
       },
       "tolerance": 0.02,
-      "note": "20 种标准氨基酸各出现 1 次的基准多肽分子量 (2395.7 Da) 与 ExPASy Bjellqvist pH 7.4 净电荷核对"
+      "note": "20 种标准氨基酸各出现 1 次的基准多肽分子量 (2395.7 Da)、DIWV 不稳定指数与 ExPASy Bjellqvist pH 7.4 净电荷核对"
+    },
+    {
+      "id": "protein_human_ubiquitin_p0cg48_ph7",
+      "input": {
+        "sequence": "MQIFVKTLTGKTITLEVEPSDTIENVKAKIQDKEGIPPDQQRLIFAGKQLEDGRTLSDYNIQKESTLHLVLRLRGG",
+        "ph": 7.0,
+        "mutations": [
+          "M1M",
+          "I44A"
+        ]
+      },
+      "expected": {
+        "length_aa": 76,
+        "molecular_weight_da": 8564.8,
+        "isoelectric_point": 6.56,
+        "net_charge_at_ph": -0.4,
+        "gravy": -0.489,
+        "instability_index": 36.06,
+        "mutant_ddg": [
+          0.0,
+          1.23
+        ]
+      },
+      "tolerance": 0.02,
+      "note": "真实人类泛素 Human Ubiquitin 1-76 (UniProt P0CG48) ExPASy ProtParam 基准值 (MW=8564.84 Da, pI=6.56, GRAVY=-0.489, II=36.06) 与自突变 M1M 零偏置不变性 (ΔΔG=0.0)"
     }
   ]
 }

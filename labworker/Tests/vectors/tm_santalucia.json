@@ -1,5 +1,22 @@
 {
   "function": "tm_santalucia",
+  "oracle": {
+    "name": "Independent SantaLucia & Hicks (2004) + Bommarito (2000) + von Ahsen (2001) + Owczarzy (2008) Formula Oracle",
+    "version": "SantaLucia 2004 / Owczarzy 2008 (SnapGene asymmetricExcess & Primer3 equimolar C_T/4)",
+    "parameters": {
+      "na_molar_default": 0.05,
+      "primer_conc_molar_default": 2.5e-07,
+      "concentration_modes": ["asymmetricExcess", "equimolar"],
+      "salt_corrections": ["santaLucia2004", "owczarzy2008"],
+      "kelvin_offset": 273.15
+    },
+    "references": [
+      "https://doi.org/10.1146/annurev.biophys.32.110601.141800",
+      "https://doi.org/10.1093/nar/28.9.1929",
+      "https://doi.org/10.1093/clinchem/47.11.1956",
+      "https://doi.org/10.1021/bi702363u"
+    ]
+  },
   "cases": [
     {
       "id": "tm_std_egfp_24bp",
@@ -137,6 +154,42 @@
       },
       "tolerance": 0.05,
       "note": "边界用例：100% 全 AT 自互补 20bp 序列 (含双端 AT 罚分与对称熵校正) SantaLucia 2004 实测值"
+    },
+    {
+      "id": "tm_primer3_equimolar_sl04",
+      "input": {
+        "sequence": "ATGGTGAGCAAGGGCGAGGAGCTG",
+        "five_prime_overhang": "",
+        "three_prime_overhang": "",
+        "na_molar": 0.05,
+        "primer_conc": 2.5e-07,
+        "salt_correction": "santaLucia2004",
+        "concentration_mode": "equimolar"
+      },
+      "expected": {
+        "tm": 64.7
+      },
+      "tolerance": 0.05,
+      "note": "独立 SantaLucia & Hicks (2004) 等摩尔 (C_T/4) 公式核算值: 24bp EGFP (50 mM Na+, 250 nM -> 64.7 ℃)"
+    },
+    {
+      "id": "tm_owczarzy2008_equimolar_mg_dntp",
+      "input": {
+        "sequence": "ATGGTGAGCAAGGGCGAGGAGCTG",
+        "five_prime_overhang": "",
+        "three_prime_overhang": "",
+        "mv_conc": 50.0,
+        "dv_conc": 1.5,
+        "dntp_conc": 0.6,
+        "primer_conc": 2.5e-07,
+        "salt_correction": "owczarzy2008",
+        "concentration_mode": "equimolar"
+      },
+      "expected": {
+        "tm": 71.1
+      },
+      "tolerance": 0.05,
+      "note": "独立 Owczarzy et al. (2008) 方程核算值 (Ka=3e4 M^-1, [Mg2+]_free=0.9210 mM, R=0.6069, equimolar C_T/4 -> 71.1 ℃)"
     }
   ]
 }

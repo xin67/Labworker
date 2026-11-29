@@ -1,5 +1,15 @@
 {
   "function": "reverse_complement",
+  "oracle": {
+    "name": "IUPAC-IUBMB Nucleic Acid Complementarity & Circular Indexing Specification",
+    "version": "IUPAC 1985 / 1-based circular coordinate wrap",
+    "parameters": {
+      "alphabet": "IUPAC DNA/RNA (A/C/G/T/U/R/Y/S/W/K/M/B/D/H/V/N)"
+    },
+    "references": [
+      "https://doi.org/10.1093/nar/13.9.3021"
+    ]
+  },
   "cases": [
     {
       "id": "rc_standard_mixed_case_whitespace",

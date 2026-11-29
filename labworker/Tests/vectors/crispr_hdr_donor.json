@@ -1,5 +1,19 @@
 {
   "function": "crispr_hdr_donor",
+  "oracle": {
+    "name": "SpCas9 NGG PAM Silent Blocking & Out-Out PCR Rules on Synthetic CDS Loci (Paquet 2016 / Richardson 2016)",
+    "version": "SpCas9 NGG PAM + Genetic Code Synonymous Substitution Verification",
+    "parameters": {
+      "ssodn_default_arm_bp": 60,
+      "dsdna_default_arm_bp": 600,
+      "pam": "NGG",
+      "fixture_type": "synthetic_cds_loci_cross_engine_parity"
+    },
+    "references": [
+      "https://doi.org/10.1038/nature17664",
+      "https://doi.org/10.1038/nbt.3481"
+    ]
+  },
   "cases": [
     {
       "id": "hdr_01_ssodn_60nt_pam_synonymous_and_outout",
@@ -383,6 +397,143 @@
       },
       "tolerance": 1e-05,
       "note": "负链 sgRNA (CCN PAM) 跨密码子同义破坏 GCC->GCT 并同义消除邻近 BamHI (GGATCC) 内源 RFLP 位点"
+    },
+    {
+      "id": "hdr_05_richardson2016_asymmetric_36_91_ssodn",
+      "input": {
+        "reference_sequence": "ACTGACGTAGCTAGCTAACTGACGTAGCTAACTGACGTAGCTAGCTAACTGACGTAGCTAACTGACGTAGCTAGCTAACTGACGTAGCTAACTGACGTAGCTAGCTAACTGACGTAGCTAATGGCTGCCCAGGAGCTGTTCATCACCGTGAACGCTGCCCAGGAGCTGTTCATCACCGTGAACGCTGCCCAGGAGCTGTTCATCACCGTGAACGCTGCCCAGGAGCTGTTCATCACCGTGAACAGCGCTATCCACTACGAGTTCCCGGCTGCTGCCCAGGAGCTGTTCATCACCGTGAACGCTGCCCAGGAGCTGTTCATCACCGTGAACGCTGCCCAGGAGCTGTTCATCACCGTGAACGCTGCCCAGGAGCTGTTCATCACCGTGAACTAAGTACGTACTGACTGCGATGTTGACACTGACGTACGTACTGACTGCGATGTTGACACTGACGTACGTACTGACTGCGATGTTGACACTGACGTACGTACTGACTGCGATGTTGACACTGAC",
+        "sgrna_sequence": "CGCTATCCACTACGAGTTCC",
+        "strand": "+",
+        "edit_start_0based": 259,
+        "edit_end_0based": 260,
+        "replacement_sequence": "A",
+        "donor_format": "ssODN",
+        "auto_detect_cds": true,
+        "asymmetric_richardson_ssodn": true,
+        "enable_rflp": false,
+        "out_out_margin_bp": 40,
+        "primer_target_tm": 60.0,
+        "donor_name": "HDR_Case5_Richardson_Asym"
+      },
+      "expected": {
+        "donor_format": "ssODN",
+        "wt_cut_index_0based": 262,
+        "cut_to_edit_distance_bp": 2,
+        "wt_pam_start_0based": 265,
+        "wt_pam_sequence": "CGG",
+        "is_in_cds": true,
+        "cds_strand": "+",
+        "cds_auto_detected": true,
+        "protein_before_blocking": "MAAQELFITVNAAQELFITVNAAQELFITVNAAQELFITVNSAIHYEFPAAAQELFITVNAAQELFITVNAAQELFITVNAAQELFITVN*",
+        "protein_after_blocking": "MAAQELFITVNAAQELFITVNAAQELFITVNAAQELFITVNSAIHYEFPAAAQELFITVNAAQELFITVNAAQELFITVNAAQELFITVN*",
+        "amino_acid_conserved": true,
+        "blocking_strategy": "pam_synonymous",
+        "blocking_mutations": [
+          {
+            "position_0based": 266,
+            "position_1based": 267,
+            "original_base": "G",
+            "mutated_base": "C",
+            "reason": "pam_block",
+            "codon_before": "CCG",
+            "codon_after": "CCC",
+            "amino_acid": "P"
+          }
+        ],
+        "edited_pam_sequence": "CCG",
+        "pam_still_intact": false,
+        "cas9_recut_blocked": true,
+        "left_arm_length_bp": 36,
+        "right_arm_length_bp": 91,
+        "donor_length_bp": 128,
+        "donor_strand_orientation": "target_strand_antisense_richardson_36_91",
+        "donor_sequence": "GATGAACAGCTCCTGGGCAGCGTTCACGGTGATGAACAGCTCCTGGGCAGCGTTCACGGTGATGAACAGCTCCTGGGCAGCAGCGGGGAACTCGTAGTGGATAGCGCTGTTCACGGTGATGAACAGCT",
+        "rflp": null,
+        "out_out_pcr": {
+          "forward_sequence": "CACCGTGAACGCTGCCCA",
+          "forward_tm": 62.1,
+          "reverse_sequence": "GTACGTACGTCAGTGTCAACATCG",
+          "reverse_tm": 59.3,
+          "forward_start_0based": 143,
+          "forward_end_0based": 161,
+          "reverse_start_0based": 407,
+          "reverse_end_0based": 431,
+          "wt_amplicon_length_bp": 288,
+          "hdr_amplicon_length_bp": 288,
+          "left_margin_from_arm_bp": 62,
+          "right_margin_from_arm_bp": 56
+        }
+      },
+      "tolerance": 1e-05,
+      "note": "Richardson et al. (2016) 非对称 ssODN（PAM-distal 36 nt / PAM-proximal 91 nt 靶向互补链）"
+    },
+    {
+      "id": "hdr_06_negative_strand_cds_paquet2016_dist_gt10",
+      "input": {
+        "reference_sequence": "ACTGACGTAGCTAGCTAACTGACGTAGCTAACTGACGTAGCTAGCTAACTGACGTAGCTAACTGACGTAGCTAGCTAACTGACGTAGCTAACTGACGTAGCTAGCTAACTGACGTAGCTATACTTAGTTCACGGTGATGAACAGCTCCTGGGCAGCGTTCACGGTGATGAACAGCTCCTGGGCAGCGTTCACGGTGATGAACAGCTCCTGGGCAGCGTTCACGGTGATGAACAGCTCCTGGGCAGCAGCCGGGAACTCGTAGTGGATAGCGCTGTTCACGGTGATGAACAGCTCCTGGGCAGCGTTCACGGTGATGAACAGCTCCTGGGCAGCGTTCACGGTGATGAACAGCTCCTGGGCAGCGTTCACGGTGATGAACAGCTCCTGGGCAGCCATCGTACTGACTGCGATGTTGACACTGACGTACGTACTGACTGCGATGTTGACACTGACGTACGTACTGACTGCGATGTTGACACTGACGTACGTACTGACTGCGATGTTGACACTGAC",
+        "sgrna_sequence": "GTAGTGGATAGCGCTGTTCA",
+        "strand": "+",
+        "edit_start_0based": 261,
+        "edit_end_0based": 262,
+        "replacement_sequence": "A",
+        "donor_format": "ssODN",
+        "auto_detect_cds": true,
+        "enable_rflp": false,
+        "out_out_margin_bp": 40,
+        "primer_target_tm": 60.0,
+        "donor_name": "HDR_Case6_NegCDS_PaquetDist"
+      },
+      "expected": {
+        "donor_format": "ssODN",
+        "wt_cut_index_0based": 275,
+        "cut_to_edit_distance_bp": 13,
+        "wt_pam_start_0based": 278,
+        "wt_pam_sequence": "CGG",
+        "is_in_cds": true,
+        "cds_strand": "-",
+        "cds_auto_detected": true,
+        "protein_before_blocking": "MAAQELFITVNAAQELFITVNAAQELFITVNAAQELFITVNSAIHYEFPAAAQELFITVNAAQELFITVNAAQELFITVNAAQELFITVN*",
+        "protein_after_blocking": "MAAQELFITVNAAQELFITVNAAQELFITVNAAQELFITVNSAIHYEFPAAAQELFITVNAAQELFITVNAAQELFITVNAAQELFITVN*",
+        "amino_acid_conserved": true,
+        "blocking_strategy": "pam_synonymous",
+        "blocking_mutations": [
+          {
+            "position_0based": 279,
+            "position_1based": 280,
+            "original_base": "G",
+            "mutated_base": "T",
+            "reason": "pam_block",
+            "codon_before": "ACC",
+            "codon_after": "ACA",
+            "amino_acid": "T"
+          }
+        ],
+        "edited_pam_sequence": "CTG",
+        "pam_still_intact": false,
+        "cas9_recut_blocked": true,
+        "left_arm_length_bp": 60,
+        "right_arm_length_bp": 60,
+        "donor_length_bp": 121,
+        "donor_strand_orientation": "forward_reference",
+        "donor_sequence": "CAGCTCCTGGGCAGCGTTCACGGTGATGAACAGCTCCTGGGCAGCAGCCGGGAACTCGTAATGGATAGCGCTGTTCACTGTGATGAACAGCTCCTGGGCAGCGTTCACGGTGATGAACAGC",
+        "rflp": null,
+        "out_out_pcr": {
+          "forward_sequence": "ACTTAGTTCACGGTGATGAACAGCTC",
+          "forward_tm": 60.4,
+          "reverse_sequence": "AGTACGATGGCTGCCCAGG",
+          "reverse_tm": 60.2,
+          "forward_start_0based": 121,
+          "forward_end_0based": 147,
+          "reverse_start_0based": 383,
+          "reverse_end_0based": 402,
+          "wt_amplicon_length_bp": 281,
+          "hdr_amplicon_length_bp": 281,
+          "left_margin_from_arm_bp": 54,
+          "right_margin_from_arm_bp": 61
+        }
+      },
+      "tolerance": 1e-05,
+      "note": "负链 CDS 自动识别 + Paquet (2016) DSB 至编辑位点 13 bp (>10 bp) 远距沉默 PAM 阻断"
     }
   ]
 }
