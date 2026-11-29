@@ -4,74 +4,76 @@
 
 # Labworker
 
-**专为分子生物学与湿实验科研打造的原生 macOS 全栈工作台**  
-*分子克隆引物设计 · 环形质粒与双链图谱 · Sanger 四色峰图 · 16-bit WB / 凝胶 / qPCR 定量 · 三维蛋白口袋与 AI MCP 协同*
+**Native macOS Full-Stack Workbench for Molecular Biology & Wet-Lab Research**  
+*Homologous Cloning & Primer Design · Circular Plasmid & Dual-Strand Maps · Sanger Chromatograms · 16-bit WB / Gel / qPCR Quantification · 3D Protein Pockets & AI MCP Integration*
+
+**English** (Current) &nbsp;|&nbsp; [**简体中文 (`README_ZH.md`)**](README_ZH.md)
 
 [![Version](https://img.shields.io/badge/Release-v20261129-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/xin67/Labworker/releases/tag/v20261129)
 [![macOS](https://img.shields.io/badge/macOS-14.0%2B%20Sonoma%20%7C%20Liquid%20Glass-1D1D1F?style=for-the-badge)](https://github.com/xin67/Labworker/releases/tag/v20261129)
-[![Swift](https://img.shields.io/badge/Swift-6.0%2B%20%7C%20Zero%203rd--Party%20Deps-F05138?style=for-the-badge&logo=swift&logoColor=white)](#-架构设计与协同工作流)
-[![MCP](https://img.shields.io/badge/MCP%20Tools-23%20Ready-30D158?style=for-the-badge)](#-ai-智能体协同)
+[![Swift](https://img.shields.io/badge/Swift-6.0%2B%20%7C%20Zero%203rd--Party%20Deps-F05138?style=for-the-badge&logo=swift&logoColor=white)](#-architecture--collaborative-workflow)
+[![MCP](https://img.shields.io/badge/MCP%20Tools-23%20Ready-30D158?style=for-the-badge)](#-ai-agent-integration-mcp)
 [![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-D93F0B?style=for-the-badge)](LICENSE)
-[![Commercial Use](https://img.shields.io/badge/Commercial%20Use-Prohibited-E5484D?style=for-the-badge)](#-许可协议与禁止商用声明)
+[![Commercial Use](https://img.shields.io/badge/Commercial%20Use-Prohibited-E5484D?style=for-the-badge)](#-license--non-commercial-use-only)
 
-[⬇️ 下载最新版 DMG (`v20261129`)](https://github.com/xin67/Labworker/releases/tag/v20261129) &nbsp;·&nbsp; [🆕 v20261129 最新进展](#-v20261129-最新进展) &nbsp;·&nbsp; [📸 实机界面画廊](#-实机界面与核心能力展示) &nbsp;·&nbsp; [🧩 18 个功能模块](#-18-个全栈功能模块) &nbsp;·&nbsp; [🤖 MCP 智能体接入](#-ai-智能体协同) &nbsp;·&nbsp; [🔧 安装与源码构建](#-安装与源码构建) &nbsp;·&nbsp; [🙏 致谢](#-致谢与参考项目) &nbsp;·&nbsp; [📄 禁止商用协议](#-许可协议与禁止商用声明)
+[⬇️ Download Latest DMG (`v20261129`)](https://github.com/xin67/Labworker/releases/tag/v20261129) &nbsp;·&nbsp; [🆕 What's New in v20261129](#-whats-new-in-v20261129) &nbsp;·&nbsp; [📸 UI Gallery](#-live-ui--core-capabilities) &nbsp;·&nbsp; [🧩 18 Modules](#-18-full-stack-workbench-modules) &nbsp;·&nbsp; [🤖 MCP Integration](#-ai-agent-integration-mcp) &nbsp;·&nbsp; [🔧 Install & Build](#-installation--building-from-source) &nbsp;·&nbsp; [🙏 Acknowledgments](#-acknowledgments--references) &nbsp;·&nbsp; [📄 Non-Commercial License](#-license--non-commercial-use-only)
 
 <br/>
 
-<img src="docs/images/01-single-clone-map.png" width="100%" alt="Labworker 单片段无缝克隆与质粒全景图谱" />
+<img src="docs/images/01-single-clone-map.png" width="100%" alt="Labworker Single-Fragment Seamless Cloning & Circular Plasmid Map" />
 
-<sub>▲ 单片段无缝克隆工作台与「精细同屏」双视角预览：左侧设计 15–25 bp 同源重组引物并实时校验 3n 阅读框，右侧同步联动 OVE 环形质粒图谱与双链碱基/氨基酸序列画布（内置公开示例演示）。</sub>
+<sub>▲ Single-Fragment Seamless Cloning workbench with synchronized dual-view preview: 15–25 bp homologous recombination primer design &amp; live 3n reading-frame validation on the left, coupled with an OVE-inspired concentric circular plasmid map and dual-strand DNA/amino-acid sequence canvas on the right (built-in public demo data).</sub>
 
 </div>
 
 ---
 
 > [!WARNING]
-> **非商用许可限制（Non-Commercial Only）**：本项目采用 [**PolyForm Noncommercial License 1.0.0**](LICENSE)（SPDX: `PolyForm-Noncommercial-1.0.0`）发布，**仅允许个人学习、教育教学与非营利性学术科研使用，严禁任何形式的商业用途**。如需商业授权，请通过 [GitHub Issues](https://github.com/xin67/Labworker/issues) 联系。
+> **Non-Commercial Only**: This project is licensed under the [**PolyForm Noncommercial License 1.0.0**](LICENSE) (SPDX: `PolyForm-Noncommercial-1.0.0`). **Personal study, academic research, and non-profit educational use are permitted; any commercial use is strictly prohibited.** For commercial licensing inquiries, please contact the maintainers via [GitHub Issues](https://github.com/xin67/Labworker/issues).
 
-## ✨ 为什么选择 Labworker？
+## ✨ Why Labworker?
 
-- **🎨 原生 macOS 14.0+ 跨版本体验（macOS 26/27 Liquid Glass 渐进增强）**：纯 SwiftUI + AppKit 构建，兼容 `macOS 14.0 (Sonoma)` 至最新系统；在 macOS 26+ 自动启用原生 Liquid Glass 液态玻璃折射，在 macOS 14/15 平滑回退原生系统材质；支持将 `.dna`、`.ab1`、`.tif`、`.pdb` 等文件从 Finder 直接拖入或右键打开自动跳转对应模块。
-- **⚡️ 零第三方 Swift 依赖 · 本地硬件加速**：底层完全依托 Apple 原生 `Accelerate/vDSP`、`SQLite3` 与本地计算引擎离线运行——**实验序列与原始图像无需离开本机**。
-- **🔬 对齐期刊审稿标准的湿实验统计**：内置 SantaLucia 最近邻 $T_m$ 与二级结构 $\Delta G$ 计算、Rolling-Ball 背景扣减、Welch's *t*-test 及 Holm–Bonferroni 多重检验校正。
-- **🤖 开箱即用的 AI MCP 双端协同**：随包内置 `clonestudio_mcp_server.py`（**23** 个工具），可直接接入 Claude Desktop、Cursor、Windsurf、Antigravity 等 AI 客户端，实现自动化引物设计、测序 QC 与工作台联动同步。
+- **🎨 Native macOS 14.0+ Experience with Progressive Liquid Glass (macOS 26/27)**: Built in pure SwiftUI + AppKit supporting `macOS 14.0 (Sonoma)` and later—automatically enabling native Liquid Glass refraction on macOS 26+ while gracefully falling back to native system materials on macOS 14/15. Drag-and-drop or double-click `.dna`, `.ab1`, `.tif`, or `.pdb` files directly from Finder to jump straight into the corresponding module.
+- **⚡️ Zero 3rd-Party Swift Dependencies · Offline Hardware Acceleration**: Runs 100% locally atop Apple `Accelerate/vDSP`, `SQLite3`, and native computational engines—**your experimental sequences and raw images never leave your Mac**.
+- **🔬 Publication-Grade Wet-Lab Statistics**: Implements SantaLucia & Hicks (2004) nearest-neighbor $T_m$ and secondary-structure $\Delta G$ folding, Rolling-Ball background subtraction, Welch's *t*-test, and Holm–Bonferroni multiple-comparison adjustment.
+- **🤖 Built-In AI Agent MCP Co-Pilot**: Bundles `clonestudio_mcp_server.py` (**23** structured tools) for out-of-the-box integration with Claude Desktop, Cursor, Windsurf, Antigravity, and Codex CLI, complete with bidirectional GUI canvas synchronization.
 
 ---
 
-## 🆕 v20261129 最新进展
+## 🆕 What's New in v20261129
 
-- **🌐 全局 macOS 默认字体与简体中文 / 学术英文双语界面**：全应用 UI、序列双链画布、Sanger 峰图对齐及离线 HTML 报告全面统一为 **macOS 默认系统字体（SF Pro）** 与固定步距等宽数字/字符网格，修复窄窗分栏重叠与文本截断；新增「系统设置 → 界面语言」实时热切换 **简体中文 / Academic English**（覆盖 **2,600** 项生命科学学术术语词条）。
-- **🧬 分子克隆与热力学底层科学严谨度全面升级（Batch 1–3）**：
-  - **Golden Gate 与酶切甲基化**：基于 Pryor et al. (2020) 实测 4-bp/3-bp 连接保真度矩阵严格排除自连与错配，修复双链重叠位点驯化与线性端 n+1 接缝扫描；`DiagnosticDigestEngine` 与 Python MCP 同步按 Dam `[1,2]` / Dcm `[1,3]` / CpG `[0,1]` 真实甲基化位点精确判定酶切阻断与推荐评分。
-  - **引物热力学 DP 与同源臂**：补齐 **SantaLucia & Peyret (2001) `DNA_TMM1` 全部 48 项末端错配** 与 **Watkins & SantaLucia (2005) 36 项肌苷 (I)** 最近邻参数，统一开氏常数 `273.15 K`、发夹/二聚体 3' 五聚体稳定性（$\Delta G$）及同源臂长度/模板边界校正。
-  - **HDR 供体与质粒/全质粒测序**：`HDRDonorEngine` 支持 **Richardson (2016) 36/91 nt 非对称 ssODN**、负链 CDS 自动择优与 Paquet (2016) 切点-编辑距离提示；`PlasmidAnnotationEngine` 前置 **六框翻译蛋白同源检索** 并清理 `<21 bp` 噪声碎片；`CodonOptimizationEngine` 升级为 **Turner 2004 RNA 5'-UTR 折叠**与五宿主 64 密码子 HEG 权重；`GelAnalysisEngine` 升级 **Fritsch–Carlson PCHIP 单调保形样条**。
-- **📊 定量分析、蛋白生物物理与外部权威基准门禁（Batch 2 & Batch 4）**：
-  - **微孔板 / WB / qPCR / CRISPR 反卷积**：新增酶标仪 4PL/5PL/IC50/CCK-8 ANOVA 参数约束与模型选择、16-bit WB 线性度校验与饱和剔除、qPCR MIQE 2.0 多内参中心化 / Welch's *t*-test / Holm–Bonferroni 校正，以及 CRISPR ICE NNLS 基线与漂移校验。
-  - **蛋白质与结构生物物理**：修正 IUPAC 二面角符号、DIWV `Y→H = 13.34` 与 mmCIF/PDB 实验结构判定；Python MCP 补齐自适应 LIGSITE P-S-P 7 方向扫描与 vdW 聚类。
-  - **双端 1:1 黄金向量与防篡改门禁**：Swift (`CloneStudioCore` **67 项自动化测试**) 与 Python (`clonestudio_mcp_server.py` **23 项工具**) 全量通过 **10 组外部权威基准测试向量（共 61 条用例）** 及双端 **10/10 全量防篡改校验**。
+- **🌐 Global macOS System Font & Live Bilingual UI (Simplified Chinese / Academic English)**: Unified 100% of UI controls, dual-strand sequence canvases, Sanger alignment grids, and offline HTML reports to the **macOS default system font (`SF Pro`)** and fixed-stride character grids, eliminating narrow-window split-layout overlaps and text clipping. Added live switching between **Simplified Chinese** and **Academic English** in *Settings → Interface Language* covering **2,599** molecular biology and wet-lab terms.
+- **🧬 Core Cloning, Enzymatic Methylation & Thermodynamic Rigor (Batches 1–3)**:
+  - **Golden Gate & Methylation-Aware Digest**: Strictly filters self-ligation and cross-mismatches using Pryor et al. (2020) empirical 4-bp/3-bp ligase fidelity matrices, fixes dual-strand overlapping site domestication and linear `n+1` overhang scanning, and synchronizes Dam (`[1,2]`), Dcm (`[1,3]`), and CpG (`[0,1]`) cleavage blocking across Swift (`DiagnosticDigestEngine`) and Python MCP.
+  - **Primer Thermodynamic DP & Homology Arms**: Completed all **48 `DNA_TMM1` terminal mismatches** (SantaLucia & Peyret 2001) and **36 inosine (I) NN entries** (Watkins & SantaLucia 2005), standardized `273.15 K`, and tightened 3'-pentamer $\Delta G$ and homology-arm/template boundary handling.
+  - **HDR Donors, Plasmid Annotation, Codon Optimization & Gel Fitting**: `HDRDonorEngine` adds **Richardson et al. (2016) 36/91 nt asymmetric ssODN**, negative-strand CDS auto-selection, and Paquet et al. (2016) cut-to-edit distance warnings; `PlasmidAnnotationEngine` prioritizes **6-frame protein homology matching** and prunes `<21 bp` noise fragments; `CodonOptimizationEngine` upgrades to **Turner (2004) RNA 5'-UTR folding** across 5 hosts; `GelAnalysisEngine` upgrades to **Fritsch–Carlson PCHIP monotone cubic interpolation**.
+- **📊 Quantitative Assays, Protein Biophysics & Independent Gold-Standard Oracle Gates (Batches 2 & 4)**:
+  - **Plate Reader / WB / qPCR / CRISPR Deconvolution**: Added 4PL/5PL/IC50/CCK-8 ANOVA parameter bounds and model selection, 16-bit WB exposure linearity and saturation exclusion, MIQE 2.0 multi-reference centering / Welch's *t*-test / Holm–Bonferroni in qPCR, and ICE NNLS baseline/drift validation.
+  - **Protein & Structural Biophysics**: Fixed IUPAC dihedral angle sign, DIWV `Y→H = 13.34`, mmCIF/PDB experimental structure detection, and Python MCP adaptive LIGSITE P-S-P 7-axis pocket scanning + vdW clustering.
+  - **1:1 Cross-Engine Parity & Tamper Protection**: Swift (`CloneStudioCore`, **67 automated tests**) and Python (`clonestudio_mcp_server.py`, **23 tools**) both pass **10 external gold-standard oracle test-vector suites (61 cases)** and **10/10 full-suite tamper checks**.
 
 <details>
-<summary>📌 查看历史版本重点（v20261120）</summary>
+<summary>📌 View Previous Release Highlights (v20261120)</summary>
 
-- **五大高阶引擎全量直连桌面 GUI & MCP 23 工具**：Golden Gate 组装、诊断性限制酶切推荐、离线质粒自动注释（1,415 条特征库）、HDR 同源修复供体设计、CRISPR 编辑池 Sanger NNLS 峰图反卷积。
-- **macOS 14.0+ 全系覆盖与免付费公证零门槛分发**：降至 `macOS 14.0 (Sonoma)`，内置 Homebrew Cask、`install.sh` 一键免隔离脚本及 DMG 内附放行工具。
-- **全栈实验定量、全质粒验证、离线 Mol* 3D 与国际订购升级**：五宿主密码子优化、Nanopore 环状 SV 与多 Sanger 拼接、GenBank/OpenCloning/SBOL3/mmCIF 读写、内置离线 Mol* 3D 与本地 Vina/Smina/Gnina/Boltz 桥接、qPCR `.rdml` 与酶标仪曲线拟合工作台、IDT/Twist/GenScript/Eurofins/BGI 批量订购表。
+- **Five Advanced Engines Connected to Desktop GUI & MCP 23 Tools**: Type IIS Golden Gate assembly (`BsaI / BsmBI / BbsI / SapI`), diagnostic restriction digest recommendations, offline plasmid auto-annotation (`1,415` curated canonical features), CRISPR HDR knock-in donor design, and Sanger NNLS CRISPR pool deconvolution.
+- **macOS 14.0+ Compatibility & Zero-Cost Distribution**: Lowered deployment target to `macOS 14.0 (Sonoma)`, added self-hosted Homebrew Cask, `install.sh` SHA-256 verification script, and in-DMG Gatekeeper helper.
+- **Full-Stack Assays, Whole-Plasmid Verification, Offline Mol\* 3D & Global Order Templates**: 5-host codon optimizer, circular Nanopore SV & multi-Sanger contig assembly, GenBank/OpenCloning/SBOL3/full `mmCIF` support, bundled offline Mol\* 3D + local `vina`/`smina`/`gnina`/`boltz` bridge, qPCR `.rdml` + 8-item MIQE checklist, microplate curve fitting, and IDT/Twist/GenScript/Eurofins/BGI bulk order exports.
 
 </details>
 
 ---
 
-## 🎬 实机操作动态演示与功能巡礼视频
+## 🎬 Live Interactive Demos & Feature Tour Video
 
-以下动图与视频均基于 **`Labworker v20261120` 实机窗口交互录屏**制作（内置公开示范数据，含平滑指针轨迹与点击交互反馈）：
+All animations and the walkthrough video below were recorded live on **`Labworker v20261120`** using built-in public demo datasets:
 
-- 🎬 [**高清实机操作演示视频（约 78 秒 · 1920×1240 @ 30fps · 含中文字幕 / 静音版）**](docs/videos/Labworker-Feature-Tour.mp4)
+- 🎬 [**HD Feature Tour Video (~78s · 1920×1240 @ 30fps · Subtitled)**](docs/videos/Labworker-Feature-Tour.mp4)
 
 <div align="center">
   <a href="docs/videos/Labworker-Feature-Tour.mp4">
-    <img src="docs/images/demo-00-full-overview.gif" width="100%" alt="Labworker 全流程实机操作精华速览动图" />
+    <img src="docs/images/demo-00-full-overview.gif" width="100%" alt="Labworker Full-Stack Workflow Overview GIF" />
   </a>
-  <sub>▲ Labworker 全栈工作流实机操作速览（质粒池 → 单片段克隆 → Sanger 验证 → CRISPR sgRNA → WB 定量 → 凝胶分子量 → qPCR → 3D 蛋白工作台），点击动图查看高清带字幕操作视频。</sub>
+  <sub>▲ Live end-to-end Labworker walkthrough (Plasmid Pool → Single-Fragment Cloning → Sanger Verification → CRISPR sgRNA → Western Blot → Gel MW → qPCR → 3D Protein Workbench). Click the preview to watch the full subtitled HD video.</sub>
 </div>
 
 <br/>
@@ -80,104 +82,104 @@
   <tr>
     <td width="33.3%" valign="top">
       <a href="docs/images/demo-01-cloning-sanger.gif">
-        <img src="docs/images/demo-01-cloning-sanger.gif" width="100%" alt="质粒池、单片段无缝克隆与 Sanger 测序验证动图" />
+        <img src="docs/images/demo-01-cloning-sanger.gif" width="100%" alt="Plasmid Pool, Seamless Cloning & Sanger Verification GIF" />
       </a>
-      <h4>🧬 质粒池 · 无缝克隆 · Sanger</h4>
-      <p><sub>特征筛选、OVE 环形与双链图谱、PCR 模拟电泳弹窗、四色峰图与批量克隆看板。</sub></p>
+      <h4>🧬 Plasmid Pool · Cloning · Sanger</h4>
+      <p><sub>Feature filtering, OVE circular &amp; dual-strand maps, simulated PCR gels, 4-dye traces &amp; batch boards.</sub></p>
     </td>
     <td width="33.3%" valign="top">
       <a href="docs/images/demo-02-crispr-wb-gel.gif">
-        <img src="docs/images/demo-02-crispr-wb-gel.gif" width="100%" alt="CRISPR sgRNA 三源共识、16-bit WB 定量与凝胶虚拟电泳动图" />
+        <img src="docs/images/demo-02-crispr-wb-gel.gif" width="100%" alt="CRISPR sgRNA Consensus, 16-bit WB & Virtual Gel GIF" />
       </a>
-      <h4>🎯 sgRNA · WB · 凝胶虚拟电泳</h4>
-      <p><sub>VBC/CRISPOR/CHOPCHOP 三源在线共识、Rolling-Ball 扣背景与多泳道虚拟电泳叠加。</sub></p>
+      <h4>🎯 sgRNA · WB · Virtual Gel</h4>
+      <p><sub>VBC/CRISPOR/CHOPCHOP tri-source consensus, Rolling-Ball subtraction &amp; multi-lane virtual gels.</sub></p>
     </td>
     <td width="33.3%" valign="top">
       <a href="docs/images/demo-03-qpcr-protein3d.gif">
-        <img src="docs/images/demo-03-qpcr-protein3d.gif" width="100%" alt="qPCR 荧光定量与三维蛋白骨架 Vina 对接盒动图" />
+        <img src="docs/images/demo-03-qpcr-protein3d.gif" width="100%" alt="qPCR & 3D Protein Vina Docking Box GIF" />
       </a>
-      <h4>🧊 qPCR · 3D 蛋白与 Vina 对接盒</h4>
-      <p><sub>ΔCt 热图与对照组切换、3D Cα 骨架交互旋转、LIGSITE 口袋、拉氏图与点突变 ΔΔG。</sub></p>
+      <h4>🧊 qPCR · 3D Protein &amp; Vina Box</h4>
+      <p><sub>ΔCt heatmaps, interactive 3D Cα rotation, LIGSITE pockets, Ramachandran plots &amp; point-mutation ΔΔG.</sub></p>
     </td>
   </tr>
 </table>
 
 ---
 
-## 📸 实机界面与核心能力展示
+## 📸 Live UI & Core Capabilities
 
-以下全部截图采集自 **`Labworker v20261120`（macOS 实机浅色 Liquid Glass 主题）** 运行内置公开示范数据的真实界面：
+All screenshots below were captured from **`Labworker v20261120` (macOS light Liquid Glass theme)** running built-in public demonstration datasets:
 
 <table>
   <tr>
     <td width="50%" valign="top">
       <a href="docs/images/02-sanger-verify.png">
-        <img src="docs/images/02-sanger-verify.png" width="100%" alt="Sanger 测序四色峰图与质粒比对验证" />
+        <img src="docs/images/02-sanger-verify.png" width="100%" alt="Sanger Sequencing 4-Dye Chromatogram & Plasmid Alignment" />
       </a>
-      <h4>🧬 Sanger 测序 (<code>.ab1</code>) 四色峰图与突变验证</h4>
+      <h4>🧬 Sanger Sequencing (<code>.ab1</code>) Chromatograms &amp; Alignment</h4>
       <ul>
-        <li>原生解析二进制 <code>ABIF</code> 四通道（<code>A/C/G/T</code>）毛细管电泳峰图与 Phred 质量评分</li>
-        <li>支持峰距缩放、<code>5'/3'</code> Q20 质量阈值修剪、环状质粒双向全局比对</li>
-        <li>自动检出 SNP 点突变、InDel 与杂合双峰预警，并支持批量克隆验证看板</li>
+        <li>Native binary <code>ABIF</code> parser for 4-channel (<code>A/C/G/T</code>) capillary traces &amp; Phred scores</li>
+        <li>Adjustable peak spacing, <code>5'/3'</code> Q20 Mott/window trimming &amp; circular bidirectional alignment</li>
+        <li>Automatic SNP, InDel, and heterozygous double-peak alerts with batch clone verification</li>
       </ul>
     </td>
     <td width="50%" valign="top">
       <a href="docs/images/03-western-blot.png">
-        <img src="docs/images/03-western-blot.png" width="100%" alt="16-bit Western Blot 灰度定量与明场叠合" />
+        <img src="docs/images/03-western-blot.png" width="100%" alt="16-bit Western Blot Quantification & Brightfield Overlay" />
       </a>
-      <h4>📊 16-bit Western Blot 灰度定量与明场叠合</h4>
+      <h4>📊 16-bit Western Blot Quantification &amp; Marker Overlay</h4>
       <ul>
-        <li>无损读取原始 <code>16-bit / 8-bit TIFF</code> 化学发光图，支持与明场 Marker 图层叠合</li>
-        <li>可调半径 <code>Rolling-Ball</code> 背景扣除、自动切分泳道/条带框与过曝像素掩码高亮</li>
-        <li>实时渲染条带光密度剖面峰图、计算内参归一化倍数与统计学显著性报告</li>
+        <li>Lossless <code>16-bit / 8-bit TIFF</code> chemiluminescence import with brightfield ladder overlay</li>
+        <li>Tunable <code>Rolling-Ball</code> background subtraction, auto lane/band boxes &amp; saturation masking</li>
+        <li>Real-time densitometry profiles, housekeeping-gene normalization &amp; statistical significance</li>
       </ul>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <a href="docs/images/04-protein-workbench.png">
-        <img src="docs/images/04-protein-workbench.png" width="100%" alt="三维蛋白骨架视窗与 AutoDock Vina 对接盒" />
+        <img src="docs/images/04-protein-workbench.png" width="100%" alt="3D Protein Backbone Viewport & AutoDock Vina Docking Box" />
       </a>
-      <h4>🧊 三维蛋白骨架、LIGSITE 口袋与 Vina 对接盒</h4>
+      <h4>🧊 3D Protein Structure, LIGSITE Pockets &amp; Vina Box</h4>
       <ul>
-        <li>三维 Cα 骨架交互视窗，支持按 <code>pLDDT</code>、二级结构、疏水性与结合口袋实时着色</li>
-        <li>计算分子量、理论等电点 ($pI$)、消光系数 $\varepsilon_{280}$、GRAVY 与不稳定指数</li>
-        <li>七方向 LIGSITE P-S-P 几何扫描定位结合口袋，一键导出 <code>vina_config.txt</code> 与拉氏构象图</li>
+        <li>Interactive 3D Cα viewer (plus offline Mol* all-atom mode) colored by <code>pLDDT</code>, secondary structure, or pocket</li>
+        <li>Computes MW, theoretical $pI$, extinction coefficient $\varepsilon_{280}$, GRAVY &amp; instability index</li>
+        <li>7-axis LIGSITE P-S-P geometric pocket scan with 1-click <code>vina_config.txt</code> export &amp; Ramachandran plot</li>
       </ul>
     </td>
     <td width="50%" valign="top">
       <a href="docs/images/05-gel-virtual-electrophoresis.png">
-        <img src="docs/images/05-gel-virtual-electrophoresis.png" width="100%" alt="凝胶分子量回归与多模块虚拟电泳对照" />
+        <img src="docs/images/05-gel-virtual-electrophoresis.png" width="100%" alt="Gel MW Regression & Multi-Mode Virtual Electrophoresis" />
       </a>
-      <h4>🧫 凝胶分子量拟合与多模块虚拟电泳对照</h4>
+      <h4>🧫 Gel MW Fitting &amp; Multi-Mode Virtual Electrophoresis</h4>
       <ul>
-        <li>自动寻道切分 Marker 条带，基于 $\log_{10}(\text{MW})$ 线性回归标定未知条带片段大小</li>
-        <li>支持叠加质粒酶切、单/多片段克隆、入门克隆、片段删除与定点突变虚拟电泳预测道</li>
-        <li>内置多种 DNA / 蛋白标准 Ladder 预设，实时评估胶浓度适配性与条带分辨率</li>
+        <li>Automatic lane detection and monotone PCHIP / $\log_{10}(\text{MW})$ calibration for unknown band sizing</li>
+        <li>Overlay simulated restriction digests, diagnostic digest picks, cloning PCR, deletion &amp; mutagenesis lanes</li>
+        <li>Built-in DNA/protein ladder presets with gel percentage suitability &amp; band resolution scoring</li>
       </ul>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <a href="docs/images/06-qpcr-analysis.png">
-        <img src="docs/images/06-qpcr-analysis.png" width="100%" alt="qPCR 荧光定量分析与 ΔCt 热图矩阵" />
+        <img src="docs/images/06-qpcr-analysis.png" width="100%" alt="qPCR Quantification & ΔCt Heatmap Matrix" />
       </a>
-      <h4>📈 qPCR 荧光定量、QC 质控与 Welch's <i>t</i>-test 多组统计</h4>
+      <h4>📈 qPCR Quantification, QC &amp; Welch's <i>t</i>-test Statistics</h4>
       <ul>
-        <li>支持 <code>2^(-ΔΔCt)</code> 相对定量与标准曲线绝对定量，具备多内参几何平均与扩增效率校正</li>
-        <li>自动排查高 Ct / NTC / no-RT / 熔解曲线偏离与复孔 SD &gt; 0.30 离群风险</li>
-        <li>输出 <code>ΔCt</code> 热图矩阵与基于生物学重复级别的 Welch's <i>t</i>-test + Holm–Bonferroni 多组校正</li>
+        <li><code>2^(-ΔΔCt)</code> relative &amp; standard-curve absolute quantification with geometric multi-reference normalization</li>
+        <li>Automated QC flags for high Ct, NTC/no-RT contamination, melt-curve shift &amp; replicate SD &gt; 0.30</li>
+        <li><code>ΔCt</code> heatmap matrix with biological-replicate Welch's <i>t</i>-test &amp; Holm–Bonferroni adjustment</li>
       </ul>
     </td>
     <td width="50%" valign="top">
       <a href="docs/images/07-sgrna-consensus.png">
-        <img src="docs/images/07-sgrna-consensus.png" width="100%" alt="CRISPR sgRNA 设计与多源在线共识比对" />
+        <img src="docs/images/07-sgrna-consensus.png" width="100%" alt="CRISPR sgRNA Design & Multi-Source Online Consensus" />
       </a>
-      <h4>🎯 CRISPR sgRNA 设计与多源在线共识核验</h4>
+      <h4>🎯 CRISPR sgRNA Design &amp; Multi-Source Online Consensus</h4>
       <ul>
-        <li>支持本地 <code>Libraries.sqlite</code>（<code>hg38 / mm39</code>）高速离线检索与热力学评分</li>
-        <li>内嵌 <strong>VBC-Score + UCSC CRISPOR + CHOPCHOP</strong> 三源并发在线对比与 20bp 共识加分</li>
-        <li>一键生成 <code>lentiCRISPRv2</code> (BsmBI) / <code>pX459</code> (BbsI) 退火引物并实时联动重组质粒图谱</li>
+        <li>Fast offline scanning &amp; thermodynamic scoring backed by <code>Libraries.sqlite</code> (<code>hg38 / mm39</code>)</li>
+        <li>Embedded concurrent <strong>VBC-Score + UCSC CRISPOR + CHOPCHOP</strong> lookup with 20-bp consensus boosting</li>
+        <li>1-click annealed oligo generation for <code>lentiCRISPRv2</code> (BsmBI) / <code>pX459</code> (BbsI) with live map update</li>
       </ul>
     </td>
   </tr>
@@ -185,33 +187,33 @@
 
 ---
 
-## 📐 架构设计与协同工作流
+## 📐 Architecture & Collaborative Workflow
 
 ```mermaid
 flowchart LR
-    subgraph Input["📂 多源科研数据输入 (Finder 拖放 / 双击路由)"]
-        I1[".dna / .gb / .fasta\n质粒与序列"]
-        I2[".ab1 / .abi\nSanger 测序"]
-        I3["16-bit .tif / .png\nWB / 凝胶电泳"]
-        I4[".pdb / .cif / .csv\n蛋白结构 / qPCR"]
+    subgraph Input["📂 Multi-Format Data Input (Finder Drag-and-Drop / Open With)"]
+        I1[".dna / .gb / .fasta\nPlasmids &amp; Sequences"]
+        I2[".ab1 / .abi\nSanger Traces"]
+        I3["16-bit .tif / .png\nWB / Gel Images"]
+        I4[".pdb / .cif / .csv\nStructures / qPCR"]
     end
 
-    subgraph Core["⚙️ 原生 Swift 计算内核 (CloneStudioCore · 零第三方依赖)"]
-        C1["分子克隆与引物引擎\nSantaLucia Tm · 二聚体/发夹 ΔG"]
-        C2["生物图像与峰图引擎\nAccelerate/vDSP · Rolling-Ball · ABIF"]
-        C3["结构与统计引擎\nLIGSITE 口袋 · Welch t · Holm 校正"]
-        C4["Offline Libraries.sqlite\nhg38 / mm39 离线靶点与酶库"]
+    subgraph Core["⚙️ Native Swift Engine Core (CloneStudioCore · Zero 3rd-Party Deps)"]
+        C1["Cloning &amp; Primer Engine\nSantaLucia Tm · Hairpin/Dimer ΔG"]
+        C2["BioImaging &amp; Trace Engine\nAccelerate/vDSP · Rolling-Ball · ABIF"]
+        C3["Structure &amp; Biostats Engine\nLIGSITE Pockets · Welch t · Holm"]
+        C4["Offline Libraries.sqlite\nhg38 / mm39 Targets &amp; Enzymes"]
     end
 
-    subgraph Surfaces["🖥️ 交互与自动化双端面"]
-        S1["macOS 27 Liquid Glass App\n5 大分类 · 18 个功能模块"]
-        S2["Python MCP Server\n23 大自动化工具 · 双向同步通道"]
+    subgraph Surfaces["🖥️ Dual Interactive &amp; Automation Surfaces"]
+        S1["macOS 14+ / Liquid Glass App\n5 Categories · 18 Modules · Bilingual"]
+        S2["Python MCP Server\n23 Automation Tools · Live GUI Sync"]
     end
 
-    subgraph Out["📤 学术交付与实验产出"]
-        O1["擎科 / 生工标准订购表 (.xlsx)"]
-        O2["SnapGene 重组 .dna & Vina 配置"]
-        O3["离线 HTML 统计报告 & CSV 数据"]
+    subgraph Out["📤 Publication &amp; Wet-Lab Deliverables"]
+        O1["Tsingke / Sangon / IDT / Twist Orders (.xlsx/.csv)"]
+        O2["SnapGene .dna / GenBank / SBOL3 / Vina"]
+        O3["Offline HTML Reports &amp; .rdml / CSV"]
     end
 
     Input --> Core
@@ -221,30 +223,30 @@ flowchart LR
     S2 --> Out
 ```
 
-> 更多工程架构细节与单源真值校验契约，请参阅仓库内部文档：[`labworker/README.md`](labworker/README.md) · [`labworker/ARCHITECTURE.md`](labworker/ARCHITECTURE.md) · [`labworker/HANDOVER.md`](labworker/HANDOVER.md)
+> For engineering architecture details and the Single Source of Truth verification contract, see the internal docs: [`labworker/README.md`](labworker/README.md) · [`labworker/ARCHITECTURE.md`](labworker/ARCHITECTURE.md) · [`labworker/HANDOVER.md`](labworker/HANDOVER.md)
 
 ---
 
-## 🧩 18 个全栈功能模块
+## 🧩 18 Full-Stack Workbench Modules
 
-| 分类板块 | 模块名称 | 核心功能与支持格式 |
+| Category | Modules | Key Capabilities & Supported Formats |
 | :--- | :--- | :--- |
-| **分子克隆与质粒 (7)** | `质粒池` / `入门克隆` / `单片段克隆` / `多片段克隆` / `定点突变` / `片段删除` / `Sanger 测序` | `.dna` (SnapGene)、`.gb`/`.gbk`、OpenCloning JSON、SBOL3 JSON-LD、`.fasta`/`.fastq`、`.ab1` 解析导出与 **NCBI/Addgene 在线拉取**；支持环形图谱、双链视图、**离线自动注释 (`1,415` 元件)**、**诊断性酶切推荐**、**Type IIS Golden Gate**、**CRISPR ICE 反卷积**及 **全质粒 Nanopore 环状 SV 与多 Sanger 双向 Contig 拼接** |
-| **基因编辑与靶点 (2)** | `sgRNA 设计` / `shRNA 设计` | 基于 `Libraries.sqlite`（hg38/mm39）与内嵌在线对比（sgRNA 集成 **VBC-Score + UCSC CRISPOR + CHOPCHOP** 三源共识 + **HDR Knock-in 供体与 Out-Out 引物设计**；shRNA 集成 **Broad GPP Public Portal** 官方 TRC 克隆核验），自动生成带粘性末端的配对引物 |
-| **电泳与图像定量 (2)** | `WB 灰度定量` / `凝胶分子量` | 原生 16-bit TIFF 滚球扣背景与显著性柱状图、Ladder $\log_{10}(\text{MW})$ 回归与多模块（质粒酶切与**智能推荐鉴定酶切**/单多片段克隆/入门克隆/片段删除/定点突变/自定义条带）虚拟电泳对照 |
-| **定量与蛋白工具 (5)** | `微孔板设计` / `qPCR 定量` / `蛋白工作台` / `生物计算器` / `序列与 Tm` | 96/384 孔防边缘排布与 **酶标仪曲线拟合 (BCA / 4PL-5PL / IC50 / CCK-8 ANOVA)**、四仪器 qPCR + **`.rdml`** + **MIQE 清单**、Canvas 骨架 + **离线 `Mol*` 全原子 3D + 本地 `vina`/`smina`/`gnina`/`boltz` 对接回放** + **完整 `mmCIF`** + **RCSB/AlphaFold 在线拉取**；全能计算器；**五宿主多约束密码子优化**与 SantaLucia $T_m$ 速算 |
-| **合成订购与设置 (2)** | `订购中心` / `系统设置` | 擎科 / 生工 / **IDT / Twist / GenScript / Eurofins / BGI** 与 **自定义 JSON 列映射** `.xlsx`/`.csv` 导出、批量写回 `.dna`、MCP 服务一键注入与 macOS 14.0+ / Liquid Glass 定制 |
+| **Molecular Cloning & Plasmids (7)** | `Plasmid Pool` / `Entry Clone` / `Single-Fragment` / `Multi-Fragment` / `Mutagenesis` / `Fragment Deletion` / `Sanger Verify` | `.dna` (SnapGene), `.gb`/`.gbk`, OpenCloning JSON, SBOL3 JSON-LD, `.fasta`/`.fastq`, `.ab1` I/O & **NCBI/Addgene online fetch**; circular OVE & dual-strand maps, **offline auto-annotation (`1,415` features)**, **diagnostic digest picker**, **Type IIS Golden Gate**, **CRISPR ICE deconvolution**, and **Nanopore circular SV + multi-Sanger contig assembly** |
+| **Gene Editing & Targeting (2)** | `sgRNA Design` / `shRNA Design` | `Libraries.sqlite` (`hg38`/`mm39`) + embedded online consensus (**VBC-Score + UCSC CRISPOR + CHOPCHOP** + **CRISPR HDR knock-in donor & Out-Out PCR**; **Broad GPP Public Portal** TRC shRNA verification) with sticky-end oligo generation |
+| **Gel & BioImage Quantification (2)** | `WB Quantification` / `Gel MW Sizing` | Native 16-bit TIFF Rolling-Ball subtraction & statistical bar charts; PCHIP / $\log_{10}(\text{MW})$ sizing + multi-mode virtual electrophoresis (digest, diagnostic digest, cloning, deletion, mutagenesis & custom bands) |
+| **Assays & Protein Workbench (5)** | `Plate Designer` / `qPCR Analysis` / `Protein Workbench` / `Bio Calculator` / `Sequence & Tm` | 6–384 edge-avoiding layouts + **plate reader curve fitting (BCA / 4PL–5PL / IC50 / CCK-8 ANOVA)**; 4-instrument qPCR + **`.rdml`** + **8-item MIQE checklist**; Cα + **offline `Mol*` all-atom 3D + local `vina`/`smina`/`gnina`/`boltz` bridge** + **full `mmCIF`** + **RCSB/AlphaFold fetch**; 4-in-1 bio calculator; **5-host codon optimizer** & SantaLucia $T_m$ / $\Delta G$ |
+| **Synthesis Orders & Settings (2)** | `Order Center` / `Settings` | Export `.xlsx`/`.csv` orders for Tsingke / Sangon / **IDT / Twist / GenScript / Eurofins / BGI** & **custom JSON column mapping**, write primers back to `.dna`, 1-click MCP client setup, live bilingual UI & macOS 14.0+ / Liquid Glass theming |
 
 ---
 
-## 🤖 AI 智能体协同
+## 🤖 AI Agent Integration (MCP)
 
-`Labworker.app` 内部打包了开箱即用的 `clonestudio_mcp_server.py`（通过标准 `stdio` MCP 协议提供 **23** 个结构化科研工具），兼容 Claude Desktop、Cursor、Windsurf、Antigravity 与 Codex CLI。
+`Labworker.app` bundles a ready-to-run `clonestudio_mcp_server.py` (`labworker-mcp`, providing **23** structured wet-lab tools over standard `stdio` JSON-RPC 2.0), compatible with Claude Desktop, Cursor, Windsurf, Antigravity, and Codex CLI.
 
 <details>
-<summary><b>查看 MCP 客户端接入配置与 23 项内置工具清单</b></summary>
+<summary><b>View MCP Client Configuration &amp; All 23 Built-In Tools</b></summary>
 
-在你的 AI 客户端 MCP 配置文件（例如 `mcp_config.json`）中添加以下配置（安装至 `/Applications/Labworker.app` 后无需额外依赖环境）：
+Add the following entry to your AI client's MCP configuration file (e.g., `mcp_config.json`) after installing `Labworker.app` to `/Applications` (no external Python packages required):
 
 ```json
 {
@@ -259,104 +261,104 @@ flowchart LR
 }
 ```
 
-**23 项可用工具覆盖全流程**：
-- **质粒池与序列检索**：`list_plasmid_pool`、`inspect_plasmid`、`add_plasmid_to_pool`、`auto_annotate_sequence`
-- **克隆与基因编辑设计**：`design_single_clone_primers`、`design_multi_fragment_primers`、`design_golden_gate_assembly`、`design_mutagenesis_primers`、`design_fragment_deletion_primers`、`calculate_recombination_dosage`、`design_sgrna_primers`、`design_shrna_primers`、`design_hdr_donor`
-- **生物换算与溶液配置**：`convert_nucleic_acid_units`、`convert_protein_and_coding`、`calculate_solution_and_temperature`
-- **测序、蛋白与湿实验定量**：`verify_sanger_sequencing`、`deconvolute_crispr_sanger`、`analyze_protein_and_docking_box`、`analyze_western_blot`、`analyze_qpcr_ddct`、`design_plate_layout`
-- **订购交付**：`manage_primer_cart_and_export`
+**23 End-to-End Tools**:
+- **Plasmid Pool & Annotation**: `list_plasmid_pool`, `inspect_plasmid`, `add_plasmid_to_pool`, `auto_annotate_sequence`
+- **Cloning & Gene Editing**: `design_single_clone_primers`, `design_multi_fragment_primers`, `design_golden_gate_assembly`, `design_mutagenesis_primers`, `design_fragment_deletion_primers`, `calculate_recombination_dosage`, `design_sgrna_primers`, `design_shrna_primers`, `design_hdr_donor`
+- **Unit & Solution Calculators**: `convert_nucleic_acid_units`, `convert_protein_and_coding`, `calculate_solution_and_temperature`
+- **Sequencing, Protein & Wet-Lab Assays**: `verify_sanger_sequencing`, `deconvolute_crispr_sanger`, `analyze_protein_and_docking_box`, `analyze_western_blot`, `analyze_qpcr_ddct`, `design_plate_layout`
+- **Order Export**: `manage_primer_cart_and_export`
 
 </details>
 
 ---
 
-## 🔧 安装与源码构建
+## 🔧 Installation & Building from Source
 
-系统要求：**`macOS 14.0 (Sonoma)` 及以上**（Apple Silicon 原生优化；macOS 26/27 自动启用原生 Liquid Glass，macOS 14–15 平滑回退系统材质）。因本项目免费开源且未购买付费 Apple 开发者账号进行商业公证，提供以下 **4 种零成本安装方式** 帮助首次安装免受 Gatekeeper 拦截：
+System requirements: **`macOS 14.0 (Sonoma)` or later** (Apple Silicon native; automatic Liquid Glass on macOS 26/27, smooth native material fallback on macOS 14–15). Because this open-source project is ad-hoc signed without a paid Apple Developer ID notarization, four zero-cost installation options are provided to bypass Gatekeeper cleanly on first launch:
 
-### 方式 A：Homebrew 自托管 Cask 一键安装（自动清除隔离属性）
+### Option A: Self-Hosted Homebrew Cask (Auto-Removes Quarantine)
 
 ```bash
 brew tap xin67/tap https://github.com/xin67/Labworker.git
 brew install --cask labworker
 ```
-> 内置 `postflight` 自动移除 `com.apple.quarantine`，装完即可直接从启动台或 `/Applications` 打开。
+> Includes a `postflight` hook that strips `com.apple.quarantine` automatically so you can launch directly from `/Applications`.
 
-### 方式 B：终端一键安装脚本（自动校验 SHA-256 与签名）
+### Option B: One-Line Terminal Installer (Verifies SHA-256 & Signature)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/xin67/Labworker/main/labworker/Scripts/install.sh | bash
 ```
-> 亦支持下载本地 DMG 后执行离线校验安装：`bash labworker/Scripts/install.sh --local-dmg Labworker-20261129.dmg`。
+> Offline verification from a local DMG is also supported: `bash labworker/Scripts/install.sh --local-dmg Labworker-20261129.dmg`.
 
-### 方式 C：直接安装发布版 DMG（内置一键放行工具）
+### Option C: Direct DMG Install (Bundled One-Click Unblocker)
 
-1. 前往 [**GitHub Releases (`v20261129`)**](https://github.com/xin67/Labworker/releases/tag/v20261129) 下载 `Labworker-20261129.dmg`。
-2. 双击打开 DMG 镜像，将 `Labworker.app` 拖入左侧 `Applications` 文件夹。
-3. **首次打开防拦截三选一**：
-   - 运行 DMG 内附的 **`一键修复首次无法打开.command`**（或查阅 **`首次打开说明.txt`**）；
-   - 或右键 `/Applications/Labworker.app` → 打开 → 确认（或在「系统设置 → 隐私与安全性」点击 **仍要打开**）；
-   - 或终端执行：`xattr -dr com.apple.quarantine /Applications/Labworker.app`。
+1. Download `Labworker-20261129.dmg` from [**GitHub Releases (`v20261129`)**](https://github.com/xin67/Labworker/releases/tag/v20261129).
+2. Open the DMG and drag `Labworker.app` into the `Applications` folder.
+3. **First-launch Gatekeeper clearance (choose any one)**:
+   - Double-click **`一键修复首次无法打开.command`** inside the DMG (see **`首次打开说明.txt`** for bilingual instructions);
+   - Or right-click `/Applications/Labworker.app` → **Open** → confirm (or click **Open Anyway** in *System Settings → Privacy & Security*);
+   - Or run in Terminal: `xattr -dr com.apple.quarantine /Applications/Labworker.app`.
 
-### 方式 D：从源码编译、打包与回归测试
+### Option D: Build, Package & Run Tests from Source
 
 ```bash
 git clone https://github.com/xin67/Labworker.git
 cd Labworker/labworker
 
-# 1. 运行全部 67 项底层算法与跨语言测试向量（含文档单一真值门禁）
+# 1. Run all 67 core algorithm tests & cross-language vector/doc Single Source of Truth gates
 bash Scripts/check_doc_counts.sh
 
-# 2. Release 编译并打包 Labworker.app（自动完成 Ad-hoc 签名校验）
+# 2. Build Release Labworker.app bundle with Ad-hoc code signing
 bash Scripts/build_app.sh
 
-# 3. 打包可分发 DMG（附带首次打开说明、一键放行脚本、.sha256 并同步更新 Casks/labworker.rb）
+# 3. Package distributable DMG (.sha256 + first-launch helper + sync Casks/labworker.rb)
 bash Scripts/package_dmg.sh --skip-build --update-cask
 ```
 
-> **提示**：仓库已配置 `.gitignore`，所有本地 `.dna` / `.ab1` 序列及私有质粒库记录（`.clonestudio_plasmid_pool.json`）均仅留存于用户本地，不会随代码提交上传。
+> **Privacy Note**: `.gitignore` strictly excludes all local `.dna` / `.ab1` files and personal plasmid pool databases (`.clonestudio_plasmid_pool.json`) so private lab sequences are never committed.
 
 ---
 
-## 🙏 致谢与参考项目
+## 🙏 Acknowledgments & References
 
-Labworker 在研发与算法对齐过程中学习、参考并集成了以下优秀的开源项目、科学文献与公开生信基础设施，在此向原作者及社区致以诚挚感谢：
+Labworker builds upon and aligns its scientific algorithms with the following open-source projects, peer-reviewed studies, and public bioinformatics resources:
 
-### 开源项目与架构参考
-- **[TeselaGen / OpenVectorEditor (`tg-oss`)](https://github.com/TeselaGen/tg-oss/tree/main/packages/ove)**（[原独立仓库](https://github.com/TeselaGen/openVectorEditor)）：启发了 Labworker 同心多轨环形质粒图谱（OVE）与双链碱基/氨基酸微观序列画布的极角防碰撞几何布局。
-- **[IBN-Spring / DockFlowLab](https://github.com/IBN-Spring/DockFlowLab)**：蛋白质工作台的多模型构象解析规范、LIGSITE 七方向 P-S-P 结合口袋探测、共晶配体共识 AutoDock Vina 对接盒推荐与单文件自包含离线 HTML 报告均深度参考并对齐该项目的工程实现。
-- **[libnano / primer3-py](https://github.com/libnano/primer3-py)**：引物二级结构热力学评价引擎（发夹结构 `calc_hairpin`、自二聚体 `calc_homodimer`、异二聚体 `calc_dimer` 与盐离子校正模型）的 $\Delta G$ 与配对拓扑均严格对齐 `primer3-py` 并通过跨语言黄金测试向量验证。
-- **[mmcguffi / pLannotate](https://github.com/mmcguffi/pLannotate)**：本地离线未知质粒 FASTA 自动注释引擎（正反双链特征匹配、环形质粒跨零点 Origin 识别与历史残留 Fragment 贪心筛选）参考了 pLannotate 的注释过滤思路。
-- **[synthego-open / ice](https://github.com/synthego-open/ice)**：CRISPR 编辑池 Sanger 四色峰图解卷积模块（`deconvolute_crispr_sanger`）参考了 Synthego ICE 的非负最小二乘（NNLS）混杂峰建模思想。
-- **[Edinburgh-Genome-Foundry / SnapGeneReader](https://github.com/Edinburgh-Genome-Foundry/SnapGeneReader)**：SnapGene `.dna` 二进制 TLV 区块解析格式参考了社区对 `.dna` 结构的逆向解析规范。
-- **[molstar / Mol* Viewer](https://github.com/molstar/molstar)**（`MIT License`）：内置离线全原子三维分子渲染引擎（v5.13.1 `molstar.js`/`molstar.css`），为蛋白质工作台提供纯本地零外网请求的三维结构、表面静电与非共价相互作用渲染及对接构象回放。
+### Open-Source Projects & Architectural References
+- **[TeselaGen / OpenVectorEditor (`tg-oss`)](https://github.com/TeselaGen/tg-oss/tree/main/packages/ove)** ([original repo](https://github.com/TeselaGen/openVectorEditor)): Inspired Labworker's concentric multi-track circular plasmid map (OVE) and collision-free polar label layout.
+- **[IBN-Spring / DockFlowLab](https://github.com/IBN-Spring/DockFlowLab)**: Reference architecture for multi-model conformation parsing, 7-axis LIGSITE P-S-P pocket detection, co-crystal consensus AutoDock Vina box recommendation, and self-contained offline HTML reports.
+- **[libnano / primer3-py](https://github.com/libnano/primer3-py)**: Reference for primer hairpin (`calc_hairpin`), homodimer (`calc_homodimer`), heterodimer (`calc_dimer`) Zuker-Stiegler DP folding, $\Delta G$, and salt corrections verified via cross-language golden vectors.
+- **[mmcguffi / pLannotate](https://github.com/mmcguffi/pLannotate)**: Inspired offline unknown-plasmid annotation, origin-spanning matching, and residual fragment filtering.
+- **[synthego-open / ice](https://github.com/synthego-open/ice)**: Inspired non-negative least squares (NNLS) CRISPR Sanger trace deconvolution (`deconvolute_crispr_sanger`).
+- **[Edinburgh-Genome-Foundry / SnapGeneReader](https://github.com/Edinburgh-Genome-Foundry/SnapGeneReader)**: Community reference for SnapGene `.dna` binary TLV block parsing.
+- **[molstar / Mol\* Viewer](https://github.com/molstar/molstar)** (`MIT License`): Bundled offline all-atom 3D molecular renderer (`v5.13.1` `molstar.js`/`molstar.css`) for zero-network structure, electrostatic surface, non-covalent interaction, and docking pose playback.
 
-### 学术算法与在线靶点数据库
-- **DNA 最近邻热力学模型**：遵循 **SantaLucia & Hicks (2004)** 与 **Bommarito et al. (2000)** 统一最近邻参数及 5'/3' 悬垂端（Dangling Ends）自由能模型。
-- **NEB T4 DNA Ligase 4-bp 保真度模型**：Golden Gate 高保真接头分配矩阵参考 **Potapov et al. (2018)** 与 **Pryor et al. (2020)** 的 T4 连接酶错配连接定量研究。
-- **在线 CRISPR / RNAi 靶点服务**：
-  - **[CHOPCHOP](https://chopchop.cbu.uib.no/)**（[JokingHero/chopchop](https://github.com/JokingHero/chopchop) · Labun et al., *Nucleic Acids Res* 2019）
-  - **[VBC-Score](https://www.vbc-score.org/)**（[GMichlits/VBC-Score](https://github.com/GMichlits/VBC-Score) · Michlits et al., *Nature Methods* 2020）
-  - **[UCSC CRISPOR](https://crispor.gi.ucsc.edu/)**（[maximilianh/crisporWebsite](https://github.com/maximilianh/crisporWebsite) · Concordet & Haeussler, *Nucleic Acids Res* 2018）
-  - **[Broad Institute GPP Public Portal (TRC)](https://portals.broadinstitute.org/gpp/public)**：shRNA 官方 TRC 克隆库与 Adjusted / Intrinsic 效价评分检索。
+### Scientific Algorithms & Public Target Services
+- **DNA Nearest-Neighbor Thermodynamics**: **SantaLucia & Hicks (2004)** unified NN parameters, **SantaLucia & Peyret (2001)** `DNA_TMM1` terminal mismatches, **Watkins & SantaLucia (2005)** inosine parameters, and **Bommarito et al. (2000)** dangling ends.
+- **NEB T4 DNA Ligase Fidelity Matrices**: Golden Gate overhang selection backed by **Potapov et al. (2018)** and **Pryor et al. (2020)** PacBio SMRT ligation fidelity datasets.
+- **Online CRISPR / RNAi Services**:
+  - **[CHOPCHOP](https://chopchop.cbu.uib.no/)** ([JokingHero/chopchop](https://github.com/JokingHero/chopchop) · Labun et al., *Nucleic Acids Res* 2019)
+  - **[VBC-Score](https://www.vbc-score.org/)** ([GMichlits/VBC-Score](https://github.com/GMichlits/VBC-Score) · Michlits et al., *Nature Methods* 2020)
+  - **[UCSC CRISPOR](https://crispor.gi.ucsc.edu/)** ([maximilianh/crisporWebsite](https://github.com/maximilianh/crisporWebsite) · Concordet & Haeussler, *Nucleic Acids Res* 2018)
+  - **[Broad Institute GPP Public Portal (TRC)](https://portals.broadinstitute.org/gpp/public)**: Official TRC shRNA clone lookup and Adjusted/Intrinsic efficacy scoring.
 
 ---
 
-## 📄 许可协议与禁止商用声明
+## 📄 License & Non-Commercial Use Only
 
-本项目采用 [**PolyForm Noncommercial License 1.0.0**](LICENSE)（SPDX: `PolyForm-Noncommercial-1.0.0`，[官方协议原文](https://polyformproject.org/licenses/noncommercial/1.0.0)）发布源代码与构建产物，并附加 [`NOTICE`](NOTICE) 版权声明。**本协议不属于允许自由商用的宽松开源协议，明确禁止任何未经授权的商业用途。**
+Labworker source code and prebuilt binaries are distributed under the [**PolyForm Noncommercial License 1.0.0**](LICENSE) (SPDX: `PolyForm-Noncommercial-1.0.0`, [full text](https://polyformproject.org/licenses/noncommercial/1.0.0)) together with the [`NOTICE`](NOTICE) file. **This is NOT a permissive commercial open-source license; all commercial uses without separate written permission are strictly prohibited.**
 
 ```text
 Required Notice: Copyright (c) 2026 Labworker Contributors (https://github.com/xin67/Labworker)
 ```
 
-- **允许的使用范围（Permitted Uses）**：
-  - 个人学习、研究、实验测试与非营利性个人项目；
-  - 高等院校、科研院所、公益组织、公共卫生或环保机构及政府机构的非商业科研与教学使用；
-  - 在遵守本协议全部条件（**分发任何部分时必须完整附带本协议条款或上述官方链接，并完整保留上述 `Required Notice:` 版权声明**）的前提下进行修改、构建衍生作品与非商用分发。
-- **禁止的商业行为（Prohibited Commercial Uses）**：
-  - 未经版权方书面商业授权，**严禁**将本项目代码、预编译应用（`Labworker.app` / `.dmg`）、衍生作品或内嵌算法/MCP 工具用于任何直接或间接的商业用途；
-  - 包括但不限于：商业公司内部生产或商业研发服务、集成到闭源或付费商业软件/硬件产品中、二次打包或换壳售卖、提供收费 SaaS/云端托管或商业付费技术服务，以及任何以营利为目的的商业推广或商业分发。
-- **商业授权与社区共建**：
-  - 如企业或商业机构需要商业授权或商业合作，请通过本仓库 [**GitHub Issues**](https://github.com/xin67/Labworker/issues) 联系项目维护方取得单独的书面商业许可；
-  - 欢迎在非商用条款下提交 Issue 或 Pull Request 共建更好的科研工具链（[致谢章节](#-致谢与参考项目) 所列第三方开源项目及公开科研数据库各自保留其原始许可与版权）。
+- **Permitted Uses**:
+  - Personal study, research, experimentation, and non-profit personal projects;
+  - Non-commercial scientific research and teaching at universities, research institutes, non-profits, public-health/environmental organizations, and government agencies;
+  - Modifying, building derivative works, and non-commercial redistribution provided you include the full license text/link and preserve the `Required Notice:` above.
+- **Prohibited Commercial Uses**:
+  - Without prior written commercial authorization from the copyright holders, you may **NOT** use the source code, compiled binaries (`Labworker.app` / `.dmg`), derivatives, or bundled MCP tools for any direct or indirect commercial purpose;
+  - This includes internal corporate R&D or production workflows, bundling into closed-source or paid software/hardware products, repackaging/reselling, offering paid SaaS/cloud hosting or paid technical services, or any commercial promotion/distribution.
+- **Commercial Licensing & Community Contributions**:
+  - Enterprises or commercial entities seeking a commercial license should contact the maintainers via [**GitHub Issues**](https://github.com/xin67/Labworker/issues);
+  - Non-commercial Issues and Pull Requests are warmly welcome (third-party open-source dependencies and public scientific databases listed under [Acknowledgments](#-acknowledgments--references) retain their respective original licenses).

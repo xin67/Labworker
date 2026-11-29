@@ -14,7 +14,8 @@
 | `../AGENTS.md` | Labworker 仓库级工程开发规范：强制全应用 macOS 默认系统字体、分栏防重叠与响应式排版、简体中文/学术英文双语本地化与验证门禁铁律 |
 | `../LICENSE` | 项目根目录许可协议文件（PolyForm Noncommercial License 1.0.0，SPDX: `PolyForm-Noncommercial-1.0.0`，禁止商业用途） |
 | `../NOTICE` | PolyForm Noncommercial License 1.0.0 要求的 `Required Notice:` 版权声明及禁止商用与商业授权联系说明 |
-| `../README.md` | GitHub 项目主页图文展示文档：含应用图标、7 张内置公开示例实机界面截图、Mermaid 架构工作流、18 模块速览、MCP 配置、参考项目致谢、`v20261129` DMG 下载、源码构建及禁止商用声明 |
+| `../README.md` | GitHub 项目主页英文版展示文档（默认主页）：含语言切换、应用图标、7 张内置公开示例实机界面截图、Mermaid 架构工作流、18 模块速览、MCP 配置、参考项目致谢、`v20261129` DMG 下载、源码构建及禁止商用声明 |
+| `../README_ZH.md` | GitHub 项目主页简体中文镜像文档（与根目录 `README.md` 双向互链，覆盖 `v20261129` 最新进展、18 模块、23 项 MCP 工具、安装方式、致谢与 PolyForm 非商用许可声明） |
 | `../docs/images/*.png` | GitHub 根目录 `README.md` 引用的实机高分界面截图集（`01-single-clone-map.png` 至 `07-sgrna-consensus.png`，仅使用公开示例数据，零隐私脱敏留档） |
 | `../.github/workflows/ci.yml` | GitHub Actions `macos-15` 自动化 CI 门禁：在每次 `push`/`pull_request` 执行 `swift build --disable-sandbox`、Python 跨语言测试向量、防篡改校验及 `check_doc_counts.sh` 全量回归 |
 | `../Casks/labworker.rb` | 自托管 Homebrew Cask 安装配方：支持 `depends_on macos: ">= :sonoma"` 及 `postflight` 自动清除 `com.apple.quarantine` 属性（无需 Apple Developer ID 公证） |
