@@ -50,15 +50,18 @@ package_app_bundle() {
         fi
     done
 
-    # 优先使用预编译的原生动态图标 Assets.car（由 GitHub Actions 云端 actool 生成，或本机装有完整 Xcode 时自动编译），
-    # 缺省时平滑回退到 AppIcon.icns + 运行时图标切换。
+    # 优先使用预编译的原生动态图标 Assets.car（由 GitHub Actions macos-26 Xcode 26+ actool 编译 .icon 生成，
+    # 或本机装有 Xcode 26+ 时自动编译），缺省时平滑回退到 AppIcon.icns + 运行时图标切换。
     local PRECOMPILED_CAR="$DIR/Resources/Precompiled/Assets.car"
+    local COMPILE_CAR_SCRIPT="$DIR/Scripts/compile_assets_car.sh"
     local LIGHT_ICON_SRC="$DIR/Sources/CloneStudioCore/Resources/AppIcon_Light_1024.png"
     local DARK_ICON_SRC="$DIR/Sources/CloneStudioCore/Resources/AppIcon_Dark_1024.png"
-    if xcrun --find actool >/dev/null 2>&1 && [ -f "$DIR/Scripts/compile_assets_car.sh" ]; then
-        if [ ! -f "$PRECOMPILED_CAR" ] || [ "$LIGHT_ICON_SRC" -nt "$PRECOMPILED_CAR" ] || [ "$DARK_ICON_SRC" -nt "$PRECOMPILED_CAR" ]; then
-            echo "🎨 Local Xcode actool detected; compiling fresh Assets.car..."
-            bash "$DIR/Scripts/compile_assets_car.sh" "$PRECOMPILED_CAR"
+    local LOCAL_XCODE_MAJOR
+    LOCAL_XCODE_MAJOR="$(xcodebuild -version 2>/dev/null | awk '/^Xcode / { split($2, v, "."); print v[1]; exit }' || true)"
+    if xcrun --find actool >/dev/null 2>&1 && [ -n "$LOCAL_XCODE_MAJOR" ] && [ "$LOCAL_XCODE_MAJOR" -ge 26 ] && [ -f "$COMPILE_CAR_SCRIPT" ]; then
+        if [ ! -f "$PRECOMPILED_CAR" ] || [ "$COMPILE_CAR_SCRIPT" -nt "$PRECOMPILED_CAR" ] || [ "$LIGHT_ICON_SRC" -nt "$PRECOMPILED_CAR" ] || [ "$DARK_ICON_SRC" -nt "$PRECOMPILED_CAR" ]; then
+            echo "🎨 Local Xcode ${LOCAL_XCODE_MAJOR} actool detected; compiling fresh Icon Composer Assets.car..."
+            bash "$COMPILE_CAR_SCRIPT" "$PRECOMPILED_CAR"
         fi
     fi
 

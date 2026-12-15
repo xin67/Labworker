@@ -26,6 +26,15 @@ public enum CloneStudioIconProvider {
         }
         return !iconName.isEmpty
     }
+
+    /// 当前运行系统是否支持 macOS 26+ 原生 `IconImageStack` 深浅色动态图标接管
+    /// （macOS 14/15 仅渲染静态回退位图，继续走运行时 `NSApp.applicationIconImage` 切换以保留深色图标）
+    public static var supportsNativeDynamicAppIcon: Bool {
+        guard #available(macOS 26.0, *) else {
+            return false
+        }
+        return hasCompiledAssetCatalog
+    }
     
     /// 遵循 Apple AppKit 标准判断当前是否应显示浅色样式图标（零阻塞，不调用 CFPreferencesAppSynchronize）
     @MainActor
@@ -63,7 +72,7 @@ public enum CloneStudioIconProvider {
     ) {
         guard let app = NSApp, app.isRunning else { return }
 
-        if mode == .system && hasCompiledAssetCatalog {
+        if mode == .system && supportsNativeDynamicAppIcon {
             if !force && lastAppliedState == .nativeCatalog {
                 return
             }
