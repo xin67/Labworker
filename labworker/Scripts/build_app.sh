@@ -49,6 +49,28 @@ package_app_bundle() {
             cp -f "$DIR/Sources/CloneStudioCore/Resources/$icon_file" "$RESOURCES_DIR/"
         fi
     done
+
+    # 优先使用预编译的原生动态图标 Assets.car（由 GitHub Actions 云端 actool 生成，或本机装有完整 Xcode 时自动编译），
+    # 缺省时平滑回退到 AppIcon.icns + 运行时图标切换。
+    local PRECOMPILED_CAR="$DIR/Resources/Precompiled/Assets.car"
+    local LIGHT_ICON_SRC="$DIR/Sources/CloneStudioCore/Resources/AppIcon_Light_1024.png"
+    local DARK_ICON_SRC="$DIR/Sources/CloneStudioCore/Resources/AppIcon_Dark_1024.png"
+    if xcrun --find actool >/dev/null 2>&1 && [ -f "$DIR/Scripts/compile_assets_car.sh" ]; then
+        if [ ! -f "$PRECOMPILED_CAR" ] || [ "$LIGHT_ICON_SRC" -nt "$PRECOMPILED_CAR" ] || [ "$DARK_ICON_SRC" -nt "$PRECOMPILED_CAR" ]; then
+            echo "🎨 Local Xcode actool detected; compiling fresh Assets.car..."
+            bash "$DIR/Scripts/compile_assets_car.sh" "$PRECOMPILED_CAR"
+        fi
+    fi
+
+    local HAS_ASSETS_CAR=0
+    if [ -f "$PRECOMPILED_CAR" ]; then
+        cp -f "$PRECOMPILED_CAR" "$RESOURCES_DIR/Assets.car"
+        HAS_ASSETS_CAR=1
+        echo "✨ Bundled native Asset Catalog: Assets.car (CFBundleIconName=AppIcon)"
+    else
+        rm -f "$RESOURCES_DIR/Assets.car"
+        echo "ℹ️  Resources/Precompiled/Assets.car not found; using AppIcon.icns fallback (run GitHub Actions 'Compile Precompiled Assets.car' to generate)."
+    fi
     if [ -f "$DIR/Sources/CloneStudioCore/Resources/select.json" ]; then
         cp -f "$DIR/Sources/CloneStudioCore/Resources/select.json" "$RESOURCES_DIR/"
     fi
@@ -86,6 +108,11 @@ package_app_bundle() {
     local GIT_COMMIT
     GIT_COMMIT=$(git -C "$DIR" rev-parse --short HEAD 2>/dev/null || echo "unknown")
 
+    local ICON_NAME_PLIST_BLOCK=""
+    if [ "$HAS_ASSETS_CAR" -eq 1 ]; then
+        ICON_NAME_PLIST_BLOCK=$'    <key>CFBundleIconName</key>\n    <string>AppIcon</string>\n'
+    fi
+
     cat <<EOF > "$APP_DIR/Contents/Info.plist"
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -95,7 +122,7 @@ package_app_bundle() {
     <string>CloneStudio</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
-    <key>CFBundleIdentifier</key>
+${ICON_NAME_PLIST_BLOCK}    <key>CFBundleIdentifier</key>
     <string>com.labworker.mac</string>
     <key>CFBundleName</key>
     <string>Labworker</string>

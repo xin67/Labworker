@@ -3,12 +3,29 @@ import AppKit
 import CoreGraphics
 
 /// 遵循 Apple Human Interface Guidelines 与 AppKit 标准的动态深浅色应用图标提供器
-/// 采用 `NSApp.effectiveAppearance` + SwiftUI `@Environment(\.colorScheme)` 双通道零延迟触发，并强制刷新 `NSDockTile`
+/// 优先将「跟随系统」模式交由 macOS 原生 `Assets.car` (`CFBundleIconName = AppIcon`) 渲染深浅色图标；
+/// 仅在用户手动锁定浅色/深色主题或尚未打包 `Assets.car` 时，通过 `NSApp.applicationIconImage` 平滑接管。
 public enum CloneStudioIconProvider {
+    private enum AppliedIconState: Equatable {
+        case nativeCatalog
+        case override(isLight: Bool)
+    }
+
     private static var cachedLightIcon: NSImage?
     private static var cachedDarkIcon: NSImage?
     private static var cachedStatusBarIcon: NSImage?
-    private static var lastAppliedIsLight: Bool?
+    private static var lastAppliedState: AppliedIconState?
+
+    /// 当前 App Bundle 是否包含预编译的 `Assets.car` 且在 `Info.plist` 中声明了 `CFBundleIconName`
+    public static var hasCompiledAssetCatalog: Bool {
+        guard Bundle.main.path(forResource: "Assets", ofType: "car") != nil else {
+            return false
+        }
+        guard let iconName = Bundle.main.object(forInfoDictionaryKey: "CFBundleIconName") as? String else {
+            return false
+        }
+        return !iconName.isEmpty
+    }
     
     /// 遵循 Apple AppKit 标准判断当前是否应显示浅色样式图标（零阻塞，不调用 CFPreferencesAppSynchronize）
     @MainActor
@@ -35,21 +52,33 @@ public enum CloneStudioIconProvider {
     }
     
     /// 遵循 Apple AppKit 标准即时切换应用图标（带去重保护，不调用同步 dockTile.display() 避免主线程 IPC 死锁）
+    /// - 当 `mode == .system` 且已打包原生 `Assets.car` 时，清空 `NSApp.applicationIconImage = nil`，
+    ///   让 macOS 原生接管 Dock、Finder、Spotlight 与 ⌘Tab 的深浅色动态图标切换；
+    /// - 当手动指定 `.light` / `.dark` 或未打包 `Assets.car` 时，自动回退为显式设置 `NSApp.applicationIconImage`。
     @MainActor
     public static func syncApplicationIcon(
         mode: AppAppearanceMode,
         systemColorScheme: ColorScheme? = nil,
         force: Bool = false
     ) {
-        let isLight = resolveIsLightAppearance(mode: mode, systemColorScheme: systemColorScheme)
-        if let last = lastAppliedIsLight, last == isLight, NSApp?.applicationIconImage != nil {
+        guard let app = NSApp, app.isRunning else { return }
+
+        if mode == .system && hasCompiledAssetCatalog {
+            if !force && lastAppliedState == .nativeCatalog {
+                return
+            }
+            lastAppliedState = .nativeCatalog
+            app.applicationIconImage = nil
             return
         }
-        lastAppliedIsLight = isLight
-        
-        guard let app = NSApp, app.isRunning else { return }
-        let baseIcon = iconImage(isLight: isLight)
-        app.applicationIconImage = baseIcon
+
+        let isLight = resolveIsLightAppearance(mode: mode, systemColorScheme: systemColorScheme)
+        let targetState = AppliedIconState.override(isLight: isLight)
+        if !force && lastAppliedState == targetState && app.applicationIconImage != nil {
+            return
+        }
+        lastAppliedState = targetState
+        app.applicationIconImage = iconImage(isLight: isLight)
     }
     
     /// 获取符合 Apple HIG 规范的极简双弧段质粒图标（优先读取预构建 .icns/.png，避免主线程实时光栅化卡顿）

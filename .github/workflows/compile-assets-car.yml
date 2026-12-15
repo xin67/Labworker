@@ -1,0 +1,51 @@
+name: Compile Precompiled Assets.car
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_to_repo:
+        description: "编译后自动提交 labworker/Resources/Precompiled/Assets.car 到当前分支"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  compile-assets-car:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Xcode & actool
+        run: |
+          xcodebuild -version
+          xcrun --find actool
+
+      - name: Compile AppIcon Assets.car
+        run: |
+          bash labworker/Scripts/compile_assets_car.sh
+
+      - name: Upload Assets.car artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: labworker-assets-car
+          path: labworker/Resources/Precompiled/Assets.car
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Commit Assets.car back to repository (optional)
+        if: ${{ inputs.commit_to_repo }}
+        run: |
+          if git diff --quiet -- labworker/Resources/Precompiled/Assets.car && [ -n "$(git ls-files labworker/Resources/Precompiled/Assets.car)" ]; then
+            echo "Assets.car is already up to date; nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add labworker/Resources/Precompiled/Assets.car
+          git commit -m "chore(assets): update precompiled Assets.car"
+          git push

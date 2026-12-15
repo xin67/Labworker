@@ -18,6 +18,7 @@
 | `../README_ZH.md` | GitHub 项目主页简体中文镜像文档（与根目录 `README.md` 双向互链，覆盖 `v20261129` 最新进展、18 模块、23 项 MCP 工具、安装方式、致谢与 PolyForm 非商用许可声明） |
 | `../docs/images/*.png` | GitHub 根目录 `README.md` 引用的实机高分界面截图集（`01-single-clone-map.png` 至 `07-sgrna-consensus.png`，仅使用公开示例数据，零隐私脱敏留档） |
 | `../.github/workflows/ci.yml` | GitHub Actions `macos-15` 自动化 CI 门禁：在每次 `push`/`pull_request` 执行 `swift build --disable-sandbox`、Python 跨语言测试向量、防篡改校验及 `check_doc_counts.sh` 全量回归 |
+| `../.github/workflows/compile-assets-car.yml` | GitHub Actions `macos-15` 手动云端编译工作流（`workflow_dispatch`）：使用预装完整版 Xcode 的 `actool` 编译 `labworker/Resources/Precompiled/Assets.car`，上传 Artifact 并支持可选自动提交回当前分支 |
 | `../Casks/labworker.rb` | 自托管 Homebrew Cask 安装配方：支持 `depends_on macos: ">= :sonoma"` 及 `postflight` 自动清除 `com.apple.quarantine` 属性（无需 Apple Developer ID 公证） |
 | `labworker/LICENSE` | `labworker/` 子目录同步许可协议文件（PolyForm Noncommercial License 1.0.0） |
 | `labworker/NOTICE` | `labworker/` 子目录同步版权与禁止商用 `Required Notice:` 声明 |
@@ -31,6 +32,8 @@
 | `labworker/Scripts/install.sh` | 免 Apple 开发者账号一键命令行安装脚本：从 GitHub Releases（或 `--local-dmg`）下载 DMG、验证 SHA-256 与 Ad-hoc 签名、拷贝至 `/Applications` 并自动移除 `com.apple.quarantine` 隔离属性 |
 | `labworker/Scripts/check_doc_counts.sh` | 自动提取 `CloneStudioVerify` 测试数、`MCP_TOOLS` 工具数与 `NavItem` 模块数真值，校验证书/文档数字一致性，并自动核验 `Sources/`、`Scripts/`、`python/`、`Tests/` 下全量文件均已在 `ARCHITECTURE.md` 登记 |
 | `labworker/Scripts/generate_icon.py` | 遵循 Apple HIG 生成浅色/深色应用图标（`.icns`/`.png`）与 macOS 状态栏模板图标 |
+| `labworker/Scripts/compile_assets_car.sh` | 通用 macOS 原生动态图标资产包编译脚本：读取深/浅色 1024px 源图标生成 `AppIcon.appiconset`，调用完整版 Xcode `xcrun actool` 输出 `labworker/Resources/Precompiled/Assets.car` 并用 `assetutil` 校验 |
+| `labworker/Resources/Precompiled/README.md` | 预编译原生动态图标目录说明与 GitHub Actions `Assets.car` 更新指南（该目录同步存放预编译的 `Assets.car`，独立于 SwiftPM `.process("Resources")`） |
 | `labworker/Scripts/build_libraries_db.py` | 将原始全基因组靶点数据离线编译为 `Libraries.sqlite` 数据库的构建脚本 |
 | `labworker/Scripts/harvest_ncbi_plasmid_features.py` | 从 NCBI GenBank 与 FPbase 在线采集真实质粒功能元件并执行 5 组黄金向量防冲突核验、生成 `plasmid_features_catalog.json` 的语料构建脚本 |
 | `labworker/Scripts/plasmid_features_catalog.json` | 经防冲突门禁检验的 **1,400** 个真实公共质粒标准元件离线词典（涵盖启动子、复制起点、抗性基因、荧光蛋白/标签、重组酶、终止子与病毒元件） |
