@@ -9,14 +9,14 @@
 
 **English** (Current) &nbsp;|&nbsp; [**简体中文 (`README_ZH.md`)**](README_ZH.md)
 
-[![Version](https://img.shields.io/badge/Release-v20261129-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/xin67/Labworker/releases/tag/v20261129)
-[![macOS](https://img.shields.io/badge/macOS-14.0%2B%20Sonoma%20%7C%20Liquid%20Glass-1D1D1F?style=for-the-badge)](https://github.com/xin67/Labworker/releases/tag/v20261129)
+[![Version](https://img.shields.io/badge/Release-v20261216-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/xin67/Labworker/releases/tag/v20261216)
+[![macOS](https://img.shields.io/badge/macOS-14.0%2B%20Sonoma%20%7C%20Liquid%20Glass-1D1D1F?style=for-the-badge)](https://github.com/xin67/Labworker/releases/tag/v20261216)
 [![Swift](https://img.shields.io/badge/Swift-6.0%2B%20%7C%20Zero%203rd--Party%20Deps-F05138?style=for-the-badge&logo=swift&logoColor=white)](#-architecture--collaborative-workflow)
 [![MCP](https://img.shields.io/badge/MCP%20Tools-23%20Ready-30D158?style=for-the-badge)](#-ai-agent-integration-mcp)
 [![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-D93F0B?style=for-the-badge)](LICENSE)
 [![Commercial Use](https://img.shields.io/badge/Commercial%20Use-Prohibited-E5484D?style=for-the-badge)](#-license--non-commercial-use-only)
 
-[⬇️ Download Latest DMG (`v20261129`)](https://github.com/xin67/Labworker/releases/tag/v20261129) &nbsp;·&nbsp; [🆕 What's New in v20261129](#-whats-new-in-v20261129) &nbsp;·&nbsp; [📸 UI Gallery](#-live-ui--core-capabilities) &nbsp;·&nbsp; [🧩 18 Modules](#-18-full-stack-workbench-modules) &nbsp;·&nbsp; [🤖 MCP Integration](#-ai-agent-integration-mcp) &nbsp;·&nbsp; [🔧 Install & Build](#-installation--building-from-source) &nbsp;·&nbsp; [🙏 Acknowledgments](#-acknowledgments--references) &nbsp;·&nbsp; [📄 Non-Commercial License](#-license--non-commercial-use-only)
+[⬇️ Download Latest DMG (`v20261216`)](https://github.com/xin67/Labworker/releases/tag/v20261216) &nbsp;·&nbsp; [🆕 What's New in v20261216](#-whats-new-in-v20261216) &nbsp;·&nbsp; [📸 UI Gallery](#-live-ui--core-capabilities) &nbsp;·&nbsp; [🧩 18 Modules](#-18-full-stack-workbench-modules) &nbsp;·&nbsp; [🤖 MCP Integration](#-ai-agent-integration-mcp) &nbsp;·&nbsp; [🔧 Install & Build](#-installation--building-from-source) &nbsp;·&nbsp; [🙏 Acknowledgments](#-acknowledgments--references) &nbsp;·&nbsp; [📄 Non-Commercial License](#-license--non-commercial-use-only)
 
 <br/>
 
@@ -40,21 +40,21 @@
 
 ---
 
-## 🆕 What's New in v20261129
+## 🆕 What's New in v20261216
 
-- **🌐 Global macOS System Font & Live Bilingual UI (Simplified Chinese / Academic English)**: Unified 100% of UI controls, dual-strand sequence canvases, Sanger alignment grids, and offline HTML reports to the **macOS default system font (`SF Pro`)** and fixed-stride character grids, eliminating narrow-window split-layout overlaps and text clipping. Added live switching between **Simplified Chinese** and **Academic English** in *Settings → Interface Language* covering **2,599** molecular biology and wet-lab terms.
-- **🧬 Core Cloning, Enzymatic Methylation & Thermodynamic Rigor (Batches 1–3)**:
-  - **Golden Gate & Methylation-Aware Digest**: Strictly filters self-ligation and cross-mismatches using Pryor et al. (2020) empirical 4-bp/3-bp ligase fidelity matrices, fixes dual-strand overlapping site domestication and linear `n+1` overhang scanning, and synchronizes Dam (`[1,2]`), Dcm (`[1,3]`), and CpG (`[0,1]`) cleavage blocking across Swift (`DiagnosticDigestEngine`) and Python MCP.
-  - **Primer Thermodynamic DP & Homology Arms**: Completed all **48 `DNA_TMM1` terminal mismatches** (SantaLucia & Peyret 2001) and **36 inosine (I) NN entries** (Watkins & SantaLucia 2005), standardized `273.15 K`, and tightened 3'-pentamer $\Delta G$ and homology-arm/template boundary handling.
-  - **HDR Donors, Plasmid Annotation, Codon Optimization & Gel Fitting**: `HDRDonorEngine` adds **Richardson et al. (2016) 36/91 nt asymmetric ssODN**, negative-strand CDS auto-selection, and Paquet et al. (2016) cut-to-edit distance warnings; `PlasmidAnnotationEngine` prioritizes **6-frame protein homology matching** and prunes `<21 bp` noise fragments; `CodonOptimizationEngine` upgrades to **Turner (2004) RNA 5'-UTR folding** across 5 hosts; `GelAnalysisEngine` upgrades to **Fritsch–Carlson PCHIP monotone cubic interpolation**.
-- **📊 Quantitative Assays, Protein Biophysics & Independent Gold-Standard Oracle Gates (Batches 2 & 4)**:
-  - **Plate Reader / WB / qPCR / CRISPR Deconvolution**: Added 4PL/5PL/IC50/CCK-8 ANOVA parameter bounds and model selection, 16-bit WB exposure linearity and saturation exclusion, MIQE 2.0 multi-reference centering / Welch's *t*-test / Holm–Bonferroni in qPCR, and ICE NNLS baseline/drift validation.
-  - **Protein & Structural Biophysics**: Fixed IUPAC dihedral angle sign, DIWV `Y→H = 13.34`, mmCIF/PDB experimental structure detection, and Python MCP adaptive LIGSITE P-S-P 7-axis pocket scanning + vdW clustering.
-  - **1:1 Cross-Engine Parity & Tamper Protection**: Swift (`CloneStudioCore`, **67 automated tests**) and Python (`clonestudio_mcp_server.py`, **23 tools**) both pass **10 external gold-standard oracle test-vector suites (61 cases)** and **10/10 full-suite tamper checks**.
+- **🪟 Native macOS Shell, Apple HIG Controls & Progressive Liquid Glass**: Migrated the main window shell to native `NavigationSplitView` + `.windowToolbarStyle(.unified)` with a collapsible `List(selection:)` sidebar, native shortcuts (`⌃⌘S` toggle sidebar, `⌘F` focus module search), and progressive macOS 26+ `scrollEdgeEffectStyle` blur; standardized destructive confirmation dialogs, `StudioEmptyStateView` placeholders, VoiceOver accessibility labels, unified `StudioRadius` corner tokens, and **2,626** academic bilingual terms in `en_translations.json`.
+- **🎨 Native macOS 26+ Icon Composer (`Assets.car`) Light & Dark Dynamic App Icon**: Added a precompiled Icon Composer `.icon` Asset Catalog (`labworker/Resources/Precompiled/Assets.car`) compiled via GitHub Actions `macos-26` Xcode 26+ `actool` with native Light (`Aqua`) and Dark (`DarkAqua`) `IconImageStack` layers and seamless `AppIcon.icns` fallback on macOS 14/15.
+- **⚡️ SwiftUI Rendering & Lookup Performance Upgrades**: Replaced broad global `AppState` observation on base UI controls with a lightweight `StudioAppearanceSnapshot` Environment value to prevent redraw storms, and introduced thread-safe caches across `PrimerCardThermoCache`, `AnalysisRunIndexStore`, precompiled `L10n` dynamic localization rules, and `PlasmidPoolItem` resistance lookups.
 
 <details>
-<summary>📌 View Previous Release Highlights (v20261120)</summary>
+<summary>📌 View Previous Release Highlights (v20261129 &amp; v20261120)</summary>
 
+#### v20261129
+- **Global macOS System Font & Live Bilingual UI (Simplified Chinese / Academic English)**: Unified 100% of UI controls, dual-strand sequence canvases, Sanger alignment grids, and offline HTML reports to the **macOS default system font (`SF Pro`)** and fixed-stride character grids, eliminating narrow-window split-layout overlaps and text clipping. Added live switching between **Simplified Chinese** and **Academic English** in *Settings → Interface Language*.
+- **Core Cloning, Enzymatic Methylation & Thermodynamic Rigor (Batches 1–3)**: Pryor et al. (2020) empirical 4-bp/3-bp Golden Gate fidelity matrices & Dam/Dcm/CpG methylation-aware diagnostic digests; SantaLucia & Peyret (2001) 48 `DNA_TMM1` terminal mismatches & Watkins & SantaLucia (2005) 36 inosine NN entries; Richardson (2016) 36/91 nt asymmetric ssODN HDR donors; 6-frame protein homology plasmid annotation; Turner (2004) 5'-UTR codon optimization; Fritsch–Carlson PCHIP gel interpolation.
+- **Quantitative Assays, Protein Biophysics & External Oracle Gates (Batches 2 & 4)**: 4PL/5PL/IC50/CCK-8 ANOVA bounds, 16-bit WB exposure linearity, qPCR MIQE 2.0 multi-reference centering / Welch's *t*-test / Holm–Bonferroni, ICE NNLS baseline/drift checks, IUPAC dihedral & DIWV fixes, and **10 external oracle vector suites (61 cases)** + **10/10 tamper checks** across Swift (**67 tests**) and Python MCP (**23 tools**).
+
+#### v20261120
 - **Five Advanced Engines Connected to Desktop GUI & MCP 23 Tools**: Type IIS Golden Gate assembly (`BsaI / BsmBI / BbsI / SapI`), diagnostic restriction digest recommendations, offline plasmid auto-annotation (`1,415` curated canonical features), CRISPR HDR knock-in donor design, and Sanger NNLS CRISPR pool deconvolution.
 - **macOS 14.0+ Compatibility & Zero-Cost Distribution**: Lowered deployment target to `macOS 14.0 (Sonoma)`, added self-hosted Homebrew Cask, `install.sh` SHA-256 verification script, and in-DMG Gatekeeper helper.
 - **Full-Stack Assays, Whole-Plasmid Verification, Offline Mol\* 3D & Global Order Templates**: 5-host codon optimizer, circular Nanopore SV & multi-Sanger contig assembly, GenBank/OpenCloning/SBOL3/full `mmCIF` support, bundled offline Mol\* 3D + local `vina`/`smina`/`gnina`/`boltz` bridge, qPCR `.rdml` + 8-item MIQE checklist, microplate curve fitting, and IDT/Twist/GenScript/Eurofins/BGI bulk order exports.
@@ -289,11 +289,11 @@ brew install --cask labworker
 ```bash
 curl -fsSL https://raw.githubusercontent.com/xin67/Labworker/main/labworker/Scripts/install.sh | bash
 ```
-> Offline verification from a local DMG is also supported: `bash labworker/Scripts/install.sh --local-dmg Labworker-20261129.dmg`.
+> Offline verification from a local DMG is also supported: `bash labworker/Scripts/install.sh --local-dmg Labworker-20261216.dmg`.
 
 ### Option C: Direct DMG Install (Bundled One-Click Unblocker)
 
-1. Download `Labworker-20261129.dmg` from [**GitHub Releases (`v20261129`)**](https://github.com/xin67/Labworker/releases/tag/v20261129).
+1. Download `Labworker-20261216.dmg` from [**GitHub Releases (`v20261216`)**](https://github.com/xin67/Labworker/releases/tag/v20261216).
 2. Open the DMG and drag `Labworker.app` into the `Applications` folder.
 3. **First-launch Gatekeeper clearance (choose any one)**:
    - Double-click **`一键修复首次无法打开.command`** inside the DMG (see **`首次打开说明.txt`** for bilingual instructions);

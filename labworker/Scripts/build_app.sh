@@ -134,9 +134,9 @@ ${ICON_NAME_PLIST_BLOCK}    <key>CFBundleIdentifier</key>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>20261129</string>
+    <string>20261216</string>
     <key>CFBundleVersion</key>
-    <string>20261129</string>
+    <string>20261216</string>
     <key>LWGitCommit</key>
     <string>$GIT_COMMIT</string>
     <key>LSMinimumSystemVersion</key>
