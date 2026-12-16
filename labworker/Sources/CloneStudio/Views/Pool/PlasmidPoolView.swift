@@ -13,6 +13,7 @@ public struct PlasmidPoolView: View {
     @State private var annotationInitialItem: PlasmidPoolItem? = nil
     @State private var showDiagnosticDigestSheet: Bool = false
     @State private var showOnlineFetchSheet: Bool = false
+    @State private var showClearPoolConfirm: Bool = false
     
     public init() {}
     
@@ -59,9 +60,10 @@ public struct PlasmidPoolView: View {
                     icon: "trash",
                     tint: .red,
                     isDisabled: pool.items.isEmpty,
-                    help: "清空本地质粒池",
-                    action: pool.clearAll
-                )
+                    help: "清空本地质粒池"
+                ) {
+                    showClearPoolConfirm = true
+                }
             ]
         ) {
             AdaptiveTwoColumnWorkspace(breakpoint: 780, hasRight: pool.selectedItem != nil) {
@@ -83,6 +85,21 @@ public struct PlasmidPoolView: View {
         }
         .sheet(isPresented: $showOnlineFetchSheet) {
             OnlineDatabaseFetchSheet()
+        }
+        .confirmationDialog(
+            L10n.t("确定要清空本地质粒池吗？"),
+            isPresented: $showClearPoolConfirm,
+            titleVisibility: .visible
+        ) {
+            Button(
+                L10n.tr("清空全部 (\(pool.items.count) 个质粒)", "Clear All (\(pool.items.count) Plasmids)"),
+                role: .destructive
+            ) {
+                pool.clearAll()
+            }
+            Button(L10n.t("取消"), role: .cancel) {}
+        } message: {
+            Text(L10n.t("此操作仅会清空 Labworker 内的质粒池索引列表，不会删除磁盘上的原始 .dna / .gb / .fasta 文件。"))
         }
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
             FinderFileDropHelper.extractAllFileURLs(from: providers) { urls in
@@ -129,6 +146,7 @@ public struct PlasmidPoolView: View {
                                 .foregroundColor(.secondary)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.t("清除搜索"))
                     }
                 }
                 .padding(.horizontal, 12)
@@ -173,8 +191,14 @@ public struct PlasmidPoolView: View {
                 
                 // 3. 质粒列表
                 if pool.filteredItems.isEmpty {
-                    VStack(spacing: 12) {
-                        if pool.items.isEmpty {
+                    if pool.items.isEmpty {
+                        StudioEmptyStateView(
+                            icon: "tray.and.arrow.down",
+                            title: "本地质粒池为空",
+                            subtitle: "导入或拖入 .dna / .gb / .fasta 文件与文件夹，或从 Addgene / NCBI 在线拉取",
+                            tint: .blue,
+                            dashedBorder: true
+                        ) {
                             StudioActionPillButton(
                                 title: "选择或拖入 .dna 质粒文件 / 文件夹",
                                 icon: "folder.badge.plus",
@@ -182,10 +206,15 @@ public struct PlasmidPoolView: View {
                                 isProminent: true,
                                 action: presentImportFilesOrFolderPanel
                             )
-                        } else {
-                            Text(L10n.t("未找到符合当前「载体 / 基因 / 抗性」筛选条件的质粒"))
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundColor(.secondary)
+                        }
+                    } else {
+                        StudioEmptyStateView(
+                            icon: "line.3.horizontal.decrease.circle",
+                            title: "未找到匹配的质粒",
+                            subtitle: "没有质粒符合当前的「载体 / 基因 / 抗性」或搜索筛选条件",
+                            tint: .secondary,
+                            dashedBorder: true
+                        ) {
                             StudioActionPillButton(
                                 title: "重置全部筛选条件",
                                 icon: "arrow.counterclockwise",
@@ -194,17 +223,14 @@ public struct PlasmidPoolView: View {
                             )
                         }
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 28)
-                    .background(
-                        RoundedRectangle(cornerRadius: StudioRadius.inner, style: .continuous)
-                            .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5, 3]))
-                            .foregroundColor(.secondary.opacity(0.25))
-                    )
                 } else {
-                    VStack(spacing: 8) {
+                    LazyVStack(spacing: 8) {
                         ForEach(pool.filteredItems) { item in
-                            plasmidRowCard(item)
+                            PlasmidPoolRowCard(
+                                item: item,
+                                isSelected: pool.selectedItem?.id == item.id,
+                                pool: pool
+                            )
                         }
                     }
                 }
@@ -252,110 +278,132 @@ public struct PlasmidPoolView: View {
         }
     }
     
-    /// 单个质粒列表卡片：
-    /// - 第一行：环状图标 + 质粒名称（弹性缩略） + 长度 + 「图谱」胶囊按钮 + 删除按钮（右侧固定，绝不被挤压）
-    /// - 第二行：使用声明式 `StudioFlowLayout` 自动换行展示 `[载体] [基因] [抗性]` 标签，绝不撑破外层卡片
-    private func plasmidRowCard(_ item: PlasmidPoolItem) -> some View {
-        let isSelected = (pool.selectedItem?.id == item.id)
-        let vectorName = item.resolvedVectorBackbone
-        let genes = item.resolvedTargetGenes
-        let resistances = item.resolvedResistances
-        
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: item.dnaInfo.isCircular ? "circle.circle.fill" : "line.diagonal")
-                    .foregroundColor(isSelected ? .blue : .teal)
-                    .font(.system(size: 14, weight: .bold))
-                
-                Text(item.name)
-                    .font(.system(size: 13.5, weight: .bold))
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                
-                Text("\(item.dnaInfo.length) bp")
-                    .font(.system(size: 12, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: true, vertical: false)
-                
-                StudioCompactPillButton(
-                    title: "图谱",
-                    icon: "eye.fill",
-                    tint: .blue
-                ) {
-                    PlasmidWindowPresenter.shared.openPreviewWindow(
-                        for: item.dnaInfo,
-                        roleLabel: item.name,
-                        highlightRange: nil
-                    )
-                }
+    /// 单个质粒列表卡片（独立子视图：支持 macOS 悬停反馈、动态强调色与 VoiceOver 选中语义）
+    private struct PlasmidPoolRowCard: View {
+        let item: PlasmidPoolItem
+        let isSelected: Bool
+        let pool: PlasmidPoolManager
+        @Environment(\.studioAppearance) private var appearance
+        @State private var isHovered: Bool = false
 
-                StudioCompactPillButton(
-                    title: "",
-                    icon: "trash",
-                    tint: .secondary,
-                    help: "从质粒池移除"
-                ) {
-                    pool.removeItem(item)
+        var body: some View {
+            let vectorName = item.resolvedVectorBackbone
+            let genes = item.resolvedTargetGenes
+            let resistances = item.resolvedResistances
+            let isLight = appearance.isLightAppearance
+            let accent = appearance.accentColor
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: item.dnaInfo.isCircular ? "circle.circle.fill" : "line.diagonal")
+                        .foregroundColor(isSelected ? accent : .teal)
+                        .font(.system(size: 14, weight: .bold))
+                    
+                    Text(item.name)
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundColor(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    
+                    Text("\(item.dnaInfo.length) bp")
+                        .font(.system(size: 12, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: true, vertical: false)
+                    
+                    StudioCompactPillButton(
+                        title: "图谱",
+                        icon: "eye.fill",
+                        tint: accent
+                    ) {
+                        PlasmidWindowPresenter.shared.openPreviewWindow(
+                            for: item.dnaInfo,
+                            roleLabel: item.name,
+                            highlightRange: nil
+                        )
+                    }
+
+                    StudioCompactPillButton(
+                        title: "",
+                        icon: "trash",
+                        tint: .secondary,
+                        help: "从质粒池移除"
+                    ) {
+                        pool.removeItem(item)
+                    }
                 }
-            }
-            
-            StudioFlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
-                Button(action: {
-                    pool.selectedVectorFilter = (pool.selectedVectorFilter == vectorName) ? "全部" : vectorName
-                }) {
-                    StudioMetricBadge(label: L10n.t("载体"), value: vectorName, color: .blue)
-                }
-                .buttonStyle(.plain)
                 
-                ForEach(genes, id: \.self) { g in
+                StudioFlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
                     Button(action: {
-                        pool.selectedGeneFilter = (pool.selectedGeneFilter == g) ? "全部" : g
+                        pool.selectedVectorFilter = (pool.selectedVectorFilter == vectorName) ? "全部" : vectorName
                     }) {
-                        StudioMetricBadge(label: L10n.t("基因"), value: g, color: .purple)
+                        StudioMetricBadge(label: L10n.t("载体"), value: vectorName, color: .blue)
                     }
                     .buttonStyle(.plain)
-                }
-                
-                ForEach(resistances, id: \.self) { r in
-                    Button(action: {
-                        pool.selectedResistanceFilter = (pool.selectedResistanceFilter == r) ? "全部" : r
-                    }) {
-                        StudioMetricBadge(label: L10n.t("抗性"), value: r, color: .green)
+                    
+                    ForEach(genes, id: \.self) { g in
+                        Button(action: {
+                            pool.selectedGeneFilter = (pool.selectedGeneFilter == g) ? "全部" : g
+                        }) {
+                            StudioMetricBadge(label: L10n.t("基因"), value: g, color: .purple)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                    
+                    ForEach(resistances, id: \.self) { r in
+                        Button(action: {
+                            pool.selectedResistanceFilter = (pool.selectedResistanceFilter == r) ? "全部" : r
+                        }) {
+                            StudioMetricBadge(label: L10n.t("抗性"), value: r, color: .green)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(11)
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(11)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(isSelected ? Color.blue.opacity(0.09) : Color(NSColor.textBackgroundColor).opacity(0.65))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(isSelected ? Color.blue.opacity(0.55) : Color.primary.opacity(0.08), lineWidth: isSelected ? 1.4 : 1.0)
-        )
-        .contentShape(Rectangle())
-        .onTapGesture {
-            pool.selectedItemID = item.id
-        }
-        .contextMenu {
-            Button(L10n.t("送入单片段克隆（作为载体）")) { pool.sendToSingleCloneAsVector(item) }
-            Button(L10n.t("送入单片段克隆（作为供体）")) { pool.sendToSingleCloneAsDonor(item) }
-            Button(L10n.t("送入多片段克隆（作为载体）")) { pool.sendToMultiCloneAsVector(item) }
-            Divider()
-            Button(L10n.t("送入定点突变")) { pool.sendToMutagenesis(item) }
-            Button(L10n.t("送入片段删除")) { pool.sendToFragmentDeletion(item) }
-            Divider()
-            Button(L10n.t("打开独立质粒图谱")) {
-                PlasmidWindowPresenter.shared.openPreviewWindow(for: item.dnaInfo, roleLabel: item.name, highlightRange: nil)
+            .background(
+                RoundedRectangle(cornerRadius: StudioRadius.inner, style: .continuous)
+                    .fill(
+                        isSelected
+                            ? accent.opacity(isLight ? 0.10 : 0.16)
+                            : (isHovered
+                                ? Color.primary.opacity(isLight ? 0.045 : 0.075)
+                                : StudioPalette.controlSubtleBg(isLight: isLight))
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: StudioRadius.inner, style: .continuous)
+                    .stroke(
+                        isSelected
+                            ? accent.opacity(0.55)
+                            : (isHovered ? accent.opacity(0.24) : StudioPalette.cardBorder(isLight: isLight)),
+                        lineWidth: isSelected ? 1.4 : 1.0
+                    )
+            )
+            .contentShape(RoundedRectangle(cornerRadius: StudioRadius.inner, style: .continuous))
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .onHover { hovering in
+                isHovered = hovering
             }
-            Button(L10n.t("从质粒池移除"), role: .destructive) { pool.removeItem(item) }
+            .onTapGesture {
+                pool.selectedItemID = item.id
+            }
+            .contextMenu {
+                Button(L10n.t("送入单片段克隆（作为载体）")) { pool.sendToSingleCloneAsVector(item) }
+                Button(L10n.t("送入单片段克隆（作为供体）")) { pool.sendToSingleCloneAsDonor(item) }
+                Button(L10n.t("送入多片段克隆（作为载体）")) { pool.sendToMultiCloneAsVector(item) }
+                Divider()
+                Button(L10n.t("送入定点突变")) { pool.sendToMutagenesis(item) }
+                Button(L10n.t("送入片段删除")) { pool.sendToFragmentDeletion(item) }
+                Divider()
+                Button(L10n.t("打开独立质粒图谱")) {
+                    PlasmidWindowPresenter.shared.openPreviewWindow(for: item.dnaInfo, roleLabel: item.name, highlightRange: nil)
+                }
+                Button(L10n.t("从质粒池移除"), role: .destructive) { pool.removeItem(item) }
+            }
         }
     }
     

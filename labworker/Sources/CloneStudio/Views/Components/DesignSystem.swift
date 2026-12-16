@@ -7,8 +7,10 @@ import CloneStudioCore
 public enum StudioRadius {
     /// Level 1：主浮层面板、模块卡片 (`StudioCard`)
     public static let card: CGFloat = 16
-    /// Level 3：卡片内部嵌套数据行、代码/序列编辑器 (`SequenceEditorBox`)
+    /// Level 2：卡片内部嵌套容器、序列编辑器与侧边栏选中行 (`SequenceEditorBox`, `SidebarNavRow`)
     public static let inner: CGFloat = 10
+    /// Level 3：全局交互控件统一圆角（按钮、下拉菜单、分段控件、搜索框与按钮组）
+    public static let control: CGFloat = 8
 }
 
 public enum StudioPalette {
@@ -53,10 +55,101 @@ public enum StudioPalette {
     }
 }
 
+// MARK: - 00A. 轻量级外观快照（通过 SwiftUI Environment 传播，彻底避免数百个基础控件订阅全局 AppState 导致的无关重绘风暴）
+public struct StudioAppearanceSnapshot: Equatable, Sendable {
+    public let isLightAppearance: Bool
+    public let accentColor: Color
+    public let followSystemLiquidGlass: Bool
+    public let effectiveLiquidGlassStrength: Double
+    public let enableAmbientGlassGlow: Bool
+    public let appLanguage: AppLanguage
+
+    @MainActor
+    public init(from appState: AppState) {
+        self.isLightAppearance = appState.isLightAppearance
+        self.accentColor = appState.accentTheme.color
+        self.followSystemLiquidGlass = appState.followSystemLiquidGlass
+        self.effectiveLiquidGlassStrength = appState.effectiveLiquidGlassStrength
+        self.enableAmbientGlassGlow = appState.enableAmbientGlassGlow
+        self.appLanguage = appState.appLanguage
+    }
+
+    public init(
+        isLightAppearance: Bool = true,
+        accentColor: Color = .blue,
+        followSystemLiquidGlass: Bool = true,
+        effectiveLiquidGlassStrength: Double = 0.50,
+        enableAmbientGlassGlow: Bool = false,
+        appLanguage: AppLanguage = .zhHans
+    ) {
+        self.isLightAppearance = isLightAppearance
+        self.accentColor = accentColor
+        self.followSystemLiquidGlass = followSystemLiquidGlass
+        self.effectiveLiquidGlassStrength = effectiveLiquidGlassStrength
+        self.enableAmbientGlassGlow = enableAmbientGlassGlow
+        self.appLanguage = appLanguage
+    }
+}
+
+private struct StudioAppearanceEnvironmentKey: EnvironmentKey {
+    static let defaultValue = StudioAppearanceSnapshot()
+}
+
+private struct StudioSidebarVisibleEnvironmentKey: EnvironmentKey {
+    static let defaultValue: Bool = true
+}
+
+private struct StudioDetailWidthEnvironmentKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 920
+}
+
+public extension EnvironmentValues {
+    var studioAppearance: StudioAppearanceSnapshot {
+        get { self[StudioAppearanceEnvironmentKey.self] }
+        set { self[StudioAppearanceEnvironmentKey.self] = newValue }
+    }
+
+    var studioIsSidebarVisible: Bool {
+        get { self[StudioSidebarVisibleEnvironmentKey.self] }
+        set { self[StudioSidebarVisibleEnvironmentKey.self] = newValue }
+    }
+
+    var studioDetailWidth: CGFloat {
+        get { self[StudioDetailWidthEnvironmentKey.self] }
+        set { self[StudioDetailWidthEnvironmentKey.self] = newValue }
+    }
+}
+
+public enum StudioScrollEdgeStyle {
+    case soft
+    case hard
+    case automatic
+}
+
+private struct StudioActiveWindowOpacityModifier: ViewModifier {
+    @Environment(\.appearsActive) private var appearsActive
+    let inactiveOpacity: Double
+
+    func body(content: Content) -> some View {
+        content.opacity(appearsActive ? 1.0 : inactiveOpacity)
+    }
+}
+
 // MARK: - 00B. macOS 27 原生 Liquid Glass 与 HDR 高动态范围光学辅助
 public enum StudioGlassSupport {
     /// HDR 整体增益：0 = 完全 SDR，1 = 旧版强度。默认 0.30，一处调节全局生效
     public static let hdrGain: Double = 0.30
+
+    /// 支持 HDR 扩展动态范围的颜色暴露调节（基于轻量级外观快照，零全局订阅开销）
+    public static func hdrColor(_ base: Color, exposure: Double = 0.28, appearance: StudioAppearanceSnapshot) -> Color {
+        guard appearance.enableAmbientGlassGlow, exposure > 0.001 else { return base }
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            return base.exposureAdjust(exposure * hdrGain)
+        }
+        #endif
+        return base
+    }
 
     /// 支持 HDR 扩展动态范围的颜色暴露调节（开启 HDR 高光时提升高光余量，关闭时回归标准 SDR）
     public static func hdrColor(_ base: Color, exposure: Double = 0.28, appState: AppState) -> Color {
@@ -67,6 +160,30 @@ public enum StudioGlassSupport {
         }
         #endif
         return base
+    }
+
+    /// 针对亮色/暗色工作区卡片优化的 HDR 玻璃高光描边（基于轻量级外观快照）
+    public static func specularRimColor(
+        isLight: Bool,
+        tint: Color? = nil,
+        prominent: Bool = false,
+        selected: Bool = false,
+        disabled: Bool = false,
+        appearance: StudioAppearanceSnapshot
+    ) -> Color {
+        if disabled {
+            return isLight ? Color.black.opacity(0.08) : Color.white.opacity(0.08)
+        }
+        if prominent || selected {
+            if let tint, selected && !prominent {
+                return hdrColor(tint, exposure: 0.36, appearance: appearance).opacity(isLight ? 0.52 : 0.62)
+            }
+            return hdrColor(.white, exposure: 0.45, appearance: appearance).opacity(isLight ? 0.44 : 0.32)
+        }
+        if let tint {
+            return tint.opacity(isLight ? 0.24 : 0.36)
+        }
+        return Color.white.opacity(isLight ? 0.55 : 0.22)
     }
 
     /// 针对亮色/暗色工作区卡片优化的 HDR 玻璃高光描边（确保纯白/纯黑静卡上玻璃轮廓依然锐利通透）
@@ -94,6 +211,80 @@ public enum StudioGlassSupport {
     }
 
     #if compiler(>=6.2)
+    @available(macOS 26.0, *)
+    public static func buttonGlass(
+        appearance: StudioAppearanceSnapshot,
+        tint: Color? = nil,
+        prominent: Bool = false,
+        selected: Bool = false,
+        disabled: Bool = false,
+        interactive: Bool = true
+    ) -> Glass {
+        glassWithStrength(
+            appearance.effectiveLiquidGlassStrength,
+            appearance: appearance,
+            tint: tint,
+            prominent: prominent,
+            selected: selected,
+            disabled: disabled,
+            interactive: interactive
+        )
+    }
+
+    @available(macOS 26.0, *)
+    public static func glassWithStrength(
+        _ rawStrength: Double,
+        appearance: StudioAppearanceSnapshot,
+        tint: Color? = nil,
+        prominent: Bool = false,
+        selected: Bool = false,
+        disabled: Bool = false,
+        interactive: Bool = true
+    ) -> Glass {
+        let s = min(1.0, max(0.0, rawStrength))
+        let resolvedTint = tint ?? appearance.accentColor
+        let isLight = appearance.isLightAppearance
+        let surfaceTintBase: Color = isLight
+            ? Color.white
+            : Color(red: 0.18, green: 0.19, blue: 0.22)
+
+        let baseGlass: Glass
+        if s < 0.22 {
+            if s > 0.04 {
+                let ratio = (s - 0.04) / 0.18
+                baseGlass = .clear.tint(surfaceTintBase.opacity(ratio * (isLight ? 0.14 : 0.18)))
+            } else {
+                baseGlass = .clear
+            }
+        } else if s < 0.62 {
+            let ratio = (s - 0.22) / 0.40
+            if ratio > 0.15 {
+                let tintCol = surfaceTintBase.opacity(ratio * (isLight ? 0.18 : 0.22))
+                baseGlass = .regular.tint(tintCol)
+            } else {
+                baseGlass = .regular
+            }
+        } else {
+            let ratio = (s - 0.62) / 0.38
+            let tintOpacity = (isLight ? 0.22 : 0.26) + ratio * (isLight ? 0.34 : 0.36)
+            baseGlass = .regular.tint(surfaceTintBase.opacity(tintOpacity))
+        }
+
+        let configured: Glass
+        if disabled {
+            configured = .regular
+        } else if prominent || selected {
+            let promBoost = 0.72 + s * 0.08
+            configured = .regular.tint(
+                hdrColor(resolvedTint, exposure: 0.38, appearance: appearance)
+                    .opacity(isLight ? min(0.80, promBoost + 0.04) : min(0.76, promBoost))
+            )
+        } else {
+            configured = baseGlass
+        }
+        return (interactive && !disabled) ? configured.interactive() : configured
+    }
+
     /// 构建遵循连续 Liquid Glass 强度 (`effectiveLiquidGlassStrength` 0.0~1.0)、系统设置同步及 HDR 浸染规则的原生 SwiftUI `Glass`
     @available(macOS 26.0, *)
     public static func buttonGlass(
@@ -174,14 +365,18 @@ public enum StudioGlassSupport {
     }
     #endif
 
+    public static func dynamicRange(for appearance: StudioAppearanceSnapshot) -> Image.DynamicRange {
+        appearance.enableAmbientGlassGlow ? .constrainedHigh : .standard
+    }
+
     public static func dynamicRange(for appState: AppState) -> Image.DynamicRange {
         appState.enableAmbientGlassGlow ? .constrainedHigh : .standard
     }
 }
 
-/// macOS 14/15 磨砂玻璃按钮回退样式（macOS 26+ 自动使用原生 Liquid Glass）
+/// macOS 14/15 磨砂玻璃按钮回退样式（macOS 26+ 自动使用原生 Liquid Glass，内置桌面指针悬停反馈）
 private struct StudioLegacyMaterialButtonStyle: ButtonStyle {
-    let appState: AppState
+    let appearance: StudioAppearanceSnapshot
     let tint: Color?
     let isProminent: Bool
     let isSelected: Bool
@@ -190,6 +385,8 @@ private struct StudioLegacyMaterialButtonStyle: ButtonStyle {
     let controlSize: ControlSize
     let fillWidth: Bool
     var showMenuIndicator: Bool = false
+
+    @State private var isHovered: Bool = false
 
     private var controlHeight: CGFloat {
         switch controlSize {
@@ -212,16 +409,16 @@ private struct StudioLegacyMaterialButtonStyle: ButtonStyle {
     }
 
     func makeBody(configuration: Configuration) -> some View {
-        let isLight = appState.isLightAppearance
+        let isLight = appearance.isLightAppearance
         let isActiveHighlight = (isProminent || isSelected) && !isDisabled
-        let resolvedTint = tint ?? appState.accentTheme.color
+        let resolvedTint = tint ?? appearance.accentColor
         let borderColor = StudioGlassSupport.specularRimColor(
             isLight: isLight,
             tint: isActiveHighlight ? resolvedTint : nil,
             prominent: isActiveHighlight,
             selected: false,
             disabled: isDisabled,
-            appState: appState
+            appearance: appearance
         )
         let fgColor: Color = {
             if isDisabled {
@@ -250,9 +447,14 @@ private struct StudioLegacyMaterialButtonStyle: ButtonStyle {
         .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
         .background {
             if isActiveHighlight {
-                shape.fill(resolvedTint.opacity(isLight ? 0.88 : 0.80))
+                shape.fill(resolvedTint.opacity(isLight ? (isHovered ? 0.94 : 0.88) : (isHovered ? 0.88 : 0.80)))
             } else {
-                shape.fill(.regularMaterial)
+                ZStack {
+                    shape.fill(.regularMaterial)
+                    if isHovered && !isDisabled {
+                        shape.fill(Color.primary.opacity(isLight ? 0.045 : 0.085))
+                    }
+                }
             }
         }
         .overlay {
@@ -260,6 +462,10 @@ private struct StudioLegacyMaterialButtonStyle: ButtonStyle {
         }
         .contentShape(shape)
         .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+        .animation(.easeOut(duration: 0.12), value: isHovered)
+        .onHover { hovering in
+            isHovered = hovering
+        }
     }
 }
 
@@ -267,7 +473,7 @@ private struct StudioLegacyMaterialButtonStyle: ButtonStyle {
 /// 当用户手动脱离“跟随系统设置”调整 Liquid Glass 滑块时，或用于修复 macOS 27 `Menu` 忽略 `.buttonStyle(.glass)` 时的原生 Glass ButtonStyle
 @available(macOS 26.0, *)
 private struct StudioManualGlassButtonStyle: ButtonStyle {
-    let appState: AppState
+    let appearance: StudioAppearanceSnapshot
     let tint: Color?
     let isProminent: Bool
     let isSelected: Bool
@@ -299,16 +505,16 @@ private struct StudioManualGlassButtonStyle: ButtonStyle {
     }
 
     func makeBody(configuration: Configuration) -> some View {
-        let isLight = appState.isLightAppearance
+        let isLight = appearance.isLightAppearance
         let isActiveHighlight = (isProminent || isSelected) && !isDisabled
-        let resolvedTint = tint ?? appState.accentTheme.color
+        let resolvedTint = tint ?? appearance.accentColor
         let borderColor = StudioGlassSupport.specularRimColor(
             isLight: isLight,
             tint: isActiveHighlight ? resolvedTint : nil,
             prominent: isActiveHighlight,
             selected: false,
             disabled: isDisabled,
-            appState: appState
+            appearance: appearance
         )
         let fgColor: Color = {
             if isDisabled {
@@ -325,7 +531,7 @@ private struct StudioManualGlassButtonStyle: ButtonStyle {
                 return isDisabled ? .regular : .regular.interactive()
             }
             return StudioGlassSupport.buttonGlass(
-                appState: appState,
+                appearance: appearance,
                 tint: isActiveHighlight ? resolvedTint : nil,
                 prominent: isActiveHighlight,
                 selected: isActiveHighlight,
@@ -410,7 +616,7 @@ public struct StudioGlassContainerCompat<Content: View>: View {
 }
 
 private struct StudioNativeOrManualGlassButtonModifier: ViewModifier {
-    @ObservedObject private var appState = AppState.shared
+    @Environment(\.studioAppearance) private var appearance
     let tint: Color?
     let isProminent: Bool
     let isSelected: Bool
@@ -422,13 +628,13 @@ private struct StudioNativeOrManualGlassButtonModifier: ViewModifier {
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
-            if appState.followSystemLiquidGlass {
+            if appearance.followSystemLiquidGlass {
                 let isActiveHighlight = (isProminent || isSelected) && !isDisabled
                 Group {
                     if isActiveHighlight {
                         content
                             .buttonStyle(.glassProminent)
-                            .tint(tint ?? appState.accentTheme.color)
+                            .tint(tint ?? appearance.accentColor)
                     } else {
                         // 非高亮按钮统一保持通透中性 `.glass`，禁止传彩色 `.tint` 淹没前景色
                         content
@@ -439,12 +645,12 @@ private struct StudioNativeOrManualGlassButtonModifier: ViewModifier {
                 .controlSize(controlSize)
                 .buttonBorderShape(isCircle ? .circle : .capsule)
                 .disabled(isDisabled)
-                .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appState))
+                .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appearance))
             } else {
                 content
                     .buttonStyle(
                         StudioManualGlassButtonStyle(
-                            appState: appState,
+                            appearance: appearance,
                             tint: tint,
                             isProminent: isProminent,
                             isSelected: isSelected,
@@ -455,7 +661,7 @@ private struct StudioNativeOrManualGlassButtonModifier: ViewModifier {
                         )
                     )
                     .disabled(isDisabled)
-                    .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appState))
+                    .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appearance))
             }
         } else {
             legacyBody(content: content)
@@ -465,27 +671,32 @@ private struct StudioNativeOrManualGlassButtonModifier: ViewModifier {
         #endif
     }
 
+    @ViewBuilder
     private func legacyBody(content: Content) -> some View {
-        content
-            .buttonStyle(
-                StudioLegacyMaterialButtonStyle(
-                    appState: appState,
-                    tint: tint,
-                    isProminent: isProminent,
-                    isSelected: isSelected,
-                    isDisabled: isDisabled,
-                    isCircle: isCircle,
-                    controlSize: controlSize,
-                    fillWidth: fillWidth
-                )
-            )
-            .disabled(isDisabled)
-            .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appState))
+        let isAccentActive = (isProminent || isSelected) && !isDisabled
+        let effectiveTint = isAccentActive ? (tint ?? appearance.accentColor) : (tint == .red ? Color.red : nil)
+        if isAccentActive {
+            content
+                .buttonStyle(.borderedProminent)
+                .controlSize(controlSize)
+                .buttonBorderShape(isCircle ? .circle : .capsule)
+                .tint(effectiveTint)
+                .disabled(isDisabled)
+                .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appearance))
+        } else {
+            content
+                .buttonStyle(.bordered)
+                .controlSize(controlSize)
+                .buttonBorderShape(isCircle ? .circle : .capsule)
+                .tint(effectiveTint)
+                .disabled(isDisabled)
+                .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appearance))
+        }
     }
 }
 
 private struct StudioNativeOrManualGlassMenuModifier: ViewModifier {
-    @ObservedObject private var appState = AppState.shared
+    @Environment(\.studioAppearance) private var appearance
     let tint: Color?
     let isDisabled: Bool
     let isCircle: Bool
@@ -500,7 +711,7 @@ private struct StudioNativeOrManualGlassMenuModifier: ViewModifier {
                 .menuStyle(.button)
                 .buttonStyle(
                     StudioManualGlassButtonStyle(
-                        appState: appState,
+                        appearance: appearance,
                         tint: tint,
                         isProminent: false,
                         isSelected: false,
@@ -508,14 +719,14 @@ private struct StudioNativeOrManualGlassMenuModifier: ViewModifier {
                         isCircle: isCircle,
                         controlSize: controlSize,
                         fillWidth: false,
-                        usePureSystemGlass: appState.followSystemLiquidGlass,
+                        usePureSystemGlass: appearance.followSystemLiquidGlass,
                         showMenuIndicator: !hideIndicator
                     )
                 )
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .disabled(isDisabled)
-                .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appState))
+                .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appearance))
         } else {
             legacyMenuBody(content: content)
         }
@@ -529,7 +740,7 @@ private struct StudioNativeOrManualGlassMenuModifier: ViewModifier {
             .menuStyle(.button)
             .buttonStyle(
                 StudioLegacyMaterialButtonStyle(
-                    appState: appState,
+                    appearance: appearance,
                     tint: tint,
                     isProminent: false,
                     isSelected: false,
@@ -543,23 +754,23 @@ private struct StudioNativeOrManualGlassMenuModifier: ViewModifier {
             .menuIndicator(.hidden)
             .fixedSize()
             .disabled(isDisabled)
-            .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appState))
+            .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appearance))
     }
 }
 
 private struct StudioJoinedGlassCapsuleModifier: ViewModifier {
-    @ObservedObject private var appState = AppState.shared
+    @Environment(\.studioAppearance) private var appearance
     let tint: Color?
     let selected: Bool
     let strokeWidth: CGFloat
 
     func body(content: Content) -> some View {
-        let isLight = appState.isLightAppearance
+        let isLight = appearance.isLightAppearance
         let rimColor = StudioGlassSupport.specularRimColor(
             isLight: isLight,
             tint: tint,
             selected: selected,
-            appState: appState
+            appearance: appearance
         )
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
@@ -567,7 +778,7 @@ private struct StudioJoinedGlassCapsuleModifier: ViewModifier {
                 content
                     .glassEffect(
                         StudioGlassSupport.buttonGlass(
-                            appState: appState,
+                            appearance: appearance,
                             tint: tint,
                             selected: selected,
                             interactive: true
@@ -580,7 +791,7 @@ private struct StudioJoinedGlassCapsuleModifier: ViewModifier {
                             .allowsHitTesting(false)
                     )
             }
-            .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appState))
+            .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appearance))
         } else {
             legacyCapsule(content: content, rimColor: rimColor)
         }
@@ -600,7 +811,7 @@ private struct StudioJoinedGlassCapsuleModifier: ViewModifier {
                     .stroke(rimColor, lineWidth: strokeWidth)
                     .allowsHitTesting(false)
             )
-            .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appState))
+            .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appearance))
     }
 }
 
@@ -610,6 +821,16 @@ public extension View {
     func studioOptionalForeground(_ color: Color?) -> some View {
         if let color {
             foregroundStyle(color)
+        } else {
+            self
+        }
+    }
+
+    /// 仅当提供非空辅助标签时附加 VoiceOver 无障碍描述（专用于纯图标按钮，避免覆盖图文按钮的默认读屏标签）
+    @ViewBuilder
+    func studioOptionalAccessibilityLabel(_ label: String?) -> some View {
+        if let label, !label.isEmpty {
+            accessibilityLabel(label)
         } else {
             self
         }
@@ -730,6 +951,35 @@ public extension View {
             }
         }
         #endif
+    }
+
+    /// 跨版本官方滚动边缘渐进模糊：macOS 26+ 调用 `.scrollEdgeEffectStyle(_:for:)`，macOS 14/15 无副作用回退
+    @ViewBuilder
+    func studioScrollEdgeEffectCompat(
+        _ style: StudioScrollEdgeStyle = .soft,
+        for edges: Edge.Set = .top
+    ) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            switch style {
+            case .soft:
+                self.scrollEdgeEffectStyle(.soft, for: edges)
+            case .hard:
+                self.scrollEdgeEffectStyle(.hard, for: edges)
+            case .automatic:
+                self.scrollEdgeEffectStyle(.automatic, for: edges)
+            }
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+
+    /// 随窗口激活状态（`appearsActive`）自动衰减不透明度，对齐 macOS 原生侧边栏/工具栏失焦表现
+    func studioActiveWindowOpacity(_ inactiveOpacity: Double = 0.65) -> some View {
+        modifier(StudioActiveWindowOpacityModifier(inactiveOpacity: inactiveOpacity))
     }
 
     /// 跨版本顶部吸顶模糊顶栏：macOS 26+ 使用 `.scrollEdgeEffectStyle(.soft)` + `.safeAreaBar`，macOS 14/15 回退 `.safeAreaInset`
@@ -1050,9 +1300,9 @@ public struct StudioPillGroupItem: Identifiable {
     }
 }
 
-/// 连体分段胶囊按钮组（统一由 macOS 27 `GlassEffectContainer` + `.glassEffect` + 内联悬停反馈驱动）
+/// 原生 Liquid Glass 胶囊组合按钮组（macOS 26+ 使用 `GlassEffectContainer` + 胶囊玻璃材质并完整保留图文标签）
 public struct StudioSegmentedPillGroup: View {
-    @ObservedObject private var appState = AppState.shared
+    @Environment(\.studioAppearance) private var appearance
     public let items: [StudioPillGroupItem]
     public var expandEqually: Bool = false
     
@@ -1066,6 +1316,7 @@ public struct StudioSegmentedPillGroup: View {
         let displayTitle = L10n.t(item.title)
         if let icon = item.icon, !icon.isEmpty, !displayTitle.isEmpty {
             Label(displayTitle, systemImage: icon)
+                .labelStyle(.titleAndIcon)
         } else if let icon = item.icon, !icon.isEmpty {
             Image(systemName: icon)
                 .accessibilityLabel(L10n.t(item.help ?? "操作"))
@@ -1075,7 +1326,8 @@ public struct StudioSegmentedPillGroup: View {
     }
     
     public var body: some View {
-        let isLight = appState.isLightAppearance
+        let _ = appearance.appLanguage
+        let isLight = appearance.isLightAppearance
         HStack(spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 if index > 0 {
@@ -1083,15 +1335,15 @@ public struct StudioSegmentedPillGroup: View {
                         .fill(StudioPalette.hairline(isLight: isLight))
                         .frame(width: 1, height: 14)
                 }
-
-                Button(action: item.action) {
+                let isDestructive = (item.tint == .red)
+                Button(role: isDestructive ? .destructive : nil, action: item.action) {
                     itemLabel(item)
                         .font(.system(size: 12, weight: .medium))
                         .lineLimit(1)
                         .foregroundStyle(
                             item.isDisabled
-                                ? .secondary.opacity(0.60)
-                                : (item.tint ?? .primary)
+                                ? Color.secondary.opacity(0.60)
+                                : (isDestructive ? Color.red : Color.primary)
                         )
                         .padding(.horizontal, item.title.isEmpty ? 10 : 12)
                         .frame(height: 28)
@@ -1147,16 +1399,21 @@ public struct StudioActionPillButton: View {
         let _ = appLanguage
         let displayTitle = L10n.t(title)
         let isIconOnly = displayTitle.isEmpty && (icon?.isEmpty == false)
+        let isDestructive = (tint == .red)
         let fgColor: Color? = isDisabled
             ? .secondary.opacity(0.60)
-            : (isProminent ? nil : (tint ?? .primary))
-        let btn = Button(action: action) {
-            HStack(spacing: isIconOnly ? 0 : (compact ? 4 : 5)) {
-                if let icon = icon, !icon.isEmpty {
+            : (isProminent ? nil : (isDestructive ? .red : .primary))
+        let btn = Button(role: isDestructive ? .destructive : nil, action: action) {
+            Group {
+                if let icon = icon, !icon.isEmpty, !displayTitle.isEmpty {
+                    Label(displayTitle, systemImage: icon)
+                        .font(.system(size: compact ? 11 : 12, weight: isProminent ? .semibold : .medium))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: !fillWidth, vertical: false)
+                } else if let icon = icon, !icon.isEmpty {
                     Image(systemName: icon)
                         .font(.system(size: compact ? 10.5 : 12, weight: .semibold))
-                }
-                if !displayTitle.isEmpty {
+                } else {
                     Text(displayTitle)
                         .font(.system(size: compact ? 11 : 12, weight: isProminent ? .semibold : .medium))
                         .lineLimit(1)
@@ -1168,13 +1425,14 @@ public struct StudioActionPillButton: View {
         }
         .fixedSize(horizontal: !fillWidth, vertical: false)
         .studioGlassButton(
-            tint: tint,
+            tint: isProminent ? tint : (isDestructive ? .red : nil),
             isProminent: isProminent,
             isDisabled: isDisabled,
             isCircle: isIconOnly,
             controlSize: compact ? .regular : .large,
             fillWidth: fillWidth
         )
+        .studioOptionalAccessibilityLabel(isIconOnly ? L10n.t(help ?? title) : nil)
         
         if let helpText = help, !helpText.isEmpty {
             btn.help(L10n.t(helpText))
@@ -1224,10 +1482,11 @@ public struct StudioCompactPillButton: View {
         let displayTitle = L10n.t(title)
         let isIconOnly = displayTitle.isEmpty && (icon?.isEmpty == false) && dotColor == nil
         let isActiveHighlight = (isProminent || isSelected) && !isDisabled
+        let isDestructive = (tint == .red)
         let fgColor: Color? = isDisabled
             ? .secondary.opacity(0.60)
-            : (isActiveHighlight ? nil : (tint ?? .primary))
-        let btn = Button(action: action) {
+            : (isActiveHighlight ? nil : (isDestructive ? .red : .primary))
+        let btn = Button(role: isDestructive ? .destructive : nil, action: action) {
             HStack(spacing: isIconOnly ? 0 : 4) {
                 if let dot = dotColor {
                     Circle()
@@ -1250,13 +1509,14 @@ public struct StudioCompactPillButton: View {
         }
         .fixedSize(horizontal: true, vertical: false)
         .studioGlassButton(
-            tint: tint,
+            tint: isActiveHighlight ? tint : (isDestructive ? .red : nil),
             isProminent: isProminent,
             isSelected: isSelected,
             isDisabled: isDisabled,
             isCircle: isIconOnly,
             controlSize: .regular
         )
+        .studioOptionalAccessibilityLabel(isIconOnly ? L10n.t(help ?? title) : nil)
 
         if let helpText = help, !helpText.isEmpty {
             btn.help(L10n.t(helpText))
@@ -1268,7 +1528,7 @@ public struct StudioCompactPillButton: View {
 
 /// 统一胶囊下拉菜单按钮（经 `.studioGlassMenu` 使用 `.menuStyle(.button)` + `.glassEffect` 渲染原生 Liquid Glass）
 public struct StudioMenuPillButton<MenuContent: View>: View {
-    @ObservedObject private var appState = AppState.shared
+    @Environment(\.studioAppearance) private var appearance
     public let title: String
     public var icon: String? = nil
     public var tint: Color? = nil
@@ -1296,8 +1556,9 @@ public struct StudioMenuPillButton<MenuContent: View>: View {
     }
 
     public var body: some View {
-        let _ = appState.appLanguage
+        let _ = appearance.appLanguage
         let displayTitle = L10n.t(title)
+        let isDestructive = (tint == .red)
         let menu = Menu {
             menuContent
         } label: {
@@ -1314,10 +1575,10 @@ public struct StudioMenuPillButton<MenuContent: View>: View {
                         .frame(maxWidth: 220, alignment: .leading)
                 }
             }
-            .foregroundStyle(isDisabled ? .secondary.opacity(0.60) : (tint ?? .primary))
+            .foregroundStyle(isDisabled ? Color.secondary.opacity(0.60) : (isDestructive ? Color.red : Color.primary))
         }
         .studioGlassMenu(
-            tint: tint,
+            tint: isDestructive ? .red : nil,
             isDisabled: isDisabled,
             isCircle: displayTitle.isEmpty,
             controlSize: compact ? .regular : .large,
@@ -1344,7 +1605,7 @@ public struct StudioMenuPickerOption<Value: Hashable>: Identifiable {
     }
 }
 
-/// 统一胶囊下拉选择器（替代样式错落的 `.pickerStyle(.menu)` + `.controlSize`）
+/// 原生弹出式下拉选择器（直接复用 SwiftUI 官方 `Picker` + `.pickerStyle(.menu)`）
 public struct StudioMenuPicker<Value: Hashable>: View {
     @Environment(\.appLanguage) private var appLanguage
     @Binding public var selection: Value
@@ -1377,39 +1638,69 @@ public struct StudioMenuPicker<Value: Hashable>: View {
         let _ = appLanguage
         let activeTitle = L10n.t(options.first(where: { $0.value == selection })?.title ?? "")
         let label = (prefix != nil && !prefix!.isEmpty) ? "\(L10n.t(prefix!)): \(activeTitle)" : activeTitle
-        StudioMenuPillButton(
-            title: label,
-            icon: icon,
-            tint: tint,
-            compact: compact,
-            help: help
-        ) {
-            ForEach(options) { opt in
-                Button {
-                    selection = opt.value
-                } label: {
-                    if selection == opt.value {
-                        Label(L10n.t(opt.title), systemImage: "checkmark")
-                    } else {
-                        Text(L10n.t(opt.title))
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            StudioMenuPillButton(
+                title: label,
+                icon: icon,
+                tint: nil,
+                compact: compact,
+                help: help
+            ) {
+                ForEach(options) { opt in
+                    Button {
+                        selection = opt.value
+                    } label: {
+                        if selection == opt.value {
+                            Label(L10n.t(opt.title), systemImage: "checkmark")
+                        } else {
+                            Text(L10n.t(opt.title))
+                        }
                     }
                 }
             }
+        } else {
+            legacyPickerBody
+        }
+        #else
+        legacyPickerBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var legacyPickerBody: some View {
+        let pickerView = Picker("", selection: $selection) {
+            ForEach(options) { opt in
+                Text(L10n.t(opt.title))
+                    .font(.system(size: compact ? 11 : 12, weight: .medium))
+                    .tag(opt.value)
+            }
+        }
+        .pickerStyle(.menu)
+        .labelsHidden()
+        .tint(.primary)
+        .controlSize(compact ? .small : .regular)
+        .fixedSize(horizontal: true, vertical: false)
+
+        if let helpText = help, !helpText.isEmpty {
+            pickerView.help(L10n.t(helpText))
+        } else {
+            pickerView
         }
     }
 }
 
 /// 统一卡片内部子容器 / 数据行样式（严格 Level 3 连续圆角 StudioRadius.inner = 10 + 静态高对比边框）
 private struct StudioInnerBoxModifier: ViewModifier {
-    @ObservedObject private var appState = AppState.shared
+    @Environment(\.studioAppearance) private var appearance
     let tint: Color?
     let isHighlighted: Bool
     let paddingH: CGFloat
     let paddingV: CGFloat
 
     func body(content: Content) -> some View {
-        let isLight = appState.isLightAppearance
-        let resolvedTint = tint ?? appState.accentTheme.color
+        let isLight = appearance.isLightAppearance
+        let resolvedTint = tint ?? appearance.accentColor
         let bg: Color = {
             if isHighlighted {
                 return resolvedTint.opacity(isLight ? 0.10 : 0.18)
@@ -1641,22 +1932,31 @@ public struct StudioToolbarItem: Identifiable {
 
 /// Finder 风格统一尺寸 + 窗口缩窄自动折叠至 `»` 菜单的顶部工具栏
 public struct StudioOverflowToolbar: View {
-    @ObservedObject private var appState = AppState.shared
+    @Environment(\.studioAppearance) private var appearance
+    @Environment(\.studioDetailWidth) private var detailWidth
+    @Environment(\.studioIsSidebarVisible) private var isSidebarVisible
     @ObservedObject private var poolManager = PlasmidPoolManager.shared
     public let items: [StudioToolbarItem]
     
-    @State private var availableWidth: CGFloat = 0
     @State private var measuredWidths: [String: CGFloat] = [:]
+    
+    private var availableWidth: CGFloat {
+        max(140, detailWidth - (isSidebarVisible ? 240 : 320))
+    }
     
     public init(items: [StudioToolbarItem]) {
         self.items = items
     }
     
     private var isLight: Bool {
-        appState.isLightAppearance
+        appearance.isLightAppearance
     }
     
     private func joinsGroup(_ prev: StudioToolbarItem, _ curr: StudioToolbarItem) -> Bool {
+        // Apple HIG (Toolbars): 仅合并连续的纯图标非破坏性操作；带文字标签的按钮与破坏性按钮保持独立控件
+        guard prev.isIconOnlyAction, curr.isIconOnlyAction else { return false }
+        if case let .action(_, _, _, t1, _, _, _, _, _) = prev.payload, t1 == .red { return false }
+        if case let .action(_, _, _, t2, _, _, _, _, _) = curr.payload, t2 == .red { return false }
         guard let k1 = prev.actionGroupKey, let k2 = curr.actionGroupKey else { return false }
         return k1 == k2
     }
@@ -1724,37 +2024,25 @@ public struct StudioOverflowToolbar: View {
         let overflowSlice = list.dropFirst(visCount)
         let runs = buildRuns(for: visibleSlice)
         
-        Color.clear
-            .frame(minWidth: 34, maxWidth: .infinity, minHeight: 30, maxHeight: 30)
-            .studioOnGeometryChangeCompat(for: CGFloat.self) { proxy in
-                ceil(proxy.size.width)
-            } action: { newWidth in
-                let clamped = max(0, newWidth)
-                if abs(availableWidth - clamped) > 0.5 {
-                    availableWidth = clamped
+        StudioGlassContainerCompat(spacing: 8) {
+            HStack(spacing: 8) {
+                ForEach(Array(runs.enumerated()), id: \.offset) { _, run in
+                    renderRun(run)
+                }
+                
+                if !overflowSlice.isEmpty {
+                    overflowMenu(items: Array(overflowSlice))
                 }
             }
-            .background {
-                measurementOverlay(for: list)
-            }
-            .overlay(alignment: .trailing) {
-                StudioGlassContainerCompat(spacing: 8) {
-                    HStack(spacing: 8) {
-                        ForEach(Array(runs.enumerated()), id: \.offset) { _, run in
-                            renderRun(run)
-                        }
-                        
-                        if !overflowSlice.isEmpty {
-                            overflowMenu(items: Array(overflowSlice))
-                        }
-                    }
-                }
-                .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appState))
-                .opacity(availableWidth > 1 ? 1 : 0)
-            }
-            .onChange(of: appState.appLanguage) { _, _ in
-                measuredWidths.removeAll()
-            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .background {
+            measurementOverlay(for: list)
+        }
+        .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appearance))
+        .onChange(of: appearance.appLanguage) { _, _ in
+            measuredWidths.removeAll()
+        }
     }
     
     @ViewBuilder
@@ -1762,7 +2050,7 @@ public struct StudioOverflowToolbar: View {
         HStack(spacing: 4) {
             ForEach(list) { item in
                 intrinsicItemView(item)
-                    .id("\(item.id)_\(appState.appLanguage.rawValue)")
+                    .id("\(item.id)_\(appearance.appLanguage.rawValue)")
                     .fixedSize(horizontal: true, vertical: false)
                     .studioOnGeometryChangeCompat(for: CGFloat.self) { proxy in
                         ceil(proxy.size.width)
@@ -1850,9 +2138,10 @@ public struct StudioOverflowToolbar: View {
         switch item.payload {
         case let .action(_, title, icon, tint, isProminent, isDisabled, help, menuItems, action):
             let isIconOnly = title.isEmpty
+            let isDestructive = (tint == .red)
             let fgColor: Color? = isDisabled
                 ? .secondary.opacity(0.60)
-                : (isProminent ? nil : (tint ?? .primary))
+                : (isProminent ? nil : (isDestructive ? .red : .primary))
             let hasMenu = (menuItems?.isEmpty == false)
             
             if let menuItems, !menuItems.isEmpty {
@@ -1871,24 +2160,26 @@ public struct StudioOverflowToolbar: View {
                     actionLabel(title: title, icon: icon, hasMenu: false, fgColor: fgColor)
                 }
                 .studioGlassMenu(
-                    tint: tint,
+                    tint: isDestructive ? .red : nil,
                     isDisabled: isDisabled,
                     isCircle: isIconOnly,
                     controlSize: .large,
                     hideIndicator: isIconOnly
                 )
+                .studioOptionalAccessibilityLabel(isIconOnly ? L10n.t(help ?? "操作") : nil)
                 .help(L10n.t(help ?? title))
             } else {
-                Button(action: action) {
+                Button(role: isDestructive ? .destructive : nil, action: action) {
                     actionLabel(title: title, icon: icon, hasMenu: hasMenu, fgColor: fgColor)
                 }
                 .studioGlassButton(
-                    tint: tint,
+                    tint: isProminent ? tint : (isDestructive ? .red : nil),
                     isProminent: isProminent,
                     isDisabled: isDisabled,
                     isCircle: isIconOnly,
                     controlSize: .large
                 )
+                .studioOptionalAccessibilityLabel(isIconOnly ? L10n.t(help ?? "操作") : nil)
                 .help(L10n.t(help ?? title))
             }
             
@@ -1912,9 +2203,10 @@ public struct StudioOverflowToolbar: View {
     @ViewBuilder
     private func renderGroupedActionItem(_ item: StudioToolbarItem) -> some View {
         if case let .action(_, title, icon, tint, _, isDisabled, help, menuItems, action) = item.payload {
+            let isDestructive = (tint == .red)
             let fgColor: Color = isDisabled
                 ? .secondary.opacity(0.60)
-                : (tint ?? .primary)
+                : (isDestructive ? .red : .primary)
             let hasMenu = (menuItems?.isEmpty == false)
             let padH: CGFloat = title.isEmpty ? 10 : 11
             
@@ -1940,9 +2232,10 @@ public struct StudioOverflowToolbar: View {
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .disabled(isDisabled)
+                .studioOptionalAccessibilityLabel(title.isEmpty ? L10n.t(help ?? "操作") : nil)
                 .help(L10n.t(help ?? title))
             } else {
-                Button(action: action) {
+                Button(role: isDestructive ? .destructive : nil, action: action) {
                     actionLabel(title: title, icon: icon, hasMenu: false, fgColor: fgColor)
                         .padding(.horizontal, padH)
                         .frame(height: 28)
@@ -1950,6 +2243,7 @@ public struct StudioOverflowToolbar: View {
                 }
                 .buttonStyle(StudioJoinedSegmentButtonStyle(isLight: isLight, isDisabled: isDisabled))
                 .disabled(isDisabled)
+                .studioOptionalAccessibilityLabel(title.isEmpty ? L10n.t(help ?? "操作") : nil)
                 .help(L10n.t(help ?? title))
             }
         }
@@ -2014,6 +2308,7 @@ public struct StudioOverflowToolbar: View {
             controlSize: .large,
             hideIndicator: true
         )
+        .accessibilityLabel(L10n.t("展开其余工具按钮"))
         .help(L10n.t("展开其余工具按钮"))
     }
     
@@ -2133,7 +2428,7 @@ public struct StudioOverflowToolbar: View {
 
 /// 全局标准页面滚动容器：macOS 27 原生 `.safeAreaBar` + `.scrollEdgeEffectStyle(.soft)` 渐进式模糊吸顶顶栏（参考系统设置）
 public struct StudioPageLayout<TrailingContent: View, BodyContent: View>: View {
-    @ObservedObject private var appState = AppState.shared
+    @Environment(\.studioAppearance) private var appearance
     public let title: String
     public let trailingContent: TrailingContent
     public let bodyContent: BodyContent
@@ -2149,34 +2444,45 @@ public struct StudioPageLayout<TrailingContent: View, BodyContent: View>: View {
     }
     
     public var body: some View {
-        let isLight = appState.isLightAppearance
+        let isLight = appearance.isLightAppearance
         let baseBg = StudioPalette.workspaceBg(isLight: isLight)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 bodyContent
             }
             .padding(.horizontal, 16)
-            .padding(.top, 8)
+            .padding(.top, 10)
             .padding(.bottom, 18)
         }
-        .studioSafeAreaTopBarCompat {
-            HStack(alignment: .center, spacing: 12) {
-                Text(L10n.t(title))
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .layoutPriority(1)
-                
-                trailingContent
-                    .frame(minWidth: 34, maxWidth: .infinity, minHeight: 30, maxHeight: 30, alignment: .trailing)
-            }
-            .padding(.horizontal, 16)
-            .frame(height: 52)
-        }
+        .studioScrollEdgeEffectCompat(.soft, for: .top)
         .background(baseBg)
-        .ignoresSafeArea(.container, edges: .top)
-        .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appState))
+        .navigationTitle(L10n.t(title))
+        .toolbar {
+            if TrailingContent.self != EmptyView.self {
+                studioToolbarItem
+            }
+        }
+        .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appearance))
+    }
+    
+    @ToolbarContentBuilder
+    private var studioToolbarItem: some ToolbarContent {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            ToolbarItem(placement: .primaryAction) {
+                trailingContent
+            }
+            .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .primaryAction) {
+                trailingContent
+            }
+        }
+        #else
+        ToolbarItem(placement: .primaryAction) {
+            trailingContent
+        }
+        #endif
     }
 }
 
@@ -2244,7 +2550,7 @@ extension StudioPageHeader where TrailingContent == EmptyView {
 
 // MARK: - 2. 现代卡片容器 (静态黑白高对比纯静卡片 + 清晰分区标题 + 1px 细分割线)
 public struct StudioCard<HeaderTrailing: View, Content: View>: View {
-    @ObservedObject private var appState = AppState.shared
+    @Environment(\.studioAppearance) private var appearance
     public let title: String
     public let headerTrailing: HeaderTrailing
     public let content: Content
@@ -2260,7 +2566,7 @@ public struct StudioCard<HeaderTrailing: View, Content: View>: View {
     }
     
     public var body: some View {
-        let isLight = appState.isLightAppearance
+        let isLight = appearance.isLightAppearance
         let cardShape = RoundedRectangle(cornerRadius: StudioRadius.card, style: .continuous)
         VStack(alignment: .leading, spacing: 11) {
             if !title.isEmpty {
@@ -2293,6 +2599,7 @@ public struct StudioCard<HeaderTrailing: View, Content: View>: View {
                 }
                 
                 Divider()
+                    .opacity(0.55)
             }
             
             content
@@ -2303,6 +2610,7 @@ public struct StudioCard<HeaderTrailing: View, Content: View>: View {
         .background(
             cardShape
                 .fill(StudioPalette.cardBg(isLight: isLight))
+                .shadow(color: isLight ? Color.black.opacity(0.035) : .clear, radius: 2, x: 0, y: 1)
         )
         .overlay(
             cardShape
@@ -2340,8 +2648,9 @@ public struct StudioSegmentedOption<T: Hashable>: Identifiable {
     }
 }
 
+/// 原生 Liquid Glass 胶囊分段控件（macOS 26+ 使用 `GlassEffectContainer` + 液态玻璃胶囊滑块，macOS 14/15 回退原生 `Picker(.segmented)`）
 public struct StudioGlassSegmentedBar<T: Hashable>: View {
-    @ObservedObject private var appState = AppState.shared
+    @Environment(\.studioAppearance) private var appearance
     @Binding public var selection: T
     public let options: [StudioSegmentedOption<T>]
     public var controlSize: ControlSize = .large
@@ -2364,9 +2673,9 @@ public struct StudioGlassSegmentedBar<T: Hashable>: View {
 
     private var innerHeight: CGFloat {
         switch controlSize {
-        case .mini: return 16
-        case .small: return 18
-        case .regular: return 20
+        case .mini: return 18
+        case .small: return 20
+        case .regular: return 22
         default: return 24
         }
     }
@@ -2388,78 +2697,122 @@ public struct StudioGlassSegmentedBar<T: Hashable>: View {
     }
 
     public var body: some View {
-        let isLight = appState.isLightAppearance
+        let _ = appearance.appLanguage
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            liquidGlassBody
+        } else {
+            legacyPickerBody
+        }
+        #else
+        legacyPickerBody
+        #endif
+    }
+
+    #if compiler(>=6.2)
+    @available(macOS 26.0, *)
+    @ViewBuilder
+    private var liquidGlassBody: some View {
+        let isLight = appearance.isLightAppearance
         let activeIndex = options.firstIndex(where: { $0.value == selection })
 
-        HStack(spacing: 2) {
-            ForEach(Array(options.enumerated()), id: \.element.id) { idx, opt in
-                if idx > 0 {
-                    let hideDivider = (activeIndex == idx || activeIndex == idx - 1)
-                    Rectangle()
-                        .fill(StudioPalette.hairline(isLight: isLight))
-                        .frame(width: 1, height: max(10, innerHeight - 10))
-                        .opacity(hideDivider ? 0 : 0.85)
-                }
-
-                let isSelected = (selection == opt.value)
-                let isHovered = (hoveredID == opt.value)
-                let activeAccent = opt.hasCustomTint ? opt.tint : appState.accentTheme.color
-
-                Button {
-                    withAnimation(.snappy(duration: 0.22, extraBounce: 0.05)) {
-                        selection = opt.value
+        GlassEffectContainer(spacing: 2) {
+            HStack(spacing: 2) {
+                ForEach(Array(options.enumerated()), id: \.element.id) { idx, opt in
+                    if idx > 0 {
+                        let hideDivider = (activeIndex == idx || activeIndex == idx - 1)
+                        Rectangle()
+                            .fill(StudioPalette.hairline(isLight: isLight))
+                            .frame(width: 1, height: max(10, innerHeight - 10))
+                            .opacity(hideDivider ? 0 : 0.72)
                     }
-                } label: {
-                    Text(L10n.t(opt.title))
-                        .font(.system(size: fontSize, weight: isSelected ? .semibold : .medium))
-                        .lineLimit(1)
-                        .foregroundStyle(
-                            isSelected
-                                ? Color.white
-                                : (isHovered ? Color.primary : Color.primary.opacity(0.86))
-                        )
-                        .padding(.horizontal, horizontalPadding)
-                        .frame(height: innerHeight)
-                        .frame(maxWidth: fillWidth ? .infinity : nil)
-                        .contentShape(Capsule(style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .background {
-                    if isSelected {
-                        Capsule(style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        StudioGlassSupport.hdrColor(activeAccent, exposure: 0.24, appState: appState),
-                                        activeAccent
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
+
+                    let isSelected = (selection == opt.value)
+                    let isHovered = (hoveredID == opt.value)
+                    let activeAccent = opt.hasCustomTint ? opt.tint : appearance.accentColor
+
+                    Button {
+                        withAnimation(.snappy(duration: 0.22, extraBounce: 0.04)) {
+                            selection = opt.value
+                        }
+                    } label: {
+                        Text(L10n.t(opt.title))
+                            .font(.system(size: fontSize, weight: isSelected ? .semibold : .medium))
+                            .lineLimit(1)
+                            .foregroundStyle(
+                                isSelected
+                                    ? Color.white
+                                    : (isHovered ? Color.primary : Color.primary.opacity(0.86))
+                            )
+                            .padding(.horizontal, horizontalPadding)
+                            .frame(height: innerHeight)
+                            .frame(maxWidth: fillWidth ? .infinity : nil)
+                            .contentShape(Capsule(style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    .background {
+                        if isSelected {
+                            Capsule(style: .continuous)
+                                .fill(Color.clear)
+                                .glassEffect(
+                                    StudioGlassSupport.buttonGlass(
+                                        appearance: appearance,
+                                        tint: activeAccent,
+                                        prominent: true,
+                                        selected: true,
+                                        interactive: true
+                                    ),
+                                    in: Capsule(style: .continuous)
                                 )
-                            )
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .strokeBorder(Color.white.opacity(isLight ? 0.36 : 0.26), lineWidth: 0.75)
-                            )
-                            .shadow(color: activeAccent.opacity(0.26), radius: 3, y: 1)
-                            .matchedGeometryEffect(id: "StudioGlassSegmentedThumb", in: thumbNamespace)
-                    } else if isHovered {
-                        Capsule(style: .continuous)
-                            .fill(Color.primary.opacity(isLight ? 0.06 : 0.11))
+                                .overlay(
+                                    Capsule(style: .continuous)
+                                        .stroke(
+                                            StudioGlassSupport.specularRimColor(
+                                                isLight: isLight,
+                                                tint: activeAccent,
+                                                prominent: true,
+                                                selected: true,
+                                                appearance: appearance
+                                            ),
+                                            lineWidth: 0.75
+                                        )
+                                        .allowsHitTesting(false)
+                                )
+                                .matchedGeometryEffect(id: "StudioGlassSegmentedThumb", in: thumbNamespace)
+                        } else if isHovered {
+                            Capsule(style: .continuous)
+                                .fill(Color.primary.opacity(isLight ? 0.06 : 0.10))
+                        }
                     }
-                }
-                .onHover { hovering in
-                    if hovering {
-                        hoveredID = opt.value
-                    } else if hoveredID == opt.value {
-                        hoveredID = nil
+                    .onHover { hovering in
+                        if hovering {
+                            hoveredID = opt.value
+                        } else if hoveredID == opt.value {
+                            hoveredID = nil
+                        }
                     }
                 }
             }
+            .padding(2)
+            .fixedSize(horizontal: !fillWidth, vertical: true)
+            .studioJoinedGlassCapsule()
         }
-        .padding(2)
+    }
+    #endif
+
+    private var legacyPickerBody: some View {
+        Picker("", selection: $selection) {
+            ForEach(options) { opt in
+                Text(L10n.t(opt.title))
+                    .font(.system(size: fontSize, weight: .medium))
+                    .tag(opt.value)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .controlSize(controlSize == .large ? .regular : controlSize)
         .fixedSize(horizontal: !fillWidth, vertical: true)
-        .studioJoinedGlassCapsule()
     }
 }
 
@@ -2535,7 +2888,7 @@ public struct SpeciesSwitchBar: View {
 
 // MARK: - 5. 参数微徽章 (静态黑白高对比版)
 public struct StudioMetricBadge: View {
-    @ObservedObject private var appState = AppState.shared
+    @Environment(\.studioAppearance) private var appearance
     public let label: String
     public let value: String
     public let color: Color
@@ -2547,8 +2900,8 @@ public struct StudioMetricBadge: View {
     }
     
     public var body: some View {
-        let _ = appState.appLanguage
-        let isLight = appState.isLightAppearance
+        let _ = appearance.appLanguage
+        let isLight = appearance.isLightAppearance
         HStack(spacing: 4) {
             if !label.isEmpty {
                 Text(L10n.t(label))
@@ -2576,7 +2929,7 @@ public struct StudioMetricBadge: View {
 
 // MARK: - 6. 序列编辑器 (13pt 等宽大字号 + 内嵌粘贴/导入连体胶囊按钮)
 public struct SequenceEditorBox: View {
-    @ObservedObject private var appState = AppState.shared
+    @Environment(\.studioAppearance) private var appearance
     @Binding public var text: String
     public let placeholder: String
     public var minHeight: CGFloat = 84
@@ -2600,7 +2953,7 @@ public struct SequenceEditorBox: View {
     }
     
     public var body: some View {
-        let isLight = appState.isLightAppearance
+        let isLight = appearance.isLightAppearance
         ZStack(alignment: .topLeading) {
             TextEditor(text: $text)
                 .font(.system(size: 13, weight: .regular))
@@ -2664,7 +3017,8 @@ public struct SequenceEditorBox: View {
                         }
                     ])
                 }
-                .padding(.horizontal, 10)
+                .padding(.leading, 13)
+                .padding(.trailing, 10)
                 .padding(.vertical, 8)
             }
             
@@ -2969,7 +3323,7 @@ public struct AdaptiveTwoColumnWorkspace<Left: View, Right: View>: View {
 
 // MARK: - 8. 质粒预览开关 (直用 macOS 27 原生 `.buttonStyle(.glass / .glassProminent)` HDR)
 public struct PlasmidPreviewToggle: View {
-    @ObservedObject private var appState = AppState.shared
+    @Environment(\.studioAppearance) private var appearance
     @Binding public var isOn: Bool
     public let isAvailable: Bool
     
@@ -2979,7 +3333,7 @@ public struct PlasmidPreviewToggle: View {
     }
     
     public var body: some View {
-        let _ = appState.appLanguage
+        let _ = appearance.appLanguage
         let active = (isOn && isAvailable)
         Button {
             isOn.toggle()
@@ -3038,17 +3392,18 @@ public struct StudioSectionClearButton: View {
     
     public var body: some View {
         let _ = appLanguage
-        Button(action: action) {
+        Button(role: isResetIcon ? nil : .destructive, action: action) {
             Image(systemName: isResetIcon ? "arrow.counterclockwise" : "trash")
                 .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(isDisabled ? Color.secondary.opacity(0.60) : Color.red)
+                .foregroundStyle(isDisabled ? Color.secondary.opacity(0.60) : (isResetIcon ? Color.primary : Color.red))
         }
         .studioGlassButton(
-            tint: nil,
+            tint: isResetIcon ? nil : .red,
             isDisabled: isDisabled,
             isCircle: true,
             controlSize: .large
         )
+        .accessibilityLabel(L10n.t(title))
         .help(L10n.t(title))
     }
 }
@@ -3082,6 +3437,7 @@ public struct FinderRevealButton: View {
             isCircle: iconOnly,
             controlSize: .large
         )
+        .studioOptionalAccessibilityLabel(iconOnly ? L10n.t("在 Finder 中定位") : nil)
         .help(L10n.tr("在 Finder 中定位: \(filePath)", "Reveal in Finder: \(filePath)"))
     }
 }
@@ -3146,7 +3502,6 @@ public struct StudioPrimaryActionButton: View {
             controlSize: .large,
             fillWidth: fillWidth
         )
-        .opacity(inactive ? 0.65 : 1.0)
     }
 }
 
@@ -3182,7 +3537,7 @@ public struct StudioActionBar<Content: View>: View {
 
 /// 顶栏合并式质粒文件控件（统一 macOS 27 `GlassEffectContainer` + `.glassEffect` 连体胶囊 + HDR）
 public struct PlasmidFileToolbarGroup: View {
-    @ObservedObject private var appState = AppState.shared
+    @Environment(\.studioAppearance) private var appearance
     @ObservedObject private var poolManager = PlasmidPoolManager.shared
     public let roleTitle: String
     public let tint: Color
@@ -3221,7 +3576,7 @@ public struct PlasmidFileToolbarGroup: View {
             HStack(spacing: 4) {
                 Image(systemName: info != nil ? "checkmark.circle.fill" : "folder.badge.plus")
                     .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(info != nil ? StudioGlassSupport.hdrColor(tint, exposure: 0.25, appState: appState) : .primary)
+                    .foregroundStyle(info != nil ? StudioGlassSupport.hdrColor(tint, exposure: 0.25, appearance: appearance) : .primary)
                 Text(info != nil ? info!.fileName.replacingOccurrences(of: ".dna", with: "") : locRole)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.primary)
@@ -3232,7 +3587,7 @@ public struct PlasmidFileToolbarGroup: View {
             .frame(height: 28)
             .contentShape(Rectangle())
         }
-        .buttonStyle(StudioJoinedSegmentButtonStyle(isLight: appState.isLightAppearance, isDisabled: false))
+        .buttonStyle(StudioJoinedSegmentButtonStyle(isLight: appearance.isLightAppearance, isDisabled: false))
         .help(
             info != nil
                 ? L10n.tr("更换\(locRole)文件 (当前: \(info!.fileName))", "Replace \(locRole) file (Current: \(info!.fileName))")
@@ -3272,9 +3627,9 @@ public struct PlasmidFileToolbarGroup: View {
     }
     
     public var body: some View {
-        let _ = appState.appLanguage
+        let _ = appearance.appLanguage
         let locRole = L10n.t(roleTitle)
-        let isLight = appState.isLightAppearance
+        let isLight = appearance.isLightAppearance
         HStack(spacing: 0) {
             openFileButton
 
@@ -3626,6 +3981,84 @@ public enum FinderFileDropHelper {
     }
 }
 
+/// 统一 Apple HIG 风格空状态占位视图（对齐 `ContentUnavailableView` 层级：居中 SF Symbol + 标题 + 说明 + 操作区，100% 系统默认字体）
+public struct StudioEmptyStateView<Actions: View>: View {
+    @Environment(\.studioAppearance) private var appearance
+    public let icon: String
+    public let title: String
+    public let subtitle: String?
+    public let tint: Color
+    public let dashedBorder: Bool
+    public let actions: Actions
+
+    public init(
+        icon: String,
+        title: String,
+        subtitle: String? = nil,
+        tint: Color = .secondary,
+        dashedBorder: Bool = false,
+        @ViewBuilder actions: () -> Actions
+    ) {
+        self.icon = icon
+        self.title = title
+        self.subtitle = subtitle
+        self.tint = tint
+        self.dashedBorder = dashedBorder
+        self.actions = actions()
+    }
+
+    public var body: some View {
+        let _ = appearance.appLanguage
+        VStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 26, weight: .regular))
+                .foregroundStyle(tint.opacity(0.85))
+
+            VStack(spacing: 4) {
+                Text(L10n.t(title))
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.center)
+
+                if let subtitle, !subtitle.isEmpty {
+                    Text(L10n.t(subtitle))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 420)
+                }
+            }
+
+            actions
+                .padding(.top, 2)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 26)
+        .background {
+            if dashedBorder {
+                RoundedRectangle(cornerRadius: StudioRadius.inner, style: .continuous)
+                    .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5, 3]))
+                    .foregroundColor(.secondary.opacity(0.25))
+            }
+        }
+    }
+}
+
+extension StudioEmptyStateView where Actions == EmptyView {
+    public init(
+        icon: String,
+        title: String,
+        subtitle: String? = nil,
+        tint: Color = .secondary,
+        dashedBorder: Bool = false
+    ) {
+        self.init(icon: icon, title: title, subtitle: subtitle, tint: tint, dashedBorder: dashedBorder) {
+            EmptyView()
+        }
+    }
+}
+
 /// 独立窗口宿主视图包装器：确保通过 `NSHostingView` 弹出的独立窗口也能实时响应系统界面语言切换
 public struct StudioLocalizedWindowHost<Content: View>: View {
     @ObservedObject private var appState = AppState.shared
@@ -3639,5 +4072,6 @@ public struct StudioLocalizedWindowHost<Content: View>: View {
         content()
             .environment(\.appLanguage, appState.appLanguage)
             .environment(\.locale, appState.appLanguage.locale)
+            .environment(\.studioAppearance, StudioAppearanceSnapshot(from: appState))
     }
 }

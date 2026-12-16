@@ -152,7 +152,7 @@ public struct RestrictionEnzymeInspectorView: View {
                             .font(.system(size: 10))
                             .foregroundColor(.white.opacity(0.5))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.borderless)
                 }
             }
             .padding(.horizontal, 9)
@@ -193,7 +193,7 @@ public struct RestrictionEnzymeInspectorView: View {
                             .padding(.horizontal, 6)
                             .padding(.vertical, 3)
                             .background(Color.white.opacity(0.06))
-                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: StudioRadius.control, style: .continuous))
                         }
                         .buttonStyle(.plain)
                     }
@@ -252,12 +252,12 @@ public struct RestrictionEnzymeInspectorView: View {
                     .foregroundColor(.red.opacity(0.85))
                     .frame(width: 14, height: 14)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.borderless)
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 2)
         .background(Color.white.opacity(0.03))
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: StudioRadius.control, style: .continuous))
     }
     
     private var detectedCutsitesSection: some View {
@@ -315,7 +315,7 @@ public struct RestrictionEnzymeInspectorView: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
             .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: StudioRadius.control, style: .continuous)
                     .fill(Color.white.opacity(0.04))
             )
         }

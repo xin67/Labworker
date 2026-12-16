@@ -9,6 +9,8 @@ public struct OrderExportView: View {
     @State private var isEditingProfile: Bool = false
     @State private var showManualOligoInput: Bool = false
     @State private var showCustomTemplateSheet: Bool = false
+    @State private var showClearPrimersConfirm: Bool = false
+    @State private var showClearSamplesConfirm: Bool = false
 
     @State private var manualOligoName: String = "GeneFrag_1"
     @State private var manualOligoSeq: String = ""
@@ -86,6 +88,36 @@ public struct OrderExportView: View {
         }
         .sheet(isPresented: $showCustomTemplateSheet) {
             CustomOrderTemplateEditorSheet(vm: vm)
+        }
+        .confirmationDialog(
+            L10n.t("确定要清空待订购引物池吗？"),
+            isPresented: $showClearPrimersConfirm,
+            titleVisibility: .visible
+        ) {
+            Button(
+                L10n.tr("清空全部 (\(appState.primersCart.count) 条)", "Clear All (\(appState.primersCart.count) Items)"),
+                role: .destructive
+            ) {
+                appState.clearPrimersCart()
+            }
+            Button(L10n.t("取消"), role: .cancel) {}
+        } message: {
+            Text(L10n.t("清空后将移除当前待订购列表中的所有引物与基因合成条目，此操作无法撤销。"))
+        }
+        .confirmationDialog(
+            L10n.t("确定要清空测序样品列表吗？"),
+            isPresented: $showClearSamplesConfirm,
+            titleVisibility: .visible
+        ) {
+            Button(
+                L10n.tr("清空全部 (\(appState.sangonSamples.count) 个样品)", "Clear All (\(appState.sangonSamples.count) Samples)"),
+                role: .destructive
+            ) {
+                vm.clearSamples()
+            }
+            Button(L10n.t("取消"), role: .cancel) {}
+        } message: {
+            Text(L10n.t("清空后将移除当前列表中的所有测序送样条目，此操作无法撤销。"))
         }
     }
     
@@ -270,9 +302,10 @@ public struct OrderExportView: View {
 
                 StudioSectionClearButton(
                     title: "清空引物",
-                    isDisabled: appState.primersCart.isEmpty,
-                    action: appState.clearPrimersCart
-                )
+                    isDisabled: appState.primersCart.isEmpty
+                ) {
+                    showClearPrimersConfirm = true
+                }
             }
         } content: {
             VStack(alignment: .leading, spacing: 10) {
@@ -325,16 +358,22 @@ public struct OrderExportView: View {
                 }
 
                 if appState.primersCart.isEmpty {
-                    HStack {
-                        Spacer()
-                        Text(L10n.t("暂无待订引物或基因片段（可通过左侧克隆/密码子优化加入，或点击「手动添加」）"))
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                        Spacer()
+                    StudioEmptyStateView(
+                        icon: "testtube.2",
+                        title: "待订引物与基因合成池为空",
+                        subtitle: "可通过克隆或密码子优化模块一键加入，或点击下方按钮手动录入序列",
+                        tint: .blue
+                    ) {
+                        if !showManualOligoInput {
+                            StudioCompactPillButton(title: "手动添加", icon: "plus", tint: .teal) {
+                                withAnimation(.easeInOut(duration: 0.15)) {
+                                    showManualOligoInput = true
+                                }
+                            }
+                        }
                     }
-                    .padding(.vertical, 22)
                 } else {
-                    VStack(spacing: 5) {
+                    LazyVStack(spacing: 5) {
                         ForEach(Array(appState.primersCart.enumerated()), id: \.element.id) { index, primer in
                             HStack(spacing: 8) {
                                 Text("#\(index + 1)")
@@ -412,9 +451,10 @@ public struct OrderExportView: View {
 
                 StudioSectionClearButton(
                     title: "清空样品",
-                    isDisabled: appState.sangonSamples.isEmpty,
-                    action: vm.clearSamples
-                )
+                    isDisabled: appState.sangonSamples.isEmpty
+                ) {
+                    showClearSamplesConfirm = true
+                }
             }
         } content: {
             VStack(alignment: .leading, spacing: 10) {
@@ -442,16 +482,14 @@ public struct OrderExportView: View {
                 .font(.system(size: 11.5))
                 
                 if appState.sangonSamples.isEmpty {
-                    HStack {
-                        Spacer()
-                        Text(L10n.t("暂无测序样品"))
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                        Spacer()
-                    }
-                    .padding(.vertical, 20)
+                    StudioEmptyStateView(
+                        icon: "waveform.path.ecg",
+                        title: "暂无待测序样品",
+                        subtitle: "在上方填写样品名、载体与引物后点击添加，或使用预设快速录入",
+                        tint: .purple
+                    )
                 } else {
-                    VStack(spacing: 5) {
+                    LazyVStack(spacing: 5) {
                         ForEach(Array(appState.sangonSamples.enumerated()), id: \.element.id) { index, sample in
                             HStack(spacing: 8) {
                                 Text("#\(index + 1)")
@@ -650,13 +688,13 @@ private struct CustomOrderTemplateEditorSheet: View {
                                 .textFieldStyle(.roundedBorder)
                                 .frame(width: 90)
 
-                            StudioCompactPillButton(title: "", icon: "arrow.up", isDisabled: idx == 0) {
+                            StudioCompactPillButton(title: "", icon: "arrow.up", isDisabled: idx == 0, help: "上移列") {
                                 draft.columns.swapAt(idx, idx - 1)
                             }
-                            StudioCompactPillButton(title: "", icon: "arrow.down", isDisabled: idx >= draft.columns.count - 1) {
+                            StudioCompactPillButton(title: "", icon: "arrow.down", isDisabled: idx >= draft.columns.count - 1, help: "下移列") {
                                 draft.columns.swapAt(idx, idx + 1)
                             }
-                            StudioCompactPillButton(title: "", icon: "trash", tint: .red, isDisabled: draft.columns.count <= 1) {
+                            StudioCompactPillButton(title: "", icon: "trash", tint: .red, isDisabled: draft.columns.count <= 1, help: "删除此列") {
                                 draft.columns.remove(at: idx)
                             }
                         }
@@ -693,9 +731,11 @@ private struct CustomOrderTemplateEditorSheet: View {
                     vm.saveCustomTemplate(draft)
                     dismiss()
                 }
+                .keyboardShortcut(.defaultAction)
             }
         }
         .padding(18)
-        .frame(width: 680, height: 610)
+        .frame(minWidth: 640, idealWidth: 700, minHeight: 560, idealHeight: 620)
+        .background(StudioPalette.workspaceBg(isLight: appState.isLightAppearance))
     }
 }

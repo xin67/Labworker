@@ -175,7 +175,7 @@ struct CloneStudioApp: App {
                     }
                 }
         }
-        .windowStyle(.hiddenTitleBar)
+        .windowToolbarStyle(.unified)
         .defaultSize(width: 1180, height: 780)
         .commands {
             CommandGroup(after: .newItem) {
@@ -199,6 +199,18 @@ struct CloneStudioApp: App {
             }
             
             CommandGroup(after: .toolbar) {
+                Button(L10n.t("显示 / 隐藏侧边栏")) {
+                    NotificationCenter.default.post(name: .studioToggleSidebar, object: nil)
+                }
+                .keyboardShortcut("s", modifiers: [.command, .control])
+
+                Button(L10n.t("搜索功能模块")) {
+                    NotificationCenter.default.post(name: .studioFocusSidebarSearch, object: nil)
+                }
+                .keyboardShortcut("f", modifiers: [.command])
+
+                Divider()
+
                 Button(L10n.t("显示 / 隐藏质粒图谱")) {
                     withAnimation(.easeInOut(duration: 0.2)) {
                         AppState.shared.showPlasmidPreview.toggle()
@@ -276,6 +288,7 @@ struct CloneStudioApp: App {
             SettingsView()
                 .environment(\.appLanguage, appState.appLanguage)
                 .environment(\.locale, appState.appLanguage.locale)
+                .environment(\.studioAppearance, StudioAppearanceSnapshot(from: appState))
                 .frame(minWidth: 820, minHeight: 560)
         }
     }

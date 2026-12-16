@@ -75,8 +75,11 @@ public struct PlasmidPoolItem: Identifiable, Codable, Hashable, Sendable {
         return Self.extractTargetGenes(name: name, info: dnaInfo, vectorName: resolvedVectorBackbone)
     }
     
-    /// 解析出的规范抗性标签列表（过滤掉 AmpR promoter 等启动子伪匹配）
+    /// 解析出的规范抗性标签列表（优先复用已标准化缓存，避免每次渲染重复扫描全部质粒特征）
     public var resolvedResistances: [String] {
+        if !resistanceMarkers.isEmpty && !resistanceMarkers.contains(where: { $0.lowercased().contains("promoter") }) {
+            return resistanceMarkers
+        }
         let clean = Self.extractResistances(from: dnaInfo, plasmidName: name)
         return clean.isEmpty ? resistanceMarkers.filter { !$0.lowercased().contains("promoter") } : clean
     }

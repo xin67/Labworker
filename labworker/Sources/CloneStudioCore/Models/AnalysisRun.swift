@@ -337,6 +337,16 @@ public struct AnalysisRunIndexEntry: Codable, Identifiable, Hashable, Sendable {
 }
 
 public enum AnalysisRunIndexStore {
+    private struct CachedEntries {
+        let path: String
+        let modDate: Date?
+        let fileSize: Int?
+        let entries: [AnalysisRunIndexEntry]
+    }
+
+    private static let cacheLock = NSLock()
+    nonisolated(unsafe) private static var cacheByPath: [String: CachedEntries] = [:]
+
     public static func defaultIndexURL() -> URL {
         let fm = FileManager.default
         if let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
@@ -349,10 +359,35 @@ public enum AnalysisRunIndexStore {
 
     public static func loadEntries(from customIndexURL: URL? = nil) -> [AnalysisRunIndexEntry] {
         let url = customIndexURL ?? defaultIndexURL()
-        guard let data = try? Data(contentsOf: url) else { return [] }
+        let path = url.standardizedFileURL.path
+        let resourceValues = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+        let modDate = resourceValues?.contentModificationDate
+        let fileSize = resourceValues?.fileSize
+
+        cacheLock.lock()
+        if let cached = cacheByPath[path], cached.modDate == modDate && cached.fileSize == fileSize {
+            cacheLock.unlock()
+            return cached.entries
+        }
+        cacheLock.unlock()
+
+        guard let data = try? Data(contentsOf: url) else {
+            cacheLock.lock()
+            cacheByPath.removeValue(forKey: path)
+            cacheLock.unlock()
+            return []
+        }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode([AnalysisRunIndexEntry].self, from: data)) ?? []
+        let decoded = (try? decoder.decode([AnalysisRunIndexEntry].self, from: data)) ?? []
+
+        cacheLock.lock()
+        if cacheByPath.count > 16 {
+            cacheByPath.removeAll(keepingCapacity: true)
+        }
+        cacheByPath[path] = CachedEntries(path: path, modDate: modDate, fileSize: fileSize, entries: decoded)
+        cacheLock.unlock()
+        return decoded
     }
 
     public static func defaultSummary(for run: AnalysisRun, outputURL: URL) -> String {
@@ -410,6 +445,11 @@ public enum AnalysisRunIndexStore {
         encoder.dateEncodingStrategy = .iso8601
         if let data = try? encoder.encode(entries) {
             try? data.write(to: url, options: .atomic)
+            let path = url.standardizedFileURL.path
+            let rv = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            cacheLock.lock()
+            cacheByPath[path] = CachedEntries(path: path, modDate: rv?.contentModificationDate, fileSize: rv?.fileSize, entries: entries)
+            cacheLock.unlock()
         }
     }
 

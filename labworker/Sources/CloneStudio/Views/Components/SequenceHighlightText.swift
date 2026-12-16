@@ -232,6 +232,122 @@ public struct PrimerPairQuickRenameBar: View {
     }
 }
 
+/// 线程安全的引物二级结构与全长 Tm 渲染缓存（严格不改动核心热力学算法，仅避免 SwiftUI 重复渲染时主线程重复执行 DP）
+private enum PrimerCardThermoCache {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var singleCache: [String: PrimerQualityEngine.SinglePrimerReport] = [:]
+    nonisolated(unsafe) private static var heterodimerCache: [String: PrimerQualityEngine.StructureResult] = [:]
+    nonisolated(unsafe) private static var pairCache: [String: PrimerQualityEngine.PrimerPairReport] = [:]
+    nonisolated(unsafe) private static var fullTmCache: [String: Double] = [:]
+    private static let maxEntries = 512
+
+    @MainActor
+    private static func conditionSignature(for appState: AppState) -> String {
+        String(
+            format: "%.2f|%.2f|%.2f|%.2f|%.2f",
+            appState.primerMvConc,
+            appState.primerMgConc,
+            appState.primerDntpConc,
+            appState.primerHairpinAlertDg,
+            appState.primerDimerAlertDg
+        )
+    }
+
+    static func fullLengthTm(for sequence: String) -> Double {
+        lock.lock()
+        if let hit = fullTmCache[sequence] {
+            lock.unlock()
+            return hit
+        }
+        lock.unlock()
+
+        let computed = TmCalculator.calculate(sequence: sequence).tm
+        lock.lock()
+        if fullTmCache.count >= maxEntries {
+            fullTmCache.removeAll(keepingCapacity: true)
+        }
+        fullTmCache[sequence] = computed
+        lock.unlock()
+        return computed
+    }
+
+    @MainActor
+    static func singleReport(
+        for sequence: String,
+        appState: AppState
+    ) -> PrimerQualityEngine.SinglePrimerReport {
+        let key = "\(sequence)#\(conditionSignature(for: appState))"
+        lock.lock()
+        if let hit = singleCache[key] {
+            lock.unlock()
+            return hit
+        }
+        lock.unlock()
+
+        let computed = appState.evaluatePrimerQuality(sequence)
+        lock.lock()
+        if singleCache.count >= maxEntries {
+            singleCache.removeAll(keepingCapacity: true)
+        }
+        singleCache[key] = computed
+        lock.unlock()
+        return computed
+    }
+
+    @MainActor
+    static func heterodimer(
+        _ seqA: String,
+        _ seqB: String,
+        appState: AppState
+    ) -> PrimerQualityEngine.StructureResult {
+        let key = "\(seqA)|\(seqB)#\(conditionSignature(for: appState))"
+        lock.lock()
+        if let hit = heterodimerCache[key] {
+            lock.unlock()
+            return hit
+        }
+        lock.unlock()
+
+        let computed = PrimerQualityEngine.calcDimer(
+            seqA,
+            seqB,
+            conditions: appState.primerThermoConditions,
+            dgAlertThreshold: appState.primerDimerAlertDg
+        )
+        lock.lock()
+        if heterodimerCache.count >= maxEntries {
+            heterodimerCache.removeAll(keepingCapacity: true)
+        }
+        heterodimerCache[key] = computed
+        lock.unlock()
+        return computed
+    }
+
+    @MainActor
+    static func pairReport(
+        forward: String,
+        reverse: String,
+        appState: AppState
+    ) -> PrimerQualityEngine.PrimerPairReport {
+        let key = "\(forward)|\(reverse)#\(conditionSignature(for: appState))"
+        lock.lock()
+        if let hit = pairCache[key] {
+            lock.unlock()
+            return hit
+        }
+        lock.unlock()
+
+        let computed = appState.evaluatePrimerPairQuality(forward: forward, reverse: reverse)
+        lock.lock()
+        if pairCache.count >= maxEntries {
+            pairCache.removeAll(keepingCapacity: true)
+        }
+        pairCache[key] = computed
+        lock.unlock()
+        return computed
+    }
+}
+
 /// 引物展示卡片（放大字号 + 图2风格胶囊操作栏 + primer3 二级结构风险徽章与可展开碱基配对示意图）
 public struct PrimerCardView: View {
     public let primer: PrimerItem
@@ -261,28 +377,20 @@ public struct PrimerCardView: View {
         guard !primer.homologyArm.isEmpty, primer.fullSequence.count > primer.homologyArm.count else {
             return nil
         }
-        return TmCalculator.calculate(sequence: primer.fullSequence).tm
+        return PrimerCardThermoCache.fullLengthTm(for: primer.fullSequence)
     }
     
     private var qualityReport: PrimerQualityEngine.SinglePrimerReport {
-        appState.evaluatePrimerQuality(primer.fullSequence)
+        PrimerCardThermoCache.singleReport(for: primer.fullSequence, appState: appState)
     }
     
     private var heterodimerResult: PrimerQualityEngine.StructureResult? {
         guard let partner = partnerPrimer else { return nil }
-        return PrimerQualityEngine.calcDimer(
+        return PrimerCardThermoCache.heterodimer(
             primer.fullSequence,
             partner.fullSequence,
-            conditions: appState.primerThermoConditions,
-            dgAlertThreshold: appState.primerDimerAlertDg
+            appState: appState
         )
-    }
-    
-    private var combinedRisk: PrimerQualityEngine.RiskLevel {
-        if let het = heterodimerResult {
-            return max(qualityReport.overallRisk, het.riskLevel)
-        }
-        return qualityReport.overallRisk
     }
     
     private func riskTint(_ risk: PrimerQualityEngine.RiskLevel) -> Color {
@@ -296,7 +404,8 @@ public struct PrimerCardView: View {
     public var body: some View {
         let qc = qualityReport
         let het = heterodimerResult
-        let risk = combinedRisk
+        let risk: PrimerQualityEngine.RiskLevel = het.map { max(qc.overallRisk, $0.riskLevel) } ?? qc.overallRisk
+        let isLight = appState.isLightAppearance
         return VStack(alignment: .leading, spacing: 10) {
             StudioFlowLayout(horizontalSpacing: 8, verticalSpacing: 6) {
                 Text(primer.name)
@@ -428,11 +537,11 @@ public struct PrimerCardView: View {
             }
         }
         .padding(12)
-        .background(Color(NSColor.controlBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(StudioPalette.cardBg(isLight: isLight))
+        .clipShape(RoundedRectangle(cornerRadius: StudioRadius.inner, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(Color.primary.opacity(0.12), lineWidth: 1)
+            RoundedRectangle(cornerRadius: StudioRadius.inner, style: .continuous)
+                .stroke(StudioPalette.cardBorder(isLight: isLight), lineWidth: 1)
         )
     }
     
@@ -584,9 +693,10 @@ public struct PrimerPairDimerSummaryBar: View {
     }
     
     private var pairReport: PrimerQualityEngine.PrimerPairReport {
-        appState.evaluatePrimerPairQuality(
+        PrimerCardThermoCache.pairReport(
             forward: forwardPrimer.fullSequence,
-            reverse: reversePrimer.fullSequence
+            reverse: reversePrimer.fullSequence,
+            appState: appState
         )
     }
     

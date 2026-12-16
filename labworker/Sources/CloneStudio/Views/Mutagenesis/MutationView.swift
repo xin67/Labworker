@@ -472,17 +472,12 @@ public struct MutationView: View {
                                     }
                                     .foregroundColor(isSelected ? .white : .primary)
                                     .padding(.horizontal, 8)
-                                    .padding(.vertical, 4.5)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: StudioRadius.inner, style: .continuous)
-                                            .fill(isSelected ? Color.pink : StudioPalette.controlBg(isLight: appState.isLightAppearance))
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: StudioRadius.inner, style: .continuous)
-                                                    .stroke(isSelected ? Color.pink.opacity(0.45) : StudioPalette.controlBorder(isLight: appState.isLightAppearance), lineWidth: 1)
-                                            )
-                                    )
+                                    .padding(.vertical, 2)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.borderedProminent)
+                                .tint(isSelected ? Color.pink : Color.secondary.opacity(0.22))
+                                .buttonBorderShape(.roundedRectangle(radius: StudioRadius.control))
+                                .controlSize(.small)
                                 .id(item.residueIndex1Based)
                             }
                         }
@@ -529,22 +524,16 @@ public struct MutationView: View {
                                         .opacity(0.9)
                                 }
                                 .frame(maxWidth: .infinity)
-                                .foregroundColor(isChosen ? .white : .primary)
-                                .padding(.vertical, 4)
-                                .background(
-                                    RoundedRectangle(cornerRadius: StudioRadius.inner, style: .continuous)
-                                        .fill(isChosen ? Color.purple : StudioPalette.controlBg(isLight: appState.isLightAppearance))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: StudioRadius.inner, style: .continuous)
-                                                .stroke(isChosen ? Color.purple.opacity(0.45) : StudioPalette.controlBorder(isLight: appState.isLightAppearance), lineWidth: 1)
-                                        )
-                                )
+                                .padding(.vertical, 2)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.borderedProminent)
+                            .tint(isChosen ? Color.purple : Color.secondary.opacity(0.22))
+                            .buttonBorderShape(.roundedRectangle(radius: StudioRadius.control))
+                            .controlSize(.small)
                             .help("\(opt.chineseName) (\(opt.allCodons.joined(separator: "/")))")
                         }
                         
-                        Button(action: {
+                        Button(role: .destructive, action: {
                             vm.selectResidueAndMutate(
                                 residueIndex1Based: vm.selectedResidueIndex,
                                 targetAA: "Δ"
@@ -558,14 +547,12 @@ public struct MutationView: View {
                                     .font(.system(size: 8.5))
                             }
                             .frame(maxWidth: .infinity)
-                            .foregroundColor(vm.selectedTargetAA == "Δ" ? .white : .red)
-                            .padding(.vertical, 4)
-                            .background(
-                                RoundedRectangle(cornerRadius: StudioRadius.inner, style: .continuous)
-                                    .fill(vm.selectedTargetAA == "Δ" ? Color.red : Color.red.opacity(0.12))
-                            )
+                            .padding(.vertical, 2)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.borderedProminent)
+                        .tint(vm.selectedTargetAA == "Δ" ? Color.red : Color.red.opacity(0.22))
+                        .buttonBorderShape(.roundedRectangle(radius: StudioRadius.control))
+                        .controlSize(.small)
                     }
                 }
                 

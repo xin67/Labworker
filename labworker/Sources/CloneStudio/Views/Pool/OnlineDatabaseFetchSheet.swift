@@ -56,6 +56,11 @@ public struct OnlineDatabaseFetchSheet: View {
                         )
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 12.5))
+                        .onSubmit {
+                            if !queryID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isFetching {
+                                startFetch()
+                            }
+                        }
 
                         StudioCompactPillButton(title: "填入示例", icon: "sparkles", tint: .blue) {
                             queryID = (source == .ncbi) ? "L09137" : "52961"
@@ -85,8 +90,8 @@ public struct OnlineDatabaseFetchSheet: View {
 
             if let res = fetchedResult {
                 StudioCard(title: L10n.tr(
-                    L10n.tr("解析结果预览 (\(res.source) \(res.identifier))", "Parsed Preview (\(res.source) \(res.identifier))"),
-                    "Fetched Result Preview (\(res.source) \(res.identifier))"
+                    "解析结果预览 (\(res.source) \(res.identifier))",
+                    "Parsed Preview (\(res.source) \(res.identifier))"
                 )) {
                     StudioActionPillButton(
                         title: "写入本地质粒池",
@@ -96,8 +101,8 @@ public struct OnlineDatabaseFetchSheet: View {
                     ) {
                         let item = pool.importFetchedDNAInfo(res.dnaInfo, displayName: res.dnaInfo.fileName.replacingOccurrences(of: ".gb", with: ""))
                         appState.showToast(L10n.tr(
-                            L10n.tr("已将 \(item.name) (\(res.dnaInfo.length) bp, \(res.dnaInfo.featuresCount) 特征) 入库！", "Added \(item.name) (\(res.dnaInfo.length) bp, \(res.dnaInfo.featuresCount) features) to Plasmid Pool!"),
-                            "Added \(item.name) (\(res.dnaInfo.length) bp, \(res.dnaInfo.featuresCount) features) to Pool!"
+                            "已将 \(item.name) (\(res.dnaInfo.length) bp, \(res.dnaInfo.featuresCount) 特征) 入库！",
+                            "Added \(item.name) (\(res.dnaInfo.length) bp, \(res.dnaInfo.featuresCount) features) to Plasmid Pool!"
                         ))
                         dismiss()
                     }
@@ -145,6 +150,7 @@ public struct OnlineDatabaseFetchSheet: View {
         }
         .padding(18)
         .frame(minWidth: 660, idealWidth: 740, minHeight: 460, idealHeight: 540)
+        .background(StudioPalette.workspaceBg(isLight: appState.isLightAppearance))
     }
 
     private func startFetch() {

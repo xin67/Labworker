@@ -68,9 +68,12 @@ public struct DiagnosticDigestSheet: View {
                 StudioActionPillButton(title: "关闭", icon: "xmark") {
                     dismiss()
                 }
+                .keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, 16)
             .padding(.top, 14)
+
+            Divider().opacity(0.55)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {

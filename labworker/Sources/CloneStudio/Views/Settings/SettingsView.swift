@@ -10,6 +10,7 @@ public struct SettingsView: View {
     @State private var activeTab: SettingsSubTab = .preferences
     @State private var manualSearchQuery: String = ""
     @State private var selectedManualSection: SidebarSectionKind? = nil
+    @State private var showResetDefaultsConfirm: Bool = false
 
     public enum SettingsSubTab: String, CaseIterable, Identifiable {
         case preferences = "preferences"
@@ -52,9 +53,10 @@ public struct SettingsView: View {
                     groupKey: nil,
                     title: "恢复默认",
                     icon: "arrow.counterclockwise",
-                    help: "将全部外观与实验默认参数恢复为出厂默认值",
-                    action: appState.resetSettingsToDefaults
-                )
+                    help: "将全部外观与实验默认参数恢复为出厂默认值"
+                ) {
+                    showResetDefaultsConfirm = true
+                }
             ]
         ) {
             switch activeTab {
@@ -67,6 +69,18 @@ public struct SettingsView: View {
             case .featureManual:
                 featureManualWorkspaceView
             }
+        }
+        .confirmationDialog(
+            L10n.t("确定要恢复默认设置吗？"),
+            isPresented: $showResetDefaultsConfirm,
+            titleVisibility: .visible
+        ) {
+            Button(L10n.t("恢复默认设置"), role: .destructive) {
+                appState.resetSettingsToDefaults()
+            }
+            Button(L10n.t("取消"), role: .cancel) {}
+        } message: {
+            Text(L10n.t("此操作会将全部外观偏好、Liquid Glass 强度、克隆与实验默认参数重置为出厂默认值（不会删除质粒池或待订购引物）。"))
         }
         .onAppear {
             appState.refreshSystemAppearancePreferences()
@@ -195,7 +209,7 @@ public struct SettingsView: View {
 
                                     if !item.canBeHiddenInSidebar {
                                         Text(L10n.t("常驻"))
-                                            .font(.system(size: 9.5, weight: .semibold))
+                                            .font(.system(size: 10.5, weight: .semibold))
                                             .foregroundColor(.secondary)
                                             .padding(.horizontal, 5)
                                             .padding(.vertical, 1.5)
@@ -260,8 +274,8 @@ public struct SettingsView: View {
                         if !pool.recentMCPSyncRecords.isEmpty {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(L10n.tr(
-                                    L10n.tr("跨进程同步记录 (mcp_sync/done/ · 共 \(pool.recentMCPSyncRecords.count) 条)", "Cross-Process Sync Log (mcp_sync/done/ · \(pool.recentMCPSyncRecords.count) entries)"),
-                                    "IPC Sync Log (mcp_sync/done/ · \(pool.recentMCPSyncRecords.count) entries)"
+                                    "跨进程同步记录 (mcp_sync/done/ · 共 \(pool.recentMCPSyncRecords.count) 条)",
+                                    "Cross-Process Sync Log (mcp_sync/done/ · \(pool.recentMCPSyncRecords.count) entries)"
                                 ))
                                     .font(.system(size: 11, weight: .semibold))
                                     .foregroundColor(.secondary)
@@ -382,6 +396,7 @@ public struct SettingsView: View {
                                         .foregroundColor(.secondary)
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel(L10n.t("清除搜索"))
                             }
                         }
                         .padding(.horizontal, 11)
@@ -790,9 +805,9 @@ public struct SettingsView: View {
                 .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appState))
             }
             .frame(height: 122)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: StudioRadius.inner, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: StudioRadius.inner, style: .continuous)
                     .stroke(
                         isLight ? Color.black.opacity(0.10) : Color.white.opacity(0.14),
                         lineWidth: 0.9
@@ -809,7 +824,7 @@ public struct SettingsView: View {
                         .font(.system(size: 13, weight: .medium))
                         .foregroundColor(strength < 0.25 ? appState.accentTheme.color : .secondary)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.borderless)
                 .help(L10n.t("调至清透 (Clear · 0%)"))
 
                 VStack(spacing: 2) {
@@ -834,7 +849,7 @@ public struct SettingsView: View {
                         .font(.system(size: 13, weight: .medium))
                         .foregroundColor(strength >= 0.62 ? appState.accentTheme.color : .secondary)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.borderless)
                 .help(L10n.t("调至高雾度浸染 (Tinted · 88%)"))
             }
         }
@@ -932,67 +947,17 @@ public struct SettingsView: View {
     }
 
     private func themeSwatchButton(for theme: AppAccentTheme) -> some View {
-        let isSelected = (appState.accentTheme == theme)
-        let isLight = appState.isLightAppearance
-        return Button {
+        SettingsThemeSwatchButton(
+            theme: theme,
+            isSelected: appState.accentTheme == theme,
+            isLight: appState.isLightAppearance,
+            systemAccentColor: appState.systemAccentColor
+        ) {
             if theme == .system {
                 appState.refreshSystemAppearancePreferences()
             }
             appState.accentTheme = theme
-        } label: {
-            VStack(spacing: 3) {
-                ZStack {
-                    if isSelected {
-                        Circle()
-                            .stroke(
-                                theme == .system ? appState.systemAccentColor : theme.color,
-                                lineWidth: 2
-                            )
-                            .frame(width: 28, height: 28)
-                    }
-
-                    if theme == .system {
-                        Circle()
-                            .fill(
-                                AngularGradient(
-                                    gradient: Gradient(colors: [
-                                        .red, .orange, .yellow, .green, .cyan, .blue, .purple, .pink, .red
-                                    ]),
-                                    center: .center
-                                )
-                            )
-                            .frame(width: 21, height: 21)
-                            .overlay(
-                                Circle()
-                                    .stroke(isLight ? Color.black.opacity(0.16) : Color.white.opacity(0.32), lineWidth: 0.75)
-                            )
-                            .overlay(
-                                Circle()
-                                    .fill(appState.systemAccentColor)
-                                    .frame(width: 7, height: 7)
-                                    .overlay(Circle().stroke(Color.white.opacity(0.85), lineWidth: 0.8))
-                            )
-                    } else {
-                        Circle()
-                            .fill(theme.color)
-                            .frame(width: 21, height: 21)
-                            .overlay(
-                                Circle()
-                                    .stroke(isLight ? Color.black.opacity(0.14) : Color.white.opacity(0.28), lineWidth: 0.75)
-                            )
-                    }
-                }
-                .frame(width: 29, height: 29)
-
-                if theme == .system {
-                    Text(L10n.t("多色"))
-                        .font(.system(size: 9.5, weight: isSelected ? .semibold : .regular))
-                        .foregroundColor(isSelected ? .primary : .secondary)
-                }
-            }
         }
-        .buttonStyle(.plain)
-        .help(theme == .system ? L10n.t("多色（跟随 macOS 系统主题色）") : theme.title)
     }
 
     private var cloningDefaultsCard: some View {
@@ -1445,6 +1410,88 @@ public struct SettingsView: View {
                         .font(.system(size: 11.5))
                 }
             }
+        }
+    }
+}
+
+private struct SettingsThemeSwatchButton: View {
+    let theme: AppAccentTheme
+    let isSelected: Bool
+    let isLight: Bool
+    let systemAccentColor: Color
+    let action: () -> Void
+
+    @State private var isHovered: Bool = false
+
+    var body: some View {
+        let resolvedLabel = theme == .system ? L10n.t("多色（跟随 macOS 系统主题色）") : theme.title
+        Button(action: action) {
+            VStack(spacing: 3) {
+                ZStack {
+                    if isSelected {
+                        Circle()
+                            .stroke(
+                                theme == .system ? systemAccentColor : theme.color,
+                                lineWidth: 2
+                            )
+                            .frame(width: 28, height: 28)
+                    } else if isHovered {
+                        Circle()
+                            .stroke(
+                                (theme == .system ? systemAccentColor : theme.color).opacity(0.45),
+                                lineWidth: 1.5
+                            )
+                            .frame(width: 27, height: 27)
+                    }
+
+                    if theme == .system {
+                        Circle()
+                            .fill(
+                                AngularGradient(
+                                    gradient: Gradient(colors: [
+                                        .red, .orange, .yellow, .green, .cyan, .blue, .purple, .pink, .red
+                                    ]),
+                                    center: .center
+                                )
+                            )
+                            .frame(width: 21, height: 21)
+                            .overlay(
+                                Circle()
+                                    .stroke(isLight ? Color.black.opacity(0.16) : Color.white.opacity(0.32), lineWidth: 0.75)
+                            )
+                            .overlay(
+                                Circle()
+                                    .fill(systemAccentColor)
+                                    .frame(width: 7, height: 7)
+                                    .overlay(Circle().stroke(Color.white.opacity(0.85), lineWidth: 0.8))
+                            )
+                    } else {
+                        Circle()
+                            .fill(theme.color)
+                            .frame(width: 21, height: 21)
+                            .overlay(
+                                Circle()
+                                    .stroke(isLight ? Color.black.opacity(0.14) : Color.white.opacity(0.28), lineWidth: 0.75)
+                            )
+                    }
+                }
+                .frame(width: 29, height: 29)
+                .scaleEffect(isHovered ? 1.08 : 1.0)
+                .animation(.easeOut(duration: 0.14), value: isHovered)
+
+                if theme == .system {
+                    Text(L10n.t("多色"))
+                        .font(.system(size: 10.5, weight: isSelected ? .semibold : .regular))
+                        .foregroundColor(isSelected ? .primary : .secondary)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(resolvedLabel)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .help(resolvedLabel)
+        .onHover { hovering in
+            isHovered = hovering
         }
     }
 }
