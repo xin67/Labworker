@@ -1,8 +1,10 @@
 import Foundation
 import SQLite3
 
-/// 纯本地离线未知质粒 FASTA 自动注释引擎（参考 pLannotate 算法逻辑，基于 Libraries.sqlite）
-/// 支持正反双链扫描、环形质粒跨零点 (Origin) 拼接匹配、以及 30%–90% 历史克隆残留片段 (Fragment) 标记
+/// 纯本地离线未知质粒 FASTA 自动注释引擎（受 pLannotate 启发的本地三层扫描，基于 Libraries.sqlite）
+/// 1) DNA 2-bit k-mer 种子 + 1D Kadane 无空位局部比对（支持正反双链、环形质粒跨零点与 30%–90% 历史残留片段标记）；
+/// 2) 带状全局空位回退（容忍 1–6 bp 小 Indel，精确回溯计算一致率与参考覆盖率）；
+/// 3) 轻量 6 框蛋白翻译匹配（4 处固定 5-aa 精确种子探针 + 全长无空位氨基酸一致率 >= 85%；不使用 BLOSUM 矩阵或统计 E-value，不处理蛋白层空位/移码，若突变同时覆盖全部 4 个种子位点将漏检）。
 public struct PlasmidAnnotationEngine: Sendable {
 
     // MARK: - 1. 数据模型
@@ -51,14 +53,95 @@ public struct PlasmidAnnotationEngine: Sendable {
         public let referenceLength: Int         // 标准元件参考全长 (bp)
         public let featureStart1Based: Int      // 命中区域在参考元件自身 1-based 起点
         public let featureEnd1Based: Int        // 命中区域在参考元件自身 1-based 终点
-        public let coverage: Double             // 长度覆盖率 (0.0 - 1.0)
-        public let identity: Double             // 碱基一致率 (0.0 - 1.0)
+        public let coverage: Double             // 参考元件覆盖率 (0.0 - 1.0；蛋白匹配层为不含终止密码子的翻译区长度/参考 DNA 长度)
+        public let identity: Double             // 碱基一致率（蛋白匹配层为无空位氨基酸一致率，0.0 - 1.0）
         public let alignmentScore: Double       // 局部比对得分
         public let isOriginSpanning: Bool       // 是否跨越环形质粒 1 bp 零点
         public let isFragment: Bool             // 覆盖率在 30%–90% 之间的历史克隆残留片段标记
         public let fragmentWarning: String?     // 残留片段中文预警说明
         public let colorHex: String
         public let sourceAccession: String?
+        /// 检出通道标识：`"dna_ungapped"` | `"dna_banded_gapped"` | `"protein_6frame_ungapped"`
+        public let matchMethod: String
+
+        public init(
+            featureID: Int,
+            name: String,
+            displayName: String,
+            category: String,
+            strand: String,
+            canonicalDirection: Int,
+            start1Based: Int,
+            end1Based: Int,
+            matchedLength: Int,
+            referenceLength: Int,
+            featureStart1Based: Int,
+            featureEnd1Based: Int,
+            coverage: Double,
+            identity: Double,
+            alignmentScore: Double,
+            isOriginSpanning: Bool,
+            isFragment: Bool,
+            fragmentWarning: String?,
+            colorHex: String,
+            sourceAccession: String?,
+            matchMethod: String = "dna_ungapped"
+        ) {
+            self.featureID = featureID
+            self.name = name
+            self.displayName = displayName
+            self.category = category
+            self.strand = strand
+            self.canonicalDirection = canonicalDirection
+            self.start1Based = start1Based
+            self.end1Based = end1Based
+            self.matchedLength = matchedLength
+            self.referenceLength = referenceLength
+            self.featureStart1Based = featureStart1Based
+            self.featureEnd1Based = featureEnd1Based
+            self.coverage = coverage
+            self.identity = identity
+            self.alignmentScore = alignmentScore
+            self.isOriginSpanning = isOriginSpanning
+            self.isFragment = isFragment
+            self.fragmentWarning = fragmentWarning
+            self.colorHex = colorHex
+            self.sourceAccession = sourceAccession
+            self.matchMethod = matchMethod
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case featureID, name, displayName, category, strand, canonicalDirection
+            case start1Based, end1Based, matchedLength, referenceLength
+            case featureStart1Based, featureEnd1Based, coverage, identity, alignmentScore
+            case isOriginSpanning, isFragment, fragmentWarning, colorHex, sourceAccession
+            case matchMethod
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.featureID = try c.decode(Int.self, forKey: .featureID)
+            self.name = try c.decode(String.self, forKey: .name)
+            self.displayName = try c.decode(String.self, forKey: .displayName)
+            self.category = try c.decode(String.self, forKey: .category)
+            self.strand = try c.decode(String.self, forKey: .strand)
+            self.canonicalDirection = try c.decode(Int.self, forKey: .canonicalDirection)
+            self.start1Based = try c.decode(Int.self, forKey: .start1Based)
+            self.end1Based = try c.decode(Int.self, forKey: .end1Based)
+            self.matchedLength = try c.decode(Int.self, forKey: .matchedLength)
+            self.referenceLength = try c.decode(Int.self, forKey: .referenceLength)
+            self.featureStart1Based = try c.decode(Int.self, forKey: .featureStart1Based)
+            self.featureEnd1Based = try c.decode(Int.self, forKey: .featureEnd1Based)
+            self.coverage = try c.decode(Double.self, forKey: .coverage)
+            self.identity = try c.decode(Double.self, forKey: .identity)
+            self.alignmentScore = try c.decode(Double.self, forKey: .alignmentScore)
+            self.isOriginSpanning = try c.decode(Bool.self, forKey: .isOriginSpanning)
+            self.isFragment = try c.decode(Bool.self, forKey: .isFragment)
+            self.fragmentWarning = try c.decodeIfPresent(String.self, forKey: .fragmentWarning)
+            self.colorHex = try c.decode(String.self, forKey: .colorHex)
+            self.sourceAccession = try c.decodeIfPresent(String.self, forKey: .sourceAccession)
+            self.matchMethod = try c.decodeIfPresent(String.self, forKey: .matchMethod) ?? "dna_ungapped"
+        }
 
         /// 转换为可直接用于图谱渲染或写入 .dna 文件的 SnapGeneFeature（跨零点自动拆分为双 Segment）
         public func toSnapGeneFeature(plasmidLength: Int) -> SnapGeneFeature {
@@ -497,36 +580,99 @@ public struct PlasmidAnnotationEngine: Sendable {
                         if isCircular && winStart >= queryLen { continue }
                         if !isCircular && winEnd > queryLen { continue }
                         let band = 8
+                        let bandWidth = 2 * band + 1
                         let m = refLen
                         let n = qLenWin
                         var prevRow = Array(repeating: -999999, count: n + 1)
                         var currRow = Array(repeating: -999999, count: n + 1)
-                        for j in 0...min(n, band) { prevRow[j] = -4 * j }
+                        // 带状回溯指针：0 = 对角(匹配/错配), 1 = 上方(参考碱基缺失/query gap), 2 = 左侧(query 插入/ref gap)
+                        var trace = Array(repeating: UInt8(0), count: (m + 1) * bandWidth)
+                        for j in 0...min(n, band) {
+                            prevRow[j] = -4 * j
+                            if j > 0 { trace[j + band] = 2 }
+                        }
                         for i in 1...m {
                             let jLo = max(0, i - band)
                             let jHi = min(n, i + band)
                             for j in jLo...jHi { currRow[j] = -999999 }
-                            if jLo == 0 { currRow[0] = -4 * i }
+                            let rowOff = i * bandWidth
+                            if jLo == 0 {
+                                currRow[0] = -4 * i
+                                trace[rowOff + (0 - i + band)] = 1
+                            }
                             for j in max(1, jLo)...jHi {
                                 let sub = (pBytes[i - 1] == searchBytes[winStart + j - 1]) ? 2 : -4
                                 var bestV = prevRow[j - 1] + sub
-                                if j <= i - 1 + band { bestV = max(bestV, prevRow[j] - 4) }
-                                if j - 1 >= jLo { bestV = max(bestV, currRow[j - 1] - 4) }
+                                var dir: UInt8 = 0
+                                if j <= i - 1 + band {
+                                    let upV = prevRow[j] - 4
+                                    if upV > bestV { bestV = upV; dir = 1 }
+                                }
+                                if j - 1 >= jLo {
+                                    let leftV = currRow[j - 1] - 4
+                                    if leftV > bestV { bestV = leftV; dir = 2 }
+                                }
                                 currRow[j] = bestV
+                                trace[rowOff + (j - i + band)] = dir
                             }
                             swap(&prevRow, &currRow)
                         }
                         let gappedScore = prevRow[n]
-                        let approxMatches = max(0, (gappedScore + 4 * abs(m - n)) / 2)
-                        let approxId = min(1.0, Double(approxMatches) / Double(max(m, n)))
-                        if approxId >= minIdentity && gappedScore > 0 {
+                        guard gappedScore > 0 else { continue }
+                        // 精确回溯统计真实匹配碱基数、比对总列数与参考实际覆盖碱基数（替代近似 approxId 与写死 coverage=1.0）
+                        var ti = m
+                        var tj = n
+                        var exactMatches = 0
+                        var alignedCols = 0
+                        var refNonGapAligned = 0
+                        var firstRefMatched1 = m
+                        var lastRefMatched1 = 0
+                        while ti > 0 || tj > 0 {
+                            let offset = tj - ti + band
+                            let dir: UInt8
+                            if ti > 0 && tj > 0 && offset >= 0 && offset < bandWidth {
+                                dir = trace[ti * bandWidth + offset]
+                            } else if ti > 0 {
+                                dir = 1
+                            } else {
+                                dir = 2
+                            }
+                            alignedCols += 1
+                            if dir == 0 {
+                                if pBytes[ti - 1] == searchBytes[winStart + tj - 1] {
+                                    exactMatches += 1
+                                }
+                                refNonGapAligned += 1
+                                firstRefMatched1 = min(firstRefMatched1, ti)
+                                lastRefMatched1 = max(lastRefMatched1, ti)
+                                ti -= 1
+                                tj -= 1
+                            } else if dir == 1 {
+                                ti -= 1
+                            } else {
+                                tj -= 1
+                            }
+                        }
+                        let trueIdentity = Double(exactMatches) / Double(max(1, alignedCols))
+                        let trueCoverage = Double(refNonGapAligned) / Double(max(1, refLen))
+                        if trueIdentity >= minIdentity && trueCoverage >= effectiveMinCov {
                             let start1 = (winStart % queryLen) + 1
                             let end1 = ((winEnd - 1) % queryLen) + 1
                             let originSpanning = isCircular && (winEnd > queryLen)
+                            let isFrag = (trueCoverage >= minFragmentCoverage) && (trueCoverage < fullFeatureCoverageThreshold)
+                            let covPctRounded = Int(floor(trueCoverage * 100.0 + 0.5))
+                            let dispName = isFrag ? "\(feat.name) (fragment)" : feat.name
+                            let fragWarn = isFrag ? L10n.tr("历史克隆残留片段 (Fragment，覆盖率 \(covPctRounded)%)", "Remnant cloning fragment (\(covPctRounded)% coverage)") : nil
+                            let featStart1 = lastRefMatched1 > 0
+                                ? ((strand == "+") ? firstRefMatched1 : (refLen - lastRefMatched1 + 1))
+                                : 1
+                            let featEnd1 = lastRefMatched1 > 0
+                                ? ((strand == "+") ? lastRefMatched1 : (refLen - firstRefMatched1 + 1))
+                                : refLen
                             let ann = AnnotatedFeature(
                                 featureID: feat.id,
                                 name: feat.name,
-                                displayName: feat.name,
+                                displayName: dispName,
                                 category: feat.category,
                                 strand: strand,
                                 canonicalDirection: feat.direction,
@@ -534,16 +680,17 @@ public struct PlasmidAnnotationEngine: Sendable {
                                 end1Based: end1,
                                 matchedLength: qLenWin,
                                 referenceLength: refLen,
-                                featureStart1Based: 1,
-                                featureEnd1Based: refLen,
-                                coverage: 1.0,
-                                identity: approxId,
+                                featureStart1Based: featStart1,
+                                featureEnd1Based: featEnd1,
+                                coverage: trueCoverage,
+                                identity: trueIdentity,
                                 alignmentScore: Double(gappedScore),
                                 isOriginSpanning: originSpanning,
-                                isFragment: false,
-                                fragmentWarning: nil,
+                                isFragment: isFrag,
+                                fragmentWarning: fragWarn,
                                 colorHex: feat.colorHex,
-                                sourceAccession: feat.sourceAccession
+                                sourceAccession: feat.sourceAccession,
+                                matchMethod: "dna_banded_gapped"
                             )
                             candidates.append(CandidateHit(feature: ann, sStart0: winStart))
                         }
@@ -552,7 +699,9 @@ public struct PlasmidAnnotationEngine: Sendable {
             }
         }
 
-        // pLannotate 风格 6 框蛋白翻译同源检索（必须在 candidates.sort 之前汇入，确保完整 6 框蛋白命中优先于短 DNA 碎片）
+        // 轻量 6 框蛋白翻译同源检索（必须在 candidates.sort 之前汇入，确保完整 6 框蛋白命中优先于短 DNA 碎片）：
+        // 方法学边界：采用 4 处固定 5-aa 精确探针种子 (0, L/4, L/2, 3L/4) + 全长无空位氨基酸一致率 >= 85%；
+        // 不使用 BLOSUM 替换矩阵或统计 E-value，不处理蛋白层空位/移码（核苷酸小 Indel 由 DNA 带状层处理）；若突变同时破坏全部 4 处种子区将漏检。
         let codingCategories: Set<String> = ["CDS", "reporter", "resistance", "tag"]
         let searchFwd = searchSeq
         let searchRev = BioSequence.reverseComplement(searchSeq)
@@ -628,7 +777,8 @@ public struct PlasmidAnnotationEngine: Sendable {
                         isFragment: false,
                         fragmentWarning: nil,
                         colorHex: feat.colorHex,
-                        sourceAccession: feat.sourceAccession
+                        sourceAccession: feat.sourceAccession,
+                        matchMethod: "protein_6frame_ungapped"
                     )
                     candidates.append(CandidateHit(feature: af, sStart0: sStart0))
                 }
