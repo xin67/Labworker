@@ -858,22 +858,36 @@ public enum HDRDonorEngine {
             }
             let rawLeftStart = cutAnchorLeft - defaultLeftArm
             let rawRightEnd = cutAnchorRight + defaultRightArm
-            if rawLeftStart > editStart0 || rawRightEnd < editEnd0InEdited {
-                leftArmStart0 = max(0, min(rawLeftStart, editStart0 - 15))
-                rightArmEnd0InEdited = min(editedChars.count, max(rawRightEnd, editEnd0InEdited + 15))
-                warnings.append(L10n.tr(
-                    "编辑位点超出 Richardson (2016) 切点锚定 36/91 nt 窗口，已自动扩展同源臂以覆盖编辑区及至少 15 bp 侧翼。",
-                    "Edit falls outside the Richardson (2016) cut-anchored 36/91 nt window; arm extended to span the edit plus >=15 bp flank."
-                ))
-            } else {
-                leftArmStart0 = max(0, rawLeftStart)
-                rightArmEnd0InEdited = min(editedChars.count, rawRightEnd)
-                if rawLeftStart < 0 || rawRightEnd > editedChars.count {
-                    warnings.append(L10n.tr(
-                        "参考序列在 DSB 切点侧翼长度不足，Richardson 36/91 同源臂已按边界自动截断。",
-                        "Reference flank around the DSB cut site is insufficient; Richardson 36/91 homology arm was truncated to sequence bounds."
-                    ))
+            var clampedLeft = max(0, rawLeftStart)
+            var clampedRight = min(editedChars.count, rawRightEnd)
+            var extendedForEdit = false
+            if rawLeftStart > editStart0 - 15 {
+                let targetLeft = max(0, editStart0 - 15)
+                if targetLeft < clampedLeft {
+                    clampedLeft = targetLeft
+                    extendedForEdit = true
                 }
+            }
+            if rawRightEnd < editEnd0InEdited + 15 {
+                let targetRight = min(editedChars.count, editEnd0InEdited + 15)
+                if targetRight > clampedRight {
+                    clampedRight = targetRight
+                    extendedForEdit = true
+                }
+            }
+            leftArmStart0 = clampedLeft
+            rightArmEnd0InEdited = clampedRight
+            if extendedForEdit {
+                warnings.append(L10n.tr(
+                    "编辑位点临近或超出 Richardson (2016) 切点锚定 36/91 nt 窗口边界，已自动扩展同源臂以确保编辑区两侧至少保留 15 bp 侧翼。",
+                    "Edit lies near or outside the Richardson (2016) cut-anchored 36/91 nt window; homology arm extended to guarantee >=15 bp flank on both sides of the edit."
+                ))
+            }
+            if rawLeftStart < 0 || rawRightEnd > editedChars.count {
+                warnings.append(L10n.tr(
+                    "参考序列在 DSB 切点侧翼长度不足，Richardson 36/91 同源臂已按边界自动截断。",
+                    "Reference flank around the DSB cut site is insufficient; Richardson 36/91 homology arm was truncated to sequence bounds."
+                ))
             }
         } else {
             leftArmStart0 = max(0, editStart0 - reqLeftArm)
@@ -1202,10 +1216,7 @@ public enum HDRDonorEngine {
         let donorSequence: String
         let donorStrandOrientation: String
         if request.donorFormat == .ssODN && request.asymmetricRichardsonSSODN {
-            let usesExactRichardson = !isCustomArmOverride || (
-                (strand == "+" && reqLeftArm == 36 && reqRightArm == 91) ||
-                (strand == "-" && reqLeftArm == 91 && reqRightArm == 36)
-            )
+            let usesExactRichardson = !isCustomArmOverride
             if strand == "+" {
                 donorSequence = BioSequence.reverseComplement(rawDonorForward)
                 if usesExactRichardson {

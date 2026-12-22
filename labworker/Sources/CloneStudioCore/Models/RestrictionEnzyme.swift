@@ -721,7 +721,7 @@ public final class RestrictionEnzymeDatabase: @unchecked Sendable {
     }
     
     /// 查询指定内切酶的 NEB Buffer 活性兼容数据
-    /// NEB / REBASE 验证的三档 Dam / Dcm / CpG 甲基化敏感档案表（共 61 酶：含 blocked / impaired / requires / 显式确认 insensitive）
+    /// NEB / REBASE 验证的三档 Dam / Dcm / CpG 甲基化敏感档案表（共 63 酶：含 blocked / impaired / requires / 显式确认 insensitive）
     public static let methylationProfileTable: [String: EnzymeMethylationProfile] = [
         // Dam 阻断（含核心或重叠 GATC）
         "clai":   EnzymeMethylationProfile(dam: .blocked,  dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0197: Dam blocked (overlapping), CpG blocked"),

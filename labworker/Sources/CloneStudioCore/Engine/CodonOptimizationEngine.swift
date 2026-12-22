@@ -1127,7 +1127,9 @@ public enum CodonOptimizationEngine {
                                 var cand = subV + internalLoopInit(tot) + min(3.0, 0.6 * Double(abs(k1 - k2)))
                                 if isAUGU(pt) { cand += 0.70 }
                                 if isAUGU(innerPT) { cand += 0.70 }
-                                if (k1 == 1 && k2 == 1) || (k1 >= 2 && k2 >= 2) {
+                                if k1 == 1 && k2 == 1 {
+                                    cand += internalFirstMismatchBonus(b[i + 1], b[j - 1])
+                                } else if k1 >= 2 && k2 >= 2 {
                                     cand += internalFirstMismatchBonus(b[i + 1], b[j - 1])
                                     cand += internalFirstMismatchBonus(b[nj + 1], b[ni - 1])
                                 }
