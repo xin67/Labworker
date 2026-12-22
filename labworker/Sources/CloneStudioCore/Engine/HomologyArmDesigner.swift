@@ -55,20 +55,42 @@ public struct HomologyArmDesigner {
 
     // MARK: - Gibson / In-Fusion 同源臂 Tm & 发夹检测与模板脱靶检查
 
-    /// 评估 Gibson / In-Fusion 同源臂重叠区退火 Tm (推荐 >= 48–50 ℃) 与强局部发夹阻塞风险
-    public static func evaluateHomologyOverlap(_ arm: String, label: String? = nil) -> OverlapCheckResult {
+    /// 评估 Gibson / In-Fusion 同源臂重叠区退火 Tm (推荐 48–68 ℃，统一采用 50 mM Na+ / 1.5 mM Mg2+ / 0.6 mM dNTP Owczarzy 2008 盐校正，与 Python MCP 100% 对齐) 与强局部发夹阻塞风险
+    public static func evaluateHomologyOverlap(
+        _ arm: String,
+        label: String? = nil,
+        naConcentration: Double = 50.0,
+        mgConcentration: Double = 1.5,
+        dntpConcentration: Double = 0.6,
+        primerConcNanoMolar: Double = 250.0,
+        saltCorrection: TmCalculator.SaltCorrectionMode = .owczarzy2008,
+        concentrationMode: TmCalculator.ConcentrationMode = .asymmetricExcess
+    ) -> OverlapCheckResult {
         let resolvedLabel = label ?? L10n.tr("同源臂", "Homology arm")
         let clean = BioSequence.clean(arm)
         guard clean.count >= 6 else {
             return OverlapCheckResult(sequence: clean, tm: 0.0, hairpinDG: 0.0, warning: nil)
         }
-        let tm = TmCalculator.calculate(sequence: clean).tm
+        let tm = TmCalculator.calculate(
+            sequence: clean,
+            naConcentration: naConcentration,
+            primerConcNanoMolar: primerConcNanoMolar,
+            mgConcentration: mgConcentration,
+            dntpConcentration: dntpConcentration,
+            saltCorrection: saltCorrection,
+            concentrationMode: concentrationMode
+        ).tm
         let hp = PrimerQualityEngine.calcHairpin(clean)
         var warns: [String] = []
         if tm < 48.0 {
             warns.append(L10n.tr(
                 "\(resolvedLabel) Tm (\(String(format: "%.1f", tm))℃) 低于 Gibson/In-Fusion 推荐下限 48℃，建议延长同源臂长度。",
                 "\(resolvedLabel) overlap Tm (\(String(format: "%.1f", tm)) °C) is below the 48 °C Gibson/In-Fusion recommendation; consider lengthening the arm."
+            ))
+        } else if tm > 68.0 {
+            warns.append(L10n.tr(
+                "\(resolvedLabel) Tm (\(String(format: "%.1f", tm))℃) 偏高 (>68℃)，易形成非特异错配，建议适当缩短同源臂。",
+                "\(resolvedLabel) overlap Tm (\(String(format: "%.1f", tm)) °C) is high (>68 °C), increasing mispriming risk; consider shortening the arm."
             ))
         }
         if hp.structureFound && hp.dg <= -4.0 {
