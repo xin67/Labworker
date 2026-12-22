@@ -77,7 +77,6 @@ def main(argv: list[str] | None = None) -> int:
             background_mode=args.bg_mode,
             effective_bit_depth=(args.bit_depth if args.bit_depth in (8, 12, 14, 16) else None),
             linearize_srgb=args.linearize_srgb,
-            uniform_row_roi=not args.no_uniform_row_roi,
         )
         updated = requantify_boxes(args.image, boxes, params=params, skew_angle=args.skew_angle)
         sys.stdout.write(

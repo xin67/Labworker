@@ -4218,6 +4218,14 @@ def tool_analyze_qpcr_ddct(args: dict) -> dict:
     melt_tolerance = float(args.get("melt_tolerance", 1.0))
     mult_comp = (args.get("multiple_comparison") or "holm").strip().lower()
 
+    def _norm_qpcr_key(val: str) -> str:
+        return " ".join(str(val or "").strip().split()).lower()
+
+    def _composite_sample_key(grp_str: str, sample_str: str) -> str:
+        gk_s = _norm_qpcr_key(grp_str)
+        sk_s = _norm_qpcr_key(sample_str)
+        return f"{gk_s}::{sk_s}" if gk_s else sk_s
+
     parsed_wells = []
     target_sample_tms = {}
     target_sample_cts = {}
@@ -4252,10 +4260,11 @@ def tool_analyze_qpcr_ddct(args: dict) -> dict:
         eff_val = _norm_eff(rec.get("efficiency"))
         w_type = _infer_qpcr_well_type(s, grp, task_raw, qty_val)
         if w_type == "sample":
+            gk_norm = _norm_qpcr_key(g)
             if ct_val is not None:
-                target_sample_cts.setdefault(g.lower(), []).append(ct_val)
+                target_sample_cts.setdefault(gk_norm, []).append(ct_val)
             if tm_val is not None:
-                target_sample_tms.setdefault(g.lower(), []).append(tm_val)
+                target_sample_tms.setdefault(gk_norm, []).append(tm_val)
         parsed_wells.append({
             "index": idx,
             "sample": s,
@@ -4288,14 +4297,6 @@ def tool_analyze_qpcr_ddct(args: dict) -> dict:
     std_pts_by_target = {}
     sample_groups_seen = {}
     sample_display_by_norm = {}
-
-    def _norm_qpcr_key(val: str) -> str:
-        return " ".join(str(val or "").strip().split()).lower()
-
-    def _composite_sample_key(grp_str: str, sample_str: str) -> str:
-        gk_s = _norm_qpcr_key(grp_str)
-        sk_s = _norm_qpcr_key(sample_str)
-        return f"{gk_s}::{sk_s}" if gk_s else sk_s
 
     for w in parsed_wells:
         s = w["sample"]
@@ -7450,13 +7451,12 @@ def _evaluate_methylation_status(
 
     blocked = set()
     impaired = set()
-    meth_active = bool(dam_methylated or dcm_methylated or cpg_methylated)
 
     if dam_lvl == "blocked" and dam_methylated and _hits("GATC", (1, 2)):
         blocked.add("Dam (GATC)")
     elif dam_lvl == "impaired" and dam_methylated and _hits("GATC", (1, 2)):
         impaired.add("Dam (GATC)")
-    elif dam_lvl == "requires" and meth_active and (not dam_methylated) and _hits("GATC", (1, 2)):
+    elif dam_lvl == "requires" and (not dam_methylated) and _hits("GATC", (1, 2)):
         blocked.add("Dam required (unmethylated GATC)")
 
     if dcm_lvl == "blocked" and dcm_methylated and (_hits("CCAGG", (1, 3)) or _hits("CCTGG", (1, 3))):
