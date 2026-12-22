@@ -10,7 +10,14 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageDraw
 
-from .detect import align_band_rows, detect_bands_in_lanes, detect_lanes
+from .detect import (
+    ROI_HORIZONTAL_CUTOFF_RATIO,
+    ROI_VERTICAL_CUTOFF_RATIO,
+    align_band_rows,
+    detect_bands_in_lanes,
+    detect_lanes,
+    unify_row_rois,
+)
 from .io import (
     detect_effective_bit_depth,
     ensure_dark_background,
@@ -25,6 +32,7 @@ from .preprocess import (
     detect_strip_roi,
     estimate_skew_angle,
     subtract_background,
+    subtract_background_with_meta,
 )
 from .quantify import quantify_bands
 
@@ -74,10 +82,12 @@ def analyze_array(
         effective_bit_depth=eff_bd,
     )
 
+    rb_robust_range: float | None = None
+    rb_downsample_factor: int = 1
     if cfg.background_mode == "localTrapezoid":
         corrected_signed = signal_img.copy()
     else:
-        corrected_signed, _ = subtract_background(
+        corrected_signed, _, rb_robust_range, rb_downsample_factor = subtract_background_with_meta(
             signal_img,
             radius=cfg.rolling_ball_radius,
             clip_negative=False,
@@ -107,6 +117,8 @@ def analyze_array(
     )
     raw_boxes = detect_bands_in_lanes(corrected_detect, lanes=lanes, params=cfg)
     aligned = align_band_rows(raw_boxes)
+    if cfg.uniform_row_roi:
+        aligned = unify_row_rois(aligned, lanes=lanes, img_shape=(h, w))
     bands = quantify_bands(
         raw_signal_img=signal_img,
         corrected_img=corrected_signed,
@@ -116,6 +128,15 @@ def analyze_array(
         background_mode=cfg.background_mode,
         saturation_ratio_threshold=cfg.saturation_ratio_threshold,
     )
+
+    if cfg.background_mode == "globalRollingBall" and cfg.rolling_ball_radius > 0 and bands:
+        max_band_w = max(b.width for b in bands)
+        max_band_h = max(b.height for b in bands)
+        max_band_span = max(max_band_w, max_band_h)
+        if cfg.rolling_ball_radius < max_band_span:
+            warnings.append(
+                f"Rolling-ball 半径 ({cfg.rolling_ball_radius} px) 小于最大条带跨度 ({max_band_span} px，宽 {max_band_w} × 高 {max_band_h})，宽条带净信号可能被过度扣除（约低估 10–20%），建议增大半径至 ≥ {max_band_span} px。"
+            )
 
     return AnalysisResult(
         image_path=str(image_path),
@@ -131,6 +152,11 @@ def analyze_array(
         lanes=tuple(lanes),
         bands=tuple(bands),
         params=cfg,
+        execution_engine="python-wbquant",
+        rolling_ball_robust_range=rb_robust_range,
+        rolling_ball_downsample_factor=rb_downsample_factor,
+        roi_vertical_cutoff_ratio=ROI_VERTICAL_CUTOFF_RATIO,
+        roi_horizontal_cutoff_ratio=ROI_HORIZONTAL_CUTOFF_RATIO,
     )
 
 

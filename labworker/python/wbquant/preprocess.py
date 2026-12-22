@@ -25,22 +25,24 @@ def _downsample_area_average(img: np.ndarray, factor: int) -> np.ndarray:
     return cropped.reshape(sh, factor, sw, factor).mean(axis=(1, 3))
 
 
-def subtract_background(
+def subtract_background_with_meta(
     img: np.ndarray,
     radius: int = 50,
     clip_negative: bool = False,
     intensity_range: float | None = None,
-) -> tuple[np.ndarray, np.ndarray]:
-    """使用真 2D 椭球面 Rolling-ball 算法（Sternberg 1983）扣除不均匀背景。
+) -> tuple[np.ndarray, np.ndarray, float | None, int]:
+    """使用 scikit-image `rolling_ball` / `ellipsoid_kernel` 扣除不均匀背景，并返回溯源元数据 (corrected, bg, robust_range, downsample_factor)。
 
-    空间半轴 r_xy = radius / factor，强度半轴 R_z = radius * (intensity_range / 255.0)
-    与降采样因子完全解耦，确保 [0,1] / 8-bit / 12-bit / 14-bit / 16-bit 及不同高度下曲率一致。
+    方法学说明：
+    - 动态范围缩放采用鲁棒分位跨度 P99.8 - P0.2（`robust_range`），将输入线性映射至 [0, 255] 等价量纲；
+    - 空间半轴 r_xy = radius / factor，强度半轴 R_z = radius * (robust_range / 255.0) 与降采样因子解耦；
+    - scikit-image `rolling_ball` 核高度约定与 Swift 原生 Sternberg/ImageJ 精确球形灰度开运算存在轻微差异，溯源中明确记录 `execution_engine="python-wbquant"`、robust_range 与降采样因子。
     """
     if radius <= 0:
         bg_med = float(np.median(img))
         bg = np.full_like(img, bg_med, dtype=np.float64)
         diff = img - bg
-        return (np.clip(diff, 0.0, None) if clip_negative else diff), bg
+        return (np.clip(diff, 0.0, None) if clip_negative else diff), bg, None, 1
 
     if ellipsoid_kernel is None or rolling_ball is None:
         raise ImportError("scikit-image is required for wbquant.preprocess.subtract_background")
@@ -89,6 +91,22 @@ def subtract_background(
     bg = bg_scaled / scale_to_255
     diff = img - bg
     corrected = np.clip(diff, 0.0, None) if clip_negative else diff
+    return corrected, bg, eff_range, factor
+
+
+def subtract_background(
+    img: np.ndarray,
+    radius: int = 50,
+    clip_negative: bool = False,
+    intensity_range: float | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """向后兼容封装：返回 (corrected, bg)。"""
+    corrected, bg, _, _ = subtract_background_with_meta(
+        img=img,
+        radius=radius,
+        clip_negative=clip_negative,
+        intensity_range=intensity_range,
+    )
     return corrected, bg
 
 
