@@ -105,8 +105,8 @@
         "p_adjusted": 0.00024935,
         "ddct_ci95_low": -2.413446,
         "ddct_ci95_high": -1.586554,
-        "fold_ci95_low": 3.003313,
-        "fold_ci95_high": 5.327452,
+        "fold_ci95_low": 3.003312,
+        "fold_ci95_high": 5.327451,
         "stat_note": "ok"
       },
       "tolerance": 0.0001,
@@ -208,6 +208,65 @@
       },
       "tolerance": 0.0001,
       "note": "伪重复阻断边界用例 (P02)：每组仅 1 个生物学样品 × 3 个技术复孔时禁止计算 p 值与 CI"
+    },
+    {
+      "id": "qpcr_p25_cross_group_duplicate_samples_3groups",
+      "input": {
+        "reference_gene": "GAPDH",
+        "control_group": "Control",
+        "control_sample": "S1",
+        "multiple_comparison": "holm",
+        "records": [
+          {"sample": "S1", "group": "Control", "gene": "GAPDH", "ct": 18.0},
+          {"sample": "S1", "group": "Control", "gene": "TP53", "ct": 23.0},
+          {"sample": "S2", "group": "Control", "gene": "GAPDH", "ct": 18.0},
+          {"sample": "S2", "group": "Control", "gene": "TP53", "ct": 23.2},
+          {"sample": "S3", "group": "Control", "gene": "GAPDH", "ct": 18.0},
+          {"sample": "S3", "group": "Control", "gene": "TP53", "ct": 22.8},
+          {"sample": "S1", "group": "TreatA", "gene": "GAPDH", "ct": 18.0},
+          {"sample": "S1", "group": "TreatA", "gene": "TP53", "ct": 21.0},
+          {"sample": "S2", "group": "TreatA", "gene": "GAPDH", "ct": 18.0},
+          {"sample": "S2", "group": "TreatA", "gene": "TP53", "ct": 21.1},
+          {"sample": "S3", "group": "TreatA", "gene": "GAPDH", "ct": 18.0},
+          {"sample": "S3", "group": "TreatA", "gene": "TP53", "ct": 20.9},
+          {"sample": "S1", "group": "TreatB", "gene": "GAPDH", "ct": 18.0},
+          {"sample": "S1", "group": "TreatB", "gene": "TP53", "ct": 24.0},
+          {"sample": "S2", "group": "TreatB", "gene": "GAPDH", "ct": 18.0},
+          {"sample": "S2", "group": "TreatB", "gene": "TP53", "ct": 24.3},
+          {"sample": "S3", "group": "TreatB", "gene": "GAPDH", "ct": 18.0},
+          {"sample": "S3", "group": "TreatB", "gene": "TP53", "ct": 23.7}
+        ]
+      },
+      "expected": {
+        "target_group": "TreatA",
+        "n_biological": 3,
+        "mean_dct": 3.0,
+        "p_value": 0.00065145,
+        "p_adjusted": 0.00130291,
+        "ddct_ci95_low": -2.41554,
+        "ddct_ci95_high": -1.58446,
+        "fold_ci95_low": 2.998955,
+        "fold_ci95_high": 5.335191,
+        "stat_note": "ok",
+        "expected_group_count": 3,
+        "expected_qc_flags": ["duplicateSampleAcrossGroups"],
+        "extra_group_checks": [
+          {
+            "target_group": "TreatB",
+            "n_biological": 3,
+            "mean_dct": 6.0,
+            "p_value": 0.01208752,
+            "p_adjusted": 0.01208752,
+            "ddct_ci95_low": 0.386705,
+            "ddct_ci95_high": 1.613295,
+            "fold_ci95_low": 0.326851,
+            "fold_ci95_high": 0.764874,
+            "stat_note": "ok"
+          }
+        ]
+      },
+      "tolerance": 0.0001,
+      "note": "P2-5 跨组同名样本回归 (Control/TreatA/TreatB 共享 S1–S3)：必须保留全部 3 组并触发非致命 duplicateSampleAcrossGroups 告警，scipy.stats.ttest_ind(equal_var=False) + Holm 独立核算"
     }
   ]
 }

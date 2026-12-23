@@ -132,19 +132,40 @@ def run_case(func_name: str, case: dict):
 
     elif func_name == "qpcr_ddct":
         out = mcp.tool_analyze_qpcr_ddct(inp)
-        target_grp = exp["target_group"]
-        grp = next((g for g in out["group_summaries"] if g["group"] == target_grp), None)
-        if grp is None:
-            raise AssertionError(f"{func_name}.{cid}: group '{target_grp}' not found")
-        assert_close(grp["n_biological"], exp["n_biological"], 0, f"{func_name}.{cid}.n_biological")
-        assert_close(grp["mean_dct"], exp["mean_dct"], tol, f"{func_name}.{cid}.mean_dct")
-        assert_close(grp["p_value"], exp["p_value"], tol, f"{func_name}.{cid}.p_value")
-        assert_close(grp["p_adjusted"], exp["p_adjusted"], tol, f"{func_name}.{cid}.p_adjusted")
-        assert_close(grp["ddct_ci95_low"], exp["ddct_ci95_low"], tol, f"{func_name}.{cid}.ddct_ci95_low")
-        assert_close(grp["ddct_ci95_high"], exp["ddct_ci95_high"], tol, f"{func_name}.{cid}.ddct_ci95_high")
-        assert_close(grp["fold_ci95_low"], exp["fold_ci95_low"], tol, f"{func_name}.{cid}.fold_ci95_low")
-        assert_close(grp["fold_ci95_high"], exp["fold_ci95_high"], tol, f"{func_name}.{cid}.fold_ci95_high")
-        assert_close(grp["stat_note"], exp["stat_note"], tol, f"{func_name}.{cid}.stat_note")
+        def _check_qpcr_group(expected_grp: dict, label_prefix: str):
+            target_grp = expected_grp["target_group"]
+            grp = next((g for g in out["group_summaries"] if g["group"] == target_grp), None)
+            if grp is None:
+                raise AssertionError(f"{label_prefix}: group '{target_grp}' not found in {[g['group'] for g in out['group_summaries']]}")
+            assert_close(grp["n_biological"], expected_grp["n_biological"], 0, f"{label_prefix}.n_biological")
+            assert_close(grp["mean_dct"], expected_grp["mean_dct"], tol, f"{label_prefix}.mean_dct")
+            assert_close(grp["p_value"], expected_grp["p_value"], tol, f"{label_prefix}.p_value")
+            assert_close(grp["p_adjusted"], expected_grp["p_adjusted"], tol, f"{label_prefix}.p_adjusted")
+            assert_close(grp["ddct_ci95_low"], expected_grp["ddct_ci95_low"], tol, f"{label_prefix}.ddct_ci95_low")
+            assert_close(grp["ddct_ci95_high"], expected_grp["ddct_ci95_high"], tol, f"{label_prefix}.ddct_ci95_high")
+            assert_close(grp["fold_ci95_low"], expected_grp["fold_ci95_low"], tol, f"{label_prefix}.fold_ci95_low")
+            assert_close(grp["fold_ci95_high"], expected_grp["fold_ci95_high"], tol, f"{label_prefix}.fold_ci95_high")
+            assert_close(grp["stat_note"], expected_grp["stat_note"], tol, f"{label_prefix}.stat_note")
+
+        _check_qpcr_group(exp, f"{func_name}.{cid}")
+        if "expected_group_count" in exp:
+            assert_close(len(out["group_summaries"]), exp["expected_group_count"], 0, f"{func_name}.{cid}.expected_group_count")
+        if "extra_group_checks" in exp:
+            for extra_g in exp["extra_group_checks"]:
+                _check_qpcr_group(extra_g, f"{func_name}.{cid}[{extra_g['target_group']}]")
+        if "expected_qc_flags" in exp:
+            seen_flags = set()
+            for item in out.get("qc_flags", []):
+                if isinstance(item, dict):
+                    for fl in item.get("flags", []):
+                        seen_flags.add(str(fl))
+                    if "flag" in item:
+                        seen_flags.add(str(item["flag"]))
+                else:
+                    seen_flags.add(str(item))
+            for req_flag in exp["expected_qc_flags"]:
+                if req_flag not in seen_flags:
+                    raise AssertionError(f"{func_name}.{cid}: expected QC flag '{req_flag}', got {sorted(seen_flags)}")
 
     elif func_name == "holm_adjust":
         adj = mcp._holm_adjust(inp["p_values"])
@@ -161,6 +182,12 @@ def run_case(func_name: str, case: dict):
         assert_close(out["hdr_percent"], exp["hdr_percent"], tol, f"{func_name}.{cid}.hdr_percent")
         assert_close(out["total_edited_percent"], exp["total_edited_percent"], tol, f"{func_name}.{cid}.total_edited_percent")
         assert_close(out["r_squared"], exp["r_squared"], tol, f"{func_name}.{cid}.r_squared")
+        if "r_squared_scaled_indel_percent" in out:
+            assert_close(out["r_squared_scaled_indel_percent"], exp["indel_percent"] * exp["r_squared"], max(tol, 1e-4), f"{func_name}.{cid}.r_squared_scaled_indel_percent")
+        if "r_squared_scaled_ko_score" in out:
+            assert_close(out["r_squared_scaled_ko_score"], exp["ko_score"] * exp["r_squared"], max(tol, 1e-4), f"{func_name}.{cid}.r_squared_scaled_ko_score")
+        if "model_assumptions" in out and not out["model_assumptions"]:
+            raise AssertionError(f"{func_name}.{cid}: model_assumptions must be non-empty")
         assert_close(out["warnings"], exp["warnings"], tol, f"{func_name}.{cid}.warnings")
 
     elif func_name == "plasmid_auto_annotation":
@@ -256,6 +283,15 @@ def run_case(func_name: str, case: dict):
             )
             assert_close(len(clean_s), exp["sequence_length_bp"], 0, f"{func_name}.{cid}.sequence_length_bp")
             assert_close(bands, exp["bands_bp"], 0, f"{func_name}.{cid}.bands_bp")
+        elif mode == "evaluate_overhangs":
+            enz_name = inp.get("enzyme_name", "BsaI")
+            ovs = inp.get("overhangs", [])
+            mat = mcp.load_neb_ligase_fidelity_from_sqlite(enzyme_name=enz_name)
+            ev = mcp.evaluate_golden_gate_overhangs(ovs, mat)
+            assert_close(ev["is_valid"], exp["is_valid"], 0, f"{func_name}.{cid}.is_valid")
+            assert_close(ev["assembly_fidelity"], exp["assembly_fidelity"], tol, f"{func_name}.{cid}.assembly_fidelity")
+            if "cross_mismatch_count" in exp:
+                assert_close(ev["cross_mismatch_count"], exp["cross_mismatch_count"], 0, f"{func_name}.{cid}.cross_mismatch_count")
         else:
             raise AssertionError(f"{func_name}.{cid}: unknown mode {mode}")
 

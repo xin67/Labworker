@@ -60,16 +60,16 @@
 | `Views/Components/DiagnosticDigestSheet.swift` | 诊断性限制性内切酶切鉴定推荐弹窗（支持目标构建与对照质粒区分单酶/双酶组合推荐、区分度评分、条带预估及一键联动 `凝胶分子量` 虚拟预测道） |
 | `Views/Components/SequenceHighlightText.swift` | 引物 5' 同源臂 / 3' 特异结合区分色高亮文本、`PrimerCardView` 引物卡片（含二级结构风险等级徽章、$\text{Mg}^{2+}$/dNTP 即时调节滑块与可展开碱基配对示意图）、`PrimerPairDimerSummaryBar` 对间异二聚体摘要条与 `PrimerPairQuickRenameBar` 成对重命名栏 |
 | `Views/Components/HistoryTreeView.swift` | 质粒构建谱系树与上下游特征坐标偏移对比视图 |
-| `Views/Components/HomologousPCRGelView.swift` | 质粒片段同源重组 PCR 扩增琼脂糖凝胶电泳模拟视图与独立放大窗（`0.8%–2.0%` 胶浓度调控、Marker 自动选档、条带共迁移诊断与防碰撞 `bp` 标签排版） |
-| `Views/Components/TargetScoreBadge.swift` | CRISPR sgRNA / RNAi shRNA 靶点评分胶囊徽章 |
+| `Views/Components/HomologousPCRGelView.swift` | 质粒片段同源重组 PCR 扩增琼脂糖凝胶电泳经验 Logistic 示意预览视图与独立放大窗（`0.8%–2.0%` 胶浓度调控、Marker 自动选档、条带共迁移诊断与防碰撞 `bp` 标签排版） |
+| `Views/Components/TargetScoreBadge.swift` | CRISPR sgRNA / RNAi shRNA 本地序列启发式预筛评分胶囊徽章 |
 | `Views/Cloning/EntryCloneView.swift` | pCE2 入门克隆引物设计视图 |
 | `Views/Cloning/SingleFragmentCloneView.swift` | 单片段同源重组引物设计视图（支持按载体特征、按已有引物对、按真实酶切位点、按自定义坐标四维定位） |
 | `Views/Cloning/MultiFragmentCloneView.swift` | 多片段无缝拼接组装引物设计视图（内置模式切换：Gibson / In-Fusion 同源重组与 Type IIS Golden Gate 模式，支持各片段独立载入供体 `.dna` 截取特征与 3n 阅读框联动核验） |
-| `Views/Cloning/GoldenGatePanelView.swift` | Type IIS Golden Gate (`BsaI` / `BsmBI` / `BbsI` / `SapI`) 2–6 片段零交叉错配接头规划、NEB T4 保真度矩阵评分、内切位点同义 Domestication 及组装引物导出子工作台 |
+| `Views/Cloning/GoldenGatePanelView.swift` | Type IIS Golden Gate (`BsaI` / `BsmBI` / `BbsI` / `SapI`；`Esp3I` 近似借用 `BsmBI-v2`) 2–6 片段贪心 + 1-Swap + 确定性模拟退火接头启发式规划、Pryor 2020 NEB T4 保真度矩阵评分、内切位点同义 Domestication 及组装引物导出子工作台 |
 | `Views/Cloning/FragmentDeletionView.swift` | 质粒大片段删除与敲除引物设计视图 |
-| `Views/Cloning/SangerVerificationView.swift` | Sanger 测序 (`.ab1` / `.abi` / `.seq`) 四色荧光峰图可视化、变异胶囊定位跳转、环状质粒双向比对验证、内置 **CRISPR 编辑效率 (ICE 反卷积)** 及 **全质粒 Nanopore / 多 Sanger 拼接** 统一入口视图 |
+| `Views/Cloning/SangerVerificationView.swift` | Sanger 测序 (`.ab1` / `.abi` / `.seq`) 四色荧光峰图可视化、变异胶囊定位跳转、环状质粒双向比对验证、内置 **CRISPR 编辑效率（受 TIDE/ICE 启发的 NNLS + 稀疏重拟合反卷积）** 及 **全质粒 Nanopore / 多 Sanger 拼接** 统一入口视图 |
 | `Views/Cloning/WholePlasmidVerifyPanelView.swift` | 全质粒 Nanopore (`.fasta` / `.fastq`) 环状 Origin 自动旋转对齐、SV/SNP/Indel 检测与多 Sanger 双向拼接 Contig (FASTA/FASTQ 导出) 面板 |
-| `Views/Cloning/CRISPRDeconvolutionPanelView.swift` | 基于 `Accelerate vDSP` Lawson-Hanson NNLS 的 CRISPR 编辑池 Sanger `.ab1` 峰图反卷积面板（`-20..+20 bp` Indel 分布条形图、KO Score、HDR%、拟合优度 $R^2$ 与内置示例验证） |
+| `Views/Cloning/CRISPRDeconvolutionPanelView.swift` | 基于 `Accelerate vDSP` 受 TIDE/ICE 启发的 Lawson-Hanson NNLS + 稀疏重拟合 CRISPR 编辑池 Sanger `.ab1` 峰图反卷积面板（移码分布条形图、原始与 $R^2$ 校正版 Indel%/KO Score、HDR%、拟合优度 $R^2$ 与内置示例验证） |
 | `Views/Mutagenesis/MutationView.swift` | 定点突变引物设计与交互式密码子/氨基酸点选突变视图 |
 | `Views/Pool/PlasmidPoolView.swift` | 本地质粒池纯粹管理视图（支持 `.dna`/`.gb`/`.json`/`.jsonld` 批量建库、离线 FASTA 自动注释、`鉴定酶切` 诊断弹窗、多格式导出、特征/酶切位点检视与构建谱系树） |
 | `Views/Pool/OnlineDatabaseFetchSheet.swift` | NCBI GenBank/RefSeq、Addgene ID、RCSB PDB/mmCIF、UniProt/AlphaFold 在线数据库直连拉取面板（含质粒库在线入库弹窗） |
@@ -80,11 +80,11 @@
 | `Views/Compare/TargetOnlineComparePanels.swift` | 嵌入式多源在线靶点对比辅助面板（`SgRNAOnlineComparePanel` 三源并发比对与 `ShRNABroadGPPComparePanel` Broad GPP Public Portal 比对） |
 | `Views/Calculator/RestructureCalculatorView.swift` | 生物计算器工作台（含克隆与经典 0.03 pmol 摩尔比配液、DNA 换算、蛋白质换算与生理生化公式四大分页外壳） |
 | `Views/Calculator/LabBioCalculatorsView.swift` | DNA 换算（dsDNA / ssDNA / Linear / OD260）、蛋白质换算（摩尔互算 / DNA 编码容量）与生理生化公式（摩尔配制 / C1V1=C2V2 稀释 / 温度转换）视图及原生矢量公式卡 |
-| `Views/Tools/SequenceToolsView.swift` | 序列反向互补、GC 含量与 SantaLucia 近邻热力学 Tm 计算，及密码子多宿主多约束优化统一切换视图 |
-| `Views/Tools/CodonOptimizationPanelView.swift` | 五宿主密码子优化（Human/Mouse/E. coli/Yeast/Insect）与合成商多约束避让面板（CAI、50 bp 滑窗 GC `Swift Charts`、酶切/同聚物/串联重复/5' 发夹检测与送入单片段克隆） |
+| `Views/Tools/SequenceToolsView.swift` | 序列反向互补、GC 含量与 SantaLucia 2004 / Owczarzy 2008 近邻热力学 Tm 计算（透明切换 `asymmetricExcess` 与 `equimolar` 浓度口径），及五宿主 Kazusa 密码子优化统一切换视图 |
+| `Views/Tools/CodonOptimizationPanelView.swift` | 五宿主 Kazusa + 精选 HEG 密码子优化（Human/Mouse/E. coli/Yeast/Insect）与合成商多约束避让面板（CAI、50 bp 滑窗 GC `Swift Charts`、酶切/同聚物/串联重复/Turner 2004 5' 发夹 DP 检测与送入单片段克隆） |
 | `Views/BenchTools/PlateDesignerView.swift` | 微孔板（6～384 孔）可视化点选涂刷、随机种子排布、CSV/qPCR 导出及酶标仪定量拟合切换视图 |
 | `Views/BenchTools/PlateReaderAssayView.swift` | 酶标仪定量与非线性曲线拟合工作台（8×12 矩阵解析配对、BCA 定量 + WB 上样配方、ELISA 4PL/5PL、IC50 Hill 与 CCK-8/MTT 活力 ANOVA 检验） |
-| `Views/BenchTools/QPCRAnalysisView.swift` | qPCR $\Delta\Delta C_t$ 相对定量、标准曲线拟合、反应孔 QC 质控、RDML 导入/导出、MIQE 合规检查表与 `Swift Charts` 显著性柱状图/热图视图 |
+| `Views/BenchTools/QPCRAnalysisView.swift` | qPCR $\Delta\Delta C_t$ 相对定量、标准曲线拟合、反应孔 QC 质控、RDML 导入/导出、8 项自动化 MIQE 合规子集检查表与 `Swift Charts` 显著性柱状图/热图视图 |
 | `Views/BenchTools/WesternBlotView.swift` | Western Blot 16-bit 自动圈定、明场 Marker 混叠、Rolling-ball 背景扣除、可拖拽条带框、1D 峰剖面与内参归一化统计视图 |
 | `Views/BenchTools/GelFigureEditorView.swift` | 凝胶电泳分子量回归拟合、Marker 标准品标尺与多模块（质粒酶切/单多片段克隆/入门克隆/片段删除/定点突变/自定义条带）虚拟电泳对照叠加视图；采用左栏三卡（标曲/预测/明细）与右栏画布单一职责分区、L/S 两档控件对齐、非写死宽度的响应式画布及 `.allowedDynamicRange(.standard)` 胶图 SDR 隔离 |
 | `Views/BenchTools/ProteinWorkbenchView.swift` | 极简声明式窗口响应式蛋白质工作台：Canvas 极速与离线 **Mol* 3D 全原子视窗 (`MolstarWebView`)**、本地 `vina`/`smina`/`gnina`/`boltz` 对接与共折叠桥接、SPICE 五维指标、对齐 `DockFlowLab` 的 LIGSITE 共识融合盒与经验启发式 (`empirical_heuristic`) 突变 ΔΔG 扫描视图 |
@@ -112,32 +112,32 @@
 
 ### 3.3 算法引擎 (`Engine/`)
 - `Engine/HomologyArmDesigner.swift`：同源重组、多片段拼接、定点突变与大片段敲除引物设计核心引擎。
-- `Engine/TmCalculator.swift`：SantaLucia 1998 近邻热力学模型解链温度（Tm）与 GC 含量计算器。
-- `Engine/PrimerQualityEngine.swift`：参考 `primer3-py` 的寡核苷酸二级结构（发夹 `calcHairpin`、自二聚体 `calcHomodimer`、异二聚体 `calcDimer`）热力学 $\Delta G$ / $T_m$ 解算、$\text{Mg}^{2+}$/dNTP 二价盐校正、风险分级与 ASCII 碱基配对示意图渲染引擎。
+- `Engine/TmCalculator.swift`：SantaLucia & Hicks (2004) / Owczarzy (2004/2008) 最近邻热力学模型解链温度（Tm）与 GC 含量计算器（支持 `asymmetricExcess` SnapGene 默认与 `equimolar` $C_T/4$ 口径）。
+- `Engine/PrimerQualityEngine.swift`：自包含 SantaLucia & Hicks (2004) Zuker–Stiegler DP 寡核苷酸二级结构（发夹 `calcHairpin`、自二聚体 `calcHomodimer`、异二聚体 `calcDimer`）热力学 $\Delta G$ / $T_m$ 解算（相对排序与 `primer3-py` 一致）、$\text{Mg}^{2+}$/dNTP 二价盐校正、风险分级与 ASCII 碱基配对示意图渲染引擎。
 - `Engine/SangerAlignmentEngine.swift`：原生 Applied Biosystems ABIF (`.ab1` / `.abi`) 四色荧光毛细管电泳峰图解析、Phred 质量窗口修剪、杂合双峰检测与环状质粒双向带状 DP 比对验证引擎。
 - `Engine/SangerBatchEngine.swift`：Sanger 批量测序验证与克隆分组合并看板引擎（三级参考质粒自动匹配、正则引物后缀剥离、正反向双端环状覆盖并集计算、并发限流 `withTaskGroup` 与 `batch_summary.csv` + `.run.json` 溯源导出）。
-- `Engine/CRISPRDeconvolutionEngine.swift`：Synthego ICE 风格 Sanger 编辑池四色荧光峰值矩阵解卷积引擎（基于 Apple 原生 Accelerate `vDSP` 实现 Lawson-Hanson Active-Set NNLS 非负最小二乘求解器，计算 `-20..+20 bp` 移码分布、Indel%、KO Score、HDR% 与拟合优度 $R^2$）。
-- `Engine/PlasmidAnnotationEngine.swift`：纯本地离线未知质粒 FASTA 自动注释引擎（读取 `Libraries.sqlite` 中 `plasmid_features` 元件库，支持正反双链扫描、环形质粒跨零点 Origin 拼接匹配、30%–90% 历史克隆残留片段 Fragment 标记及 `SnapGeneFeature` 转换）。
-- `Engine/GoldenGateEngine.swift`：Type IIS Golden Gate 组装引擎（`BsaI` / `BsmBI` / `BbsI` / `SapI`），基于 `Libraries.sqlite` NEB T4 4-bp 保真度矩阵实现 2–6 片段无交叉错配接头自动分配与编码区同义密码子内源位点抹除 (Domestication)。
+- `Engine/CRISPRDeconvolutionEngine.swift`：受 TIDE/ICE 启发的 Sanger 编辑池四色荧光峰值矩阵反卷积引擎（基于 Apple 原生 Accelerate `vDSP` 实现 Lawson-Hanson Active-Set NNLS + `<1%` 稀疏重拟合，非精确 ICE LASSO；双报原始与 $R^2$ 校正版 Indel%/KO Score、HDR% 与拟合优度 $R^2$）。
+- `Engine/PlasmidAnnotationEngine.swift`：纯本地离线未知质粒 FASTA 自动注释引擎（读取 `Libraries.sqlite` 中 `plasmid_features` 元件库，支持正反双链扫描、环形质粒跨零点 Origin 拼接匹配、30%–90% 残留片段 Fragment 标记、6 框无空位蛋白种子预筛及 `SnapGeneFeature` 转换）。
+- `Engine/GoldenGateEngine.swift`：Type IIS Golden Gate 组装引擎（`BsaI` / `BsmBI` / `BbsI` / `SapI`；`Esp3I` 近似借用 `BsmBI-v2` S2 矩阵），基于 `Libraries.sqlite` Pryor 2020 NEB T4 实测保真度矩阵与受 NEB DAD 启发的贪心 + 1-Swap + 确定性模拟退火启发式实现 2–6 片段接头规划与编码区同义密码子内源位点抹除 (Domestication)。
 - `Engine/DiagnosticDigestEngine.swift`：正/阴性克隆最佳鉴定酶推荐引擎，遍历可用单/双内切酶组合并筛选 0.8%–2.0% 琼脂糖凝胶上条带数为 2–4 条且迁移位移与分辨率差异最显著的 Top 3 方案。
-- `Engine/HDRDonorEngine.swift`：CRISPR Knock-in HDR Donor 自动设计引擎（生成 ssODN `60 nt` / dsDNA 质粒 `600 bp` 左右同源臂模板，自动识别 CDS 编码区并利用密码子简并性引入同义 PAM/Seed 阻断突变防 Cas9 二次切割且保证氨基酸 100% 守恒，支持可选同义 RFLP 位点构建/消除及同源臂外侧 Out-Out PCR 分型引物自动生成）。
+- `Engine/HDRDonorEngine.swift`：CRISPR Knock-in HDR Donor 自动设计引擎（生成 Richardson 36/91 切点锚定 ssODN 或 dsDNA 质粒同源臂模板，自动识别 CDS 编码区并利用密码子简并性引入同义 PAM/Seed 阻断突变防 Cas9 二次切割且保证氨基酸 100% 守恒，支持可选同义 RFLP 位点构建/消除及同源臂外侧 Out-Out PCR 分型引物自动生成）。
 - `Engine/DualEngineCoordinator.swift`：本地离线引擎与在线 API 双引擎智能协同调度器。
-- `Engine/CRISPRDesigner.swift` & `SgRNAScoringEngine.swift`：sgRNA 引物构建与靶点评分引擎。
-- `Engine/ShRNADesigner.swift` & `ShRNAScoringEngine.swift`：shRNA 发夹引物构建与靶点评分引擎。
+- `Engine/CRISPRDesigner.swift` & `SgRNAScoringEngine.swift`：sgRNA 引物构建与本地序列启发式预筛引擎（GC、二级结构、Poly-T 与位置特征，不含全基因组脱靶与机器学习模型）。
+- `Engine/ShRNADesigner.swift` & `ShRNAScoringEngine.swift`：shRNA 发夹引物构建与本地序列启发式预筛引擎。
 - `Engine/DNAMolarCalculator.swift`：重组体系 DNA 最适投入量（ng / pmol）与经典 0.03 pmol 载体-片段摩尔比连接计算引擎。
 - `Engine/LabBioCalculatorsEngine.swift`：生物科研全能换算内核（dsDNA/ssDNA/Linear DNA/OD260 核酸定量、蛋白质摩尔互算与 DNA 编码容量、摩尔溶液配制、$C_1V_1=C_2V_2$ 稀释度与 °F/°C/K 温标转换及自适应精度格式化）。
 - `Engine/PlateLayoutEngine.swift`：微孔板确定性随机排布（Mulberry32）、正交连通冲突核验、CSV/TSV 样品解析导出及全局微孔板共享状态中心 `PlateLayoutStore`。
 - `Engine/PlateReaderAssayEngine.swift`：酶标仪 8×12 矩阵解析、`PlateLayoutStore` 同步配对、BCA 线性/二次拟合与 WB 上样体积配方、多起点 Levenberg-Marquardt 4PL/5PL/IC50 非线性回归，及 CCK-8 Welch/Holm + 单因素方差分析 (One-Way ANOVA) 引擎。
 - `Engine/QPCRAnalysisEngine.swift`：qPCR $\Delta\Delta C_t$ 相对定量、多内参几何平均、标准曲线最小二乘回归、反应孔 QC 质控与 Welch's t-test 显著性检验引擎（委托仪器格式自动识别）。
-- `Engine/QPCRInstrumentAndRDMLEngine.swift`：Thermo QuantStudio/StepOne、Bio-Rad CFX Maestro、Roche LightCycler 480 与 Agilent MxPro/AriaMx 导表自动嗅探解析，`.rdml` ZIP/XML 双向读写，及 8 项 MIQE 合规自动评估与 Markdown 报告引擎。
-- `Engine/CodonOptimizationEngine.swift`：五宿主 Kazusa 密码子表 CAI 计算、IUPAC 酶切与定制基序屏蔽、50 bp 滑窗 GC 剖面、同聚物/串联重复扫雷、5' 发夹 ΔG 协同优化与多轮确定性密码子约束求解引擎。
+- `Engine/QPCRInstrumentAndRDMLEngine.swift`：Thermo QuantStudio/StepOne、Bio-Rad CFX Maestro、Roche LightCycler 480 与 Agilent MxPro/AriaMx 导表自动嗅探解析，`.rdml` ZIP/XML 双向读写，及 8 项自动化 MIQE 合规子集评估与 Markdown 报告引擎。
+- `Engine/CodonOptimizationEngine.swift`：五宿主 Kazusa 密码子表 + 精选 HEG 覆盖 CAI 计算、IUPAC 酶切与定制基序屏蔽、50 bp 滑窗 GC 剖面、同聚物/串联重复扫雷、Turner 2004 5'-mRNA Zuker–Stiegler 发夹 DP 优化与多轮确定性密码子约束求解引擎。
 - `Engine/PlasmidSequencingAssemblyEngine.swift`：FASTQ/FASTA (Phred+33) 解析、多条 Sanger 读段 Phred 加权参考拼接 Contig（双链覆盖、Consensus FASTA/FASTQ 导出）及全质粒 Nanopore k-mer 环状 Origin 自动旋转与 SNP/Indel/SV（倒位、串联重复、大片段缺失/插入）检测引擎。
 - `Engine/SequenceFormatEngine.swift`：纯 Swift 双向 GenBank (`.gb`/`.gbk`) 解析导出、OpenCloning JSON 图结构与 SBOL3 JSON-LD 双向格式互转引擎。
 - `Engine/BioImageProcessor.swift`：生物图像底层处理引擎（RGBA/灰度平面提取、高斯滤波、Otsu 大津法分割、积分图自适应局部均值二值化、形态学开闭运算、一维灰度投影峰值检测、OME-TIFF 物理像素尺寸解析及 WB/凝胶实验示范图生成器）。
 - `Engine/WesternBlotEngine.swift`：融合 `WBStudio` 的 16-bit 无损读取、显影增强、同批次曝光配对、有效膜条定位（Active Strip ROI）、Rolling-ball 背景扣除、高斯加权剖面四边收紧框、内参归一化与分组 Welch's t 检验双引擎。
-- `Engine/GelAnalysisEngine.swift`：凝胶电泳泳道/条带寻峰、Marker 对数分子量回归拟合（$\log_{10}(\text{size}) = a\cdot y + b$）、多模块（质粒酶切/同源重组/片段删除/定点突变/自定义条带）虚拟电泳预测泳道生成、多泳道不重叠排布、Marker 切换自动重算及 `AnalysisRun` v2 (`.run.json` + 质粒关联索引) 溯源导出引擎。
-- `Engine/HomologousPCRGelSimulator.swift`：质粒片段同源重组 PCR 扩增琼脂糖凝胶电泳模拟引擎（`0.8%–2.0%` 孔径筛分迁移模型、单片段/多片段/片段删除/入门克隆扩增子推演、自动 DNA Marker 匹配与条带共迁移分辨率告警）。
-- `Engine/ProteinBiophysicsEngine.swift`：蛋白质理化性质（分子量、等电点 pI、消光系数、GRAVY 疏水剖面）、PDB 与完整 `mmCIF` (`_atom_site`) 三维结构解析（first_model、altLoc/H/水过滤与配体共识）、Ramachandran 二面角、Cα 接触图、结合口袋探测与明确标注 `empirical_heuristic` 的点突变 ΔΔG 经验初筛引擎。
+- `Engine/GelAnalysisEngine.swift`：凝胶电泳泳道/条带寻峰、Marker 对数分子量回归拟合（$\log_{10}(\text{size}) = a\cdot y + b$）与 PCHIP 单调样条插值、多模块虚拟电泳预测泳道生成、多泳道不重叠排布、Marker 切换自动重算及 `AnalysisRun` v2 (`.run.json` + 质粒关联索引) 溯源导出引擎。
+- `Engine/HomologousPCRGelSimulator.swift`：质粒片段同源重组 PCR 扩增琼脂糖凝胶电泳经验 Logistic 示意预览引擎（`0.8%–2.0%` 未标定孔径筛分经验曲线、单片段/多片段/片段删除/入门克隆扩增子推演、自动 DNA Marker 匹配与条带共迁移分辨率告警）。
+- `Engine/ProteinBiophysicsEngine.swift`：蛋白质理化性质（分子量、等电点 pI、消光系数、GRAVY 疏水剖面、不稳定指数；不含 N-end rule 半衰期）、PDB 与完整 `mmCIF` (`_atom_site`) 三维结构解析（first_model、altLoc/H/水过滤与配体共识）、Ramachandran 二面角、Cα 接触图、结合口袋探测与明确标注 `empirical_heuristic` 的点突变 ΔΔG 经验初筛引擎（非 FoldX/Rosetta）。
 - `Engine/ProteinDockingBridgeEngine.swift`：本地 `vina` / `smina` / `gnina` / `boltz` / `obabel` CLI 动态探测、`PDBQT -> PDB` 清洗转换、多 Pose 对接结果与 CNN 打分解析、本地分子对接与 Boltz YAML/Confidence 执行桥接引擎。
 - `Engine/OrderTemplateEngine.swift`：IDT Bulk / Twist Bioscience / GenScript / Eurofins / BGI 国际合成批量模板预设、名称合规性清洗、`CustomOrderTemplateSpec` 自定义 JSON 列映射与持久化存储引擎。
 
@@ -173,4 +173,4 @@
 - `Tests/CloneStudioVerify/main.swift`：`CloneStudioVerify` 靶点入口，用于对引物设计、Tm 计算、`.dna` 解析、几何排版与实验台算法（含 `Samples/WB/gapdh_*.tif` 真实 16-bit 样本）执行回归校验。
 - `Tests/vectors/*.json`：Swift (`CloneStudioCore`) 与 Python (`clonestudio_mcp_server.py`) 跨语言共享黄金测试向量集（`tm_santalucia.json`、`reverse_complement.json`、`primer_thermo_dg.json`、`protein_pi_ddg.json`、`qpcr_ddct.json`、`holm_adjust.json`、`crispr_deconv_golden.json`、`plasmid_auto_annotation.json`、`golden_gate_and_digest.json`、`crispr_hdr_donor.json`）。
 - `Tests/vectors/run_python_vectors.py`：Python 端共享测试向量执行器与防篡改校验脚本（支持 `--tamper-check`）。
-- `Tests/vectors/generate/generate_vectors.py`：基于 `primer3` / `scipy` / SantaLucia 1998 黄金真值的测试向量一次性生成脚本。
+- `Tests/vectors/generate/generate_vectors.py`：基于独立解析公式 / 文献真值与跨语言一致性规范维护共享测试向量 JSON（保留 `oracle` 元数据与全量用例）的离线生成脚本。

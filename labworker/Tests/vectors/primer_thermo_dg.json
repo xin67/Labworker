@@ -31,13 +31,13 @@
       },
       "expected": {
         "structure_found": true,
-        "dg": -1.49,
+        "dg": -1.34,
         "dh": -26.4,
-        "ds": -80.31,
-        "tm": 55.6
+        "ds": -80.79,
+        "tm": 53.6
       },
       "tolerance": 0.05,
-      "note": "SantaLucia & Hicks (2004) + Zuker-Stiegler DP calc_hairpin('GCGAATTCGC', mv=50, dv=1.5, dntp=0.6)"
+      "note": "SantaLucia & Hicks (2004) Table 4 (tetraloop dG37=3.5 kcal/mol -> dS=-11.28) + Zuker-Stiegler DP calc_hairpin('GCGAATTCGC', mv=50, dv=1.5, dntp=0.6)"
     },
     {
       "id": "thermo_homodimer_gcgaattcgc_std",
@@ -158,13 +158,13 @@
       },
       "expected": {
         "structure_found": true,
-        "dg": -7.38,
+        "dg": -7.23,
         "dh": -79.2,
-        "ds": -231.56,
-        "tm": 68.9
+        "ds": -232.04,
+        "tm": 68.2
       },
       "tolerance": 0.05,
-      "note": "Batch 3 凸环 DP 扩展验证：1-bp 凸环 (A bulge + TTTT 四环 + CGCG/GCGC 双茎段) Zuker-Stiegler 发夹折叠"
+      "note": "Batch 3 凸环 DP + SantaLucia & Hicks (2004) Table 4 环熵验证：1-bp 凸环 (A bulge + TTTT 四环 + CGCG/GCGC 双茎段)"
     },
     {
       "id": "thermo_heterodimer_dna_tmm1_gg_cg",
@@ -180,13 +180,55 @@
       },
       "expected": {
         "structure_found": true,
-        "dg": -8.45,
-        "dh": -75.7,
+        "dg": -8.65,
+        "dh": -75.9,
         "ds": -216.83,
-        "tm": 26.1
+        "tm": 26.9
       },
       "tolerance": 0.05,
-      "note": "SantaLucia & Peyret (2001) DNA_TMM1 GG/CG (-6.7 kcal/mol, -19.2 cal/K/mol) 末端错配异二聚体精确校验"
+      "note": "Primer3 tstack2.dh / SantaLucia & Peyret (2001) WO 01/94611 DNA_TMM1 GG/CG (-6.9 kcal/mol, -19.2 cal/K/mol) 末端错配异二聚体精确校验"
+    },
+    {
+      "id": "thermo_p23_homodimer_6nt_bulge_tandem",
+      "input": {
+        "kind": "homodimer",
+        "seq1": "CGCGCGAAAAAACGATCGCGCGCG",
+        "mv_conc": 50.0,
+        "dv_conc": 1.5,
+        "dntp_conc": 0.6,
+        "dna_conc": 50.0,
+        "temp_c": 37.0
+      },
+      "expected": {
+        "structure_found": true,
+        "dg": -17.24,
+        "dh": -147.4,
+        "ds": -419.65,
+        "tm": 52.2
+      },
+      "tolerance": 0.05,
+      "note": "P2-3 独立解析公式核算：含 6-nt 凸环串联重复引物同二聚体（3 茎段 + 2×6-nt 凸环 dG37=3.5 -> dH=-147.4, dS=-419.65, dG=-17.24；旧 1..4 截断仅 -12.74）"
+    },
+    {
+      "id": "thermo_p23_homodimer_4x4_internal_loop",
+      "input": {
+        "kind": "homodimer",
+        "seq1": "GCGCGCGCAAAAGCGCGCGC",
+        "mv_conc": 50.0,
+        "dv_conc": 1.5,
+        "dntp_conc": 0.6,
+        "dna_conc": 50.0,
+        "temp_c": 37.0
+      },
+      "expected": {
+        "structure_found": true,
+        "dg": -22.51,
+        "dh": -150.4,
+        "ds": -412.36,
+        "tm": 64.2
+      },
+      "tolerance": 0.05,
+      "note": "P2-3 独立解析公式核算：含 4×4 内环引物同二聚体（双 8-bp GC 茎 + 4×4 内环 dG37=4.8 + 2×CA/GA TMM1 -> dH=-150.4, dS=-412.36, dG=-22.51；旧 3×3 截断仅 -13.83）"
     }
   ]
 }
