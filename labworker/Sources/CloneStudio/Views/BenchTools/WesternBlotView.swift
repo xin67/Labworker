@@ -1102,6 +1102,26 @@ public struct WesternBlotView: View {
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .fill((rec.allBandsLinear ? Color.teal : Color.orange).opacity(0.12))
                         )
+
+                        HStack(spacing: 6) {
+                            StudioMetricBadge(
+                                label: L10n.tr("未饱和线性", "Unsaturated Linearity"),
+                                value: rec.allEvaluatedBandsLinear ? L10n.tr("通过", "Pass") : L10n.tr("存在非线性", "Non-linear"),
+                                color: rec.allEvaluatedBandsLinear ? .teal : .red
+                            )
+                            StudioMetricBadge(
+                                label: L10n.tr("最长曝光饱和", "Max-Exp Saturation"),
+                                value: rec.anyBandSaturatedInMaxExposure ? L10n.tr("有饱和", "Saturated") : L10n.tr("无饱和", "None"),
+                                color: rec.anyBandSaturatedInMaxExposure ? .orange : .teal
+                            )
+                            if rec.skippedBandCount > 0 {
+                                StudioMetricBadge(
+                                    label: L10n.tr("未评估跳过", "Skipped Bands"),
+                                    value: "\(rec.skippedBandCount)",
+                                    color: .orange
+                                )
+                            }
+                        }
                         
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 125, maximum: 190))], spacing: 6) {
                             ForEach(rec.bandLinearities) { bl in

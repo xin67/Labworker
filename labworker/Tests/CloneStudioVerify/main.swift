@@ -6538,8 +6538,45 @@ func runTest70AuditRepairsRegression() throws {
     let sg20Chrom = String(dcWTSeq.dropFirst(15).prefix(20))
     let wtAB1_9f = SangerAlignmentEngine.generateSyntheticAB1Data(sequence: dcWTSeq, sampleName: "WT_9f.ab1", simulateNoisyEnds: false)
     let wtRec9f = SangerAlignmentEngine.parseData(wtAB1_9f, filePath: "WT_9f.ab1")
-    let chromRes9f = CRISPRDeconvolutionEngine.deconvolveChromatograms(wt: wtRec9f, edited: wtRec9f, sgRNASequence: sg20Chrom, requestedWindowBp: 120)
-    assert(abs(chromRes9f.wtPercent - 100.0) < 0.5 && chromRes9f.rSquared > 0.99, "Chromatogram entry must subtract baseline exactly once and recover ~100% WT (got wt=\(chromRes9f.wtPercent), R2=\(chromRes9f.rSquared))")
+    // Place +1bp shifted secondary peaks across the entire downstream window so >20% of positions have secondary peaks:
+    // double baseline subtraction would chop off secondary peaks, while single subtraction matches subtractBaseline:false identically.
+    let dcChars9f = Array(dcWTSeq)
+    let cutPos9f = 32 // sgStart(15) + 20 - 3
+    var dblPeaks9f: [Int: Character] = [:]
+    for i in cutPos9f..<(dcChars9f.count - 1) {
+        let shiftBase = (i == cutPos9f) ? Character("G") : dcChars9f[i - 1]
+        if shiftBase != dcChars9f[i] {
+            dblPeaks9f[i + 1] = shiftBase
+        }
+    }
+    let edMixAB1_9f = SangerAlignmentEngine.generateSyntheticAB1Data(
+        sequence: dcWTSeq,
+        sampleName: "ED_Mix_9f.ab1",
+        doublePeakAt1Based: dblPeaks9f,
+        simulateNoisyEnds: false
+    )
+    let edMixRec9f = SangerAlignmentEngine.parseData(edMixAB1_9f, filePath: "ED_Mix_9f.ab1")
+    let chromRes9f = CRISPRDeconvolutionEngine.deconvolveChromatograms(wt: wtRec9f, edited: edMixRec9f, sgRNASequence: sg20Chrom, requestedWindowBp: 120)
+    // Independently extract + single-subtract once and call deconvolvePeakMatrices(subtractBaseline: false)
+    let wtRawMat9f = wtRec9f.calledPeaks.map { pk -> [Double] in
+        let t = pk.traceIndex
+        return [Double(wtRec9f.traceA[t]), Double(wtRec9f.traceC[t]), Double(wtRec9f.traceG[t]), Double(wtRec9f.traceT[t])]
+    }
+    let edRawMat9f = edMixRec9f.calledPeaks.map { pk -> [Double] in
+        let t = pk.traceIndex
+        return [Double(edMixRec9f.traceA[t]), Double(edMixRec9f.traceC[t]), Double(edMixRec9f.traceG[t]), Double(edMixRec9f.traceT[t])]
+    }
+    let wtSingleSub9f = CRISPRDeconvolutionEngine.subtractChannelBaselines(wtRawMat9f)
+    let edSingleSub9f = CRISPRDeconvolutionEngine.subtractChannelBaselines(edRawMat9f)
+    let matSingleRes9f = CRISPRDeconvolutionEngine.deconvolvePeakMatrices(
+        wtPeaksACGT: wtSingleSub9f,
+        editedWindowPeaksACGT: Array(edSingleSub9f[cutPos9f..<min(edSingleSub9f.count, cutPos9f + 120)]),
+        cutIndex0Based: cutPos9f,
+        requestedWindowBp: 120,
+        subtractBaseline: false
+    )
+    assert(abs(chromRes9f.wtPercent - matSingleRes9f.wtPercent) < 1e-6 && abs(chromRes9f.indelPercent - matSingleRes9f.indelPercent) < 1e-6, "Chromatogram entry must match single-subtracted matrix entry identically (no double baseline subtraction): chrom=(\(chromRes9f.wtPercent), \(chromRes9f.indelPercent)) vs single=(\(matSingleRes9f.wtPercent), \(matSingleRes9f.indelPercent))")
+    assert(chromRes9f.indelPercent > 15.0 && chromRes9f.wtPercent > 40.0, "Mixed +1bp double-peak chromatogram must detect both WT and indel components (got wt=\(chromRes9f.wtPercent), indel=\(chromRes9f.indelPercent))")
 
     pass("Audit repairs regression suite passed (P2-1..P2-6, P3-1/2/3/6/8/9/10, Kazusa 7108 Insect table, 3-tier methylation, WB exposure linearity & qPCR StdCurve gate).")
 }
