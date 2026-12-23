@@ -13,15 +13,20 @@ package_app_bundle() {
     local MACOS_DIR="$APP_DIR/Contents/MacOS"
     local RESOURCES_DIR="$APP_DIR/Contents/Resources"
 
-    echo "📦 Packaging macOS App Bundle: $APP_DIR..."
+    echo "📦 Packaging slimmed macOS 26+ App Bundle: $APP_DIR..."
+    rm -rf "$APP_DIR"
     mkdir -p "$MACOS_DIR"
     mkdir -p "$RESOURCES_DIR"
 
     cp -f "$DIR/.build/release/CloneStudio" "$MACOS_DIR/CloneStudio"
     chmod +x "$MACOS_DIR/CloneStudio"
 
-    # 保持 minos=14.0（兼容 macOS 14/15），同时将 LC_BUILD_VERSION.sdk 对齐当前原生 macOS SDK 版本（如 27.2），
-    # 避免 SwiftPM 在 macOS 14 最低部署目标下将 sdk 误写为 14.0 从而丢失 macOS 26/27 原生 Liquid Glass、红绿灯与状态栏模糊特性。
+    # 瘦身：剥离本地私有符号表（保留全局符号用于崩溃堆栈定位）
+    if command -v strip >/dev/null 2>&1; then
+        strip -x "$MACOS_DIR/CloneStudio" 2>/dev/null || true
+    fi
+
+    # 保持 minos=26.0（macOS 26+ 原生 Liquid Glass），同时将 LC_BUILD_VERSION.sdk 对齐当前原生 macOS SDK 版本
     local SDK_VER
     SDK_VER="$(xcrun --show-sdk-version 2>/dev/null || true)"
     if command -v vtool >/dev/null 2>&1 && [[ "$SDK_VER" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
@@ -29,7 +34,7 @@ package_app_bundle() {
         BUILD_INFO="$(vtool -show-build "$MACOS_DIR/CloneStudio" 2>/dev/null || true)"
         MINOS_VER="$(printf '%s\n' "$BUILD_INFO" | awk '$1 == "minos" { print $2; exit }')"
         LD_VER="$(printf '%s\n' "$BUILD_INFO" | awk '$1 == "tool" && $2 == "LD" { getline; if ($1 == "version") print $2; exit }')"
-        MINOS_VER="${MINOS_VER:-14.0}"
+        MINOS_VER="${MINOS_VER:-26.0}"
         if [ -n "$LD_VER" ]; then
             vtool -set-build-version macos "$MINOS_VER" "$SDK_VER" -tool ld "$LD_VER" -replace -output "$MACOS_DIR/CloneStudio" "$MACOS_DIR/CloneStudio"
         else
@@ -44,7 +49,8 @@ package_app_bundle() {
         fi
     fi
 
-    for icon_file in "AppIcon.icns" "AppIcon_Light.icns" "AppIcon_Dark.icns" "AppIcon_1024.png" "AppIcon_Light_1024.png" "AppIcon_Dark_1024.png" "StatusBarIcon.png" "StatusBarIcon@2x.png"; do
+    # 瘦身：仅打包运行时所需的 .icns 与状态栏模板图标（1024px PNG 仅作 Assets.car 编译源文件，无需冗余打入 .app）
+    for icon_file in "AppIcon.icns" "AppIcon_Light.icns" "AppIcon_Dark.icns" "StatusBarIcon.png" "StatusBarIcon@2x.png"; do
         if [ -f "$DIR/Sources/CloneStudioCore/Resources/$icon_file" ]; then
             cp -f "$DIR/Sources/CloneStudioCore/Resources/$icon_file" "$RESOURCES_DIR/"
         fi
@@ -104,9 +110,7 @@ package_app_bundle() {
         fi
     done
 
-    if [ -d "$DIR/.build/release/CloneStudio_CloneStudioCore.bundle" ]; then
-        cp -Rf "$DIR/.build/release/CloneStudio_CloneStudioCore.bundle" "$RESOURCES_DIR/"
-    fi
+    # 瘦身：CloneStudioResourceLocator 优先直接读取 Contents/Resources，不再重复拷贝 SwiftPM CloneStudio_CloneStudioCore.bundle（避免 55MB 资源双倍冗余）
 
     local GIT_COMMIT
     GIT_COMMIT=$(git -C "$DIR" rev-parse --short HEAD 2>/dev/null || echo "unknown")
@@ -140,7 +144,7 @@ ${ICON_NAME_PLIST_BLOCK}    <key>CFBundleIdentifier</key>
     <key>LWGitCommit</key>
     <string>$GIT_COMMIT</string>
     <key>LSMinimumSystemVersion</key>
-    <string>14.0</string>
+    <string>26.0</string>
     <key>CFBundleLocalizations</key>
     <array>
         <string>zh-Hans</string>

@@ -10,8 +10,8 @@
 **简体中文**（当前） &nbsp;|&nbsp; [**English (`README.md`)**](README.md)
 
 [![Version](https://img.shields.io/badge/Release-v20261216-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/xin67/Labworker/releases/tag/v20261216)
-[![macOS](https://img.shields.io/badge/macOS-14.0%2B%20Sonoma%20%7C%20Liquid%20Glass-1D1D1F?style=for-the-badge)](https://github.com/xin67/Labworker/releases/tag/v20261216)
-[![Swift](https://img.shields.io/badge/Swift-6.0%2B%20%7C%20Zero%203rd--Party%20Deps-F05138?style=for-the-badge&logo=swift&logoColor=white)](#-架构设计与协同工作流)
+[![macOS](https://img.shields.io/badge/macOS-26.0%2B%20Tahoe%20%7C%20Liquid%20Glass-1D1D1F?style=for-the-badge)](https://github.com/xin67/Labworker/releases/tag/v20261216)
+[![Swift](https://img.shields.io/badge/Swift-6.2%2B%20%7C%20Zero%203rd--Party%20Deps-F05138?style=for-the-badge&logo=swift&logoColor=white)](#-架构设计与协同工作流)
 [![MCP](https://img.shields.io/badge/MCP%20Tools-23%20Ready-30D158?style=for-the-badge)](#-ai-智能体协同)
 [![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-D93F0B?style=for-the-badge)](LICENSE)
 [![Commercial Use](https://img.shields.io/badge/Commercial%20Use-Prohibited-E5484D?style=for-the-badge)](#-许可协议与禁止商用声明)
@@ -31,19 +31,22 @@
 > [!WARNING]
 > **非商用许可限制（Non-Commercial Only）**：本项目采用 [**PolyForm Noncommercial License 1.0.0**](LICENSE)（SPDX: `PolyForm-Noncommercial-1.0.0`）发布，**仅允许个人学习、教育教学与非营利性学术科研使用，严禁任何形式的商业用途**。如需商业授权，请通过 [GitHub Issues](https://github.com/xin67/Labworker/issues) 联系。
 
+> [!NOTE]
+> **系统支持策略说明**：**`v20261216`（commit `f0fdfc2`）为最后一个支持 `macOS 14 (Sonoma)` 与 `macOS 15 (Sequoia)` 的版本。** 后续 `main` 分支所有迭代将仅支持 **`macOS 26.0 (Tahoe)` 及以上**，全面采用原生 Liquid Glass 与 Swift 6.2+ 构建。
+
 ## ✨ 为什么选择 Labworker？
 
-- **🎨 原生 macOS 14.0+ 跨版本体验（macOS 26/27 Liquid Glass 渐进增强）**：纯 SwiftUI + AppKit 构建，兼容 `macOS 14.0 (Sonoma)` 至最新系统；在 macOS 26+ 自动启用原生 Liquid Glass 液态玻璃折射，在 macOS 14/15 平滑回退原生系统材质；支持将 `.dna`、`.ab1`、`.tif`、`.pdb` 等文件从 Finder 直接拖入或右键打开自动跳转对应模块。
+- **🎨 原生 macOS 26.0+ (Tahoe) 纯净 Liquid Glass 体验**：纯 SwiftUI + AppKit（Swift 6.2+）构建，专为 `macOS 26.0 (Tahoe)` 及以上系统打造，原生支持 Liquid Glass 液态玻璃折射、统一工具栏与 Icon Composer 动态图标，彻底移除旧系统兼容分支与冗余体积；支持将 `.dna`、`.ab1`、`.tif`、`.pdb` 等文件从 Finder 直接拖入或右键打开自动跳转对应模块。
 - **⚡️ 零第三方 Swift 依赖 · 本地硬件加速**：底层完全依托 Apple 原生 `Accelerate/vDSP`、`SQLite3` 与本地计算引擎离线运行——**实验序列与原始图像无需离开本机**。
 - **🔬 口径透明的湿实验热力学与统计引擎**：内置 SantaLucia & Hicks (2004) 最近邻 $T_m$（支持透明切换 SnapGene/PCR 非对称过量默认与 Primer3 等摩尔 $C_T/4$ 浓度口径，及 SantaLucia 2004 / Owczarzy 2008 盐校正）、自研 SantaLucia 2004 Zuker–Stiegler 二级结构 $\Delta G$ DP、Rolling-Ball 背景扣减、Welch's *t*-test 及 Holm–Bonferroni 多重检验校正。
 - **🤖 开箱即用的 AI MCP 双端协同**：随包内置 `clonestudio_mcp_server.py`（**23** 个工具），可直接接入 Claude Desktop、Cursor、Windsurf、Antigravity 等 AI 客户端，实现自动化引物设计、测序 QC 与工作台联动同步。
 
 ---
 
-## 🆕 v20261216 最新进展
+## 🆕 v20261216 最新进展（最后支持 macOS 14–15 的版本）
 
-- **🪟 原生 macOS 窗口架构、Apple HIG 交互与渐进式 Liquid Glass**：主工作区全面迁移至官方 `NavigationSplitView` + `.windowToolbarStyle(.unified)` 统一工具栏与 `List(selection:)` 可折叠侧边栏，内置原生快捷键（`⌃⌘S` 显隐侧边栏、`⌘F` 聚焦模块搜索）及 macOS 26+ 渐进滚动边缘模糊（`scrollEdgeEffectStyle`）；在质粒池、订购中心、系统设置与突变模块中统一接入破坏性操作确认弹窗（`confirmationDialog`）、`StudioEmptyStateView` 空状态视图、VoiceOver 无障碍标签与 `StudioRadius` 圆角体系，学术双语词典扩充至 **2,640** 项。
-- **🎨 macOS 26+ 原生 Icon Composer (`Assets.car`) 浅/深色动态应用图标**：新增由 GitHub Actions `macos-26` Xcode 26+ `actool` 预编译的 Icon Composer `.icon` 资产包（`labworker/Resources/Precompiled/Assets.car`），原生支持浅色（`Aqua`）与深色（`DarkAqua`）`IconImageStack` 动态分层渲染，在 macOS 14/15 平滑回退 `AppIcon.icns`。
+- **🪟 原生 macOS 窗口架构、Apple HIG 交互与原生 Liquid Glass**：主工作区全面迁移至官方 `NavigationSplitView` + `.windowToolbarStyle(.unified)` 统一工具栏与 `List(selection:)` 可折叠侧边栏，内置原生快捷键（`⌃⌘S` 显隐侧边栏、`⌘F` 聚焦模块搜索）及 macOS 26+ 滚动边缘模糊（`scrollEdgeEffectStyle`）；在质粒池、订购中心、系统设置与突变模块中统一接入破坏性操作确认弹窗（`confirmationDialog`）、`StudioEmptyStateView` 空状态视图、VoiceOver 无障碍标签与 `StudioRadius` 圆角体系，学术双语词典扩充至 **2,640** 项。
+- **🎨 macOS 26+ 原生 Icon Composer (`Assets.car`) 浅/深色动态应用图标**：新增由 GitHub Actions `macos-26` Xcode 26+ `actool` 预编译的 Icon Composer `.icon` 资产包（`labworker/Resources/Precompiled/Assets.car`），原生支持浅色（`Aqua`）与深色（`DarkAqua`）`IconImageStack` 动态分层渲染（`v20261216` / `f0fdfc2` 为最后保留 macOS 14/15 兼容的发布版，后续 `main` 构建已全面瘦身并仅支持 `macOS 26.0+`）。
 - **⚡️ SwiftUI 渲染与高频查询性能优化**：基础控件全面改由轻量级 `StudioAppearanceSnapshot` Environment 值传播外观状态，消除订阅全局 `AppState` 导致的无关重绘风暴；新增 `PrimerCardThermoCache` 引物热力学渲染缓存、`AnalysisRunIndexStore` 文件元数据缓存、`L10n` 预编译动态正则规则缓存及 `PlasmidPoolItem` 抗性标签缓存。
 
 <details>
@@ -206,7 +209,7 @@ flowchart LR
     end
 
     subgraph Surfaces["🖥️ 交互与自动化双端面"]
-        S1["macOS 14+ / Liquid Glass App\n5 大分类 · 18 个功能模块 · 中英双语"]
+        S1["macOS 26+ 原生 Liquid Glass App\n5 大分类 · 18 个功能模块 · 中英双语"]
         S2["Python MCP Server\n23 大自动化工具 · 双向同步通道"]
     end
 
@@ -235,7 +238,7 @@ flowchart LR
 | **基因编辑与靶点 (2)** | `sgRNA 设计` / `shRNA 设计` | 基于 `Libraries.sqlite`（hg38/mm39）本地序列启发式预筛 + 内嵌在线对比（sgRNA 集成 **VBC-Score + UCSC CRISPOR + CHOPCHOP** 三源共识 + **HDR Knock-in 供体与 Out-Out 引物设计**；shRNA 集成 **Broad GPP Public Portal** 官方 TRC 克隆核验），自动生成带粘性末端的配对引物 |
 | **电泳与图像定量 (2)** | `WB 灰度定量` / `凝胶分子量` | 原生 16-bit TIFF 滚球扣背景与显著性柱状图、PCHIP / Ladder $\log_{10}(\text{MW})$ 回归与经验 Logistic 示意虚拟电泳对照（质粒酶切与**智能推荐鉴定酶切**/单多片段克隆/入门克隆/片段删除/定点突变/自定义条带） |
 | **定量与蛋白工具 (5)** | `微孔板设计` / `qPCR 定量` / `蛋白工作台` / `生物计算器` / `序列与 Tm` | 96/384 孔防边缘排布与 **酶标仪曲线拟合 (BCA / 4PL-5PL / IC50 / CCK-8 ANOVA)**、四仪器 qPCR + **`.rdml`** + **8 项自动化 MIQE 合规子集检查**、Canvas 骨架 + **离线 `Mol*` 全原子 3D + 本地 `vina`/`smina`/`gnina`/`boltz` 对接回放** + **完整 `mmCIF`** + **RCSB/AlphaFold 在线拉取** + `empirical_heuristic` 点突变 $\Delta\Delta G$ 初筛（非 FoldX/Rosetta）；全能计算器；**五宿主 Kazusa + 精选 HEG 密码子优化**与 SantaLucia 2004 $T_m$ / Zuker–Stiegler $\Delta G$ DP 速算 |
-| **合成订购与设置 (2)** | `订购中心` / `系统设置` | 擎科 / 生工 / **IDT / Twist / GenScript / Eurofins / BGI** 与 **自定义 JSON 列映射** `.xlsx`/`.csv` 导出、批量写回 `.dna`、MCP 服务一键注入与 macOS 14.0+ / Liquid Glass 定制 |
+| **合成订购与设置 (2)** | `订购中心` / `系统设置` | 擎科 / 生工 / **IDT / Twist / GenScript / Eurofins / BGI** 与 **自定义 JSON 列映射** `.xlsx`/`.csv` 导出、批量写回 `.dna`、MCP 服务一键注入与 macOS 26.0+ 原生 Liquid Glass 定制 |
 
 ---
 
@@ -274,7 +277,7 @@ flowchart LR
 
 ## 🔧 安装与源码构建
 
-系统要求：**`macOS 14.0 (Sonoma)` 及以上**（Apple Silicon 原生优化；macOS 26/27 自动启用原生 Liquid Glass，macOS 14–15 平滑回退系统材质）。因本项目免费开源且未购买付费 Apple 开发者账号进行商业公证，提供以下 **4 种零成本安装方式** 帮助首次安装免受 Gatekeeper 拦截：
+系统要求：**`macOS 26.0 (Tahoe)` 及以上**（Apple Silicon 原生优化，Swift 6.2+ 与原生 Liquid Glass；`macOS 14 (Sonoma)` / `macOS 15 (Sequoia)` 用户请下载最后兼容版 **`v20261216`** / commit `f0fdfc2`）。因本项目免费开源且未购买付费 Apple 开发者账号进行商业公证，提供以下 **4 种零成本安装方式** 帮助首次安装免受 Gatekeeper 拦截：
 
 ### 方式 A：Homebrew 自托管 Cask 一键安装（自动清除隔离属性）
 

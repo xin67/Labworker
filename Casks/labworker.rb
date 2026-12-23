@@ -8,7 +8,7 @@ cask "labworker" do
   desc "Offline-first macOS molecular cloning, CRISPR, and gel electrophoresis workstation"
   homepage "https://github.com/xin67/Labworker"
 
-  depends_on macos: ">= :sonoma"
+  depends_on macos: ">= :tahoe"
 
   app "Labworker.app"
 

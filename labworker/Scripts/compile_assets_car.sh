@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-# 使用 Xcode 26+ 的 actool 将 Labworker 浅色/深色原生图层编译为支持 macOS 26/27 Liquid Glass
-# 动态外观切换（Light / Dark / Tinted）与 macOS 14/15 兼容回退的 Assets.car。
+# 使用 Xcode 26+ 的 actool 将 Labworker 浅色/深色原生图层编译为支持 macOS 26+ Liquid Glass
+# 动态外观切换（Light / Dark / Tinted）的原生 Assets.car。
 # 默认输出路径：labworker/Resources/Precompiled/Assets.car
 # 可在 GitHub Actions macos-26 Runner（workflow_dispatch）或安装了 Xcode 26+ 的本机运行。
 
@@ -357,7 +357,7 @@ echo "🔨 Compiling AppIcon.icon -> Assets.car via Xcode 26+ xcrun actool..."
 xcrun actool \
     --compile "$COMPILE_OUT_DIR" \
     --platform macosx \
-    --minimum-deployment-target 14.0 \
+    --minimum-deployment-target 26.0 \
     --target-device mac \
     --app-icon AppIcon \
     --output-partial-info-plist "$TMP_DIR/partial-info.plist" \

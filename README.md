@@ -10,8 +10,8 @@
 **English** (Current) &nbsp;|&nbsp; [**简体中文 (`README_ZH.md`)**](README_ZH.md)
 
 [![Version](https://img.shields.io/badge/Release-v20261216-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/xin67/Labworker/releases/tag/v20261216)
-[![macOS](https://img.shields.io/badge/macOS-14.0%2B%20Sonoma%20%7C%20Liquid%20Glass-1D1D1F?style=for-the-badge)](https://github.com/xin67/Labworker/releases/tag/v20261216)
-[![Swift](https://img.shields.io/badge/Swift-6.0%2B%20%7C%20Zero%203rd--Party%20Deps-F05138?style=for-the-badge&logo=swift&logoColor=white)](#-architecture--collaborative-workflow)
+[![macOS](https://img.shields.io/badge/macOS-26.0%2B%20Tahoe%20%7C%20Liquid%20Glass-1D1D1F?style=for-the-badge)](https://github.com/xin67/Labworker/releases/tag/v20261216)
+[![Swift](https://img.shields.io/badge/Swift-6.2%2B%20%7C%20Zero%203rd--Party%20Deps-F05138?style=for-the-badge&logo=swift&logoColor=white)](#-architecture--collaborative-workflow)
 [![MCP](https://img.shields.io/badge/MCP%20Tools-23%20Ready-30D158?style=for-the-badge)](#-ai-agent-integration-mcp)
 [![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-D93F0B?style=for-the-badge)](LICENSE)
 [![Commercial Use](https://img.shields.io/badge/Commercial%20Use-Prohibited-E5484D?style=for-the-badge)](#-license--non-commercial-use-only)
@@ -31,19 +31,22 @@
 > [!WARNING]
 > **Non-Commercial Only**: This project is licensed under the [**PolyForm Noncommercial License 1.0.0**](LICENSE) (SPDX: `PolyForm-Noncommercial-1.0.0`). **Personal study, academic research, and non-profit educational use are permitted; any commercial use is strictly prohibited.** For commercial licensing inquiries, please contact the maintainers via [GitHub Issues](https://github.com/xin67/Labworker/issues).
 
+> [!NOTE]
+> **Platform Support Policy**: **`v20261216` (commit `f0fdfc2`) is the final release supporting `macOS 14 (Sonoma)` and `macOS 15 (Sequoia)`.** All subsequent iterations on `main` target **`macOS 26.0 (Tahoe)` and later** exclusively with native Liquid Glass and Swift 6.2+.
+
 ## ✨ Why Labworker?
 
-- **🎨 Native macOS 14.0+ Experience with Progressive Liquid Glass (macOS 26/27)**: Built in pure SwiftUI + AppKit supporting `macOS 14.0 (Sonoma)` and later—automatically enabling native Liquid Glass refraction on macOS 26+ while gracefully falling back to native system materials on macOS 14/15. Drag-and-drop or double-click `.dna`, `.ab1`, `.tif`, or `.pdb` files directly from Finder to jump straight into the corresponding module.
+- **🎨 Native macOS 26.0+ (Tahoe) Experience with Pure Liquid Glass**: Built in pure SwiftUI + AppKit (Swift 6.2+) exclusively for `macOS 26.0 (Tahoe)` and later—delivering native Liquid Glass refraction, unified toolbar chrome, and Icon Composer dynamic icons without legacy fallback overhead. Drag-and-drop or double-click `.dna`, `.ab1`, `.tif`, or `.pdb` files directly from Finder to jump straight into the corresponding module.
 - **⚡️ Zero 3rd-Party Swift Dependencies · Offline Hardware Acceleration**: Runs 100% locally atop Apple `Accelerate/vDSP`, `SQLite3`, and native computational engines—**your experimental sequences and raw images never leave your Mac**.
 - **🔬 Transparent Wet-Lab Thermodynamics & Biostatistics**: Implements SantaLucia & Hicks (2004) nearest-neighbor $T_m$ (selectable `asymmetricExcess` SnapGene/PCR default vs `equimolar` $C_T/4$ Primer3 convention, and SantaLucia 2004 vs Owczarzy 2008 salt correction), self-contained SantaLucia 2004 Zuker–Stiegler secondary-structure $\Delta G$ DP, Rolling-Ball background subtraction, Welch's *t*-test, and Holm–Bonferroni multiple-comparison adjustment.
 - **🤖 Built-In AI Agent MCP Co-Pilot**: Bundles `clonestudio_mcp_server.py` (**23** structured tools) for out-of-the-box integration with Claude Desktop, Cursor, Windsurf, Antigravity, and Codex CLI, complete with bidirectional GUI canvas synchronization.
 
 ---
 
-## 🆕 What's New in v20261216
+## 🆕 What's New in v20261216 (Final macOS 14–15 Release)
 
-- **🪟 Native macOS Shell, Apple HIG Controls & Progressive Liquid Glass**: Migrated the main window shell to native `NavigationSplitView` + `.windowToolbarStyle(.unified)` with a collapsible `List(selection:)` sidebar, native shortcuts (`⌃⌘S` toggle sidebar, `⌘F` focus module search), and progressive macOS 26+ `scrollEdgeEffectStyle` blur; standardized destructive confirmation dialogs, `StudioEmptyStateView` placeholders, VoiceOver accessibility labels, unified `StudioRadius` corner tokens, and **2,640** academic bilingual terms in `en_translations.json`.
-- **🎨 Native macOS 26+ Icon Composer (`Assets.car`) Light & Dark Dynamic App Icon**: Added a precompiled Icon Composer `.icon` Asset Catalog (`labworker/Resources/Precompiled/Assets.car`) compiled via GitHub Actions `macos-26` Xcode 26+ `actool` with native Light (`Aqua`) and Dark (`DarkAqua`) `IconImageStack` layers and seamless `AppIcon.icns` fallback on macOS 14/15.
+- **🪟 Native macOS Shell, Apple HIG Controls & Native Liquid Glass**: Migrated the main window shell to native `NavigationSplitView` + `.windowToolbarStyle(.unified)` with a collapsible `List(selection:)` sidebar, native shortcuts (`⌃⌘S` toggle sidebar, `⌘F` focus module search), and macOS 26+ `scrollEdgeEffectStyle` blur; standardized destructive confirmation dialogs, `StudioEmptyStateView` placeholders, VoiceOver accessibility labels, unified `StudioRadius` corner tokens, and **2,640** academic bilingual terms in `en_translations.json`.
+- **🎨 Native macOS 26+ Icon Composer (`Assets.car`) Light & Dark Dynamic App Icon**: Added a precompiled Icon Composer `.icon` Asset Catalog (`labworker/Resources/Precompiled/Assets.car`) compiled via GitHub Actions `macos-26` Xcode 26+ `actool` with native Light (`Aqua`) and Dark (`DarkAqua`) `IconImageStack` layers (`v20261216` / `f0fdfc2` was the final build retaining `macOS 14/15` compatibility; subsequent `main` builds are slimmed and target `macOS 26.0+` exclusively).
 - **⚡️ SwiftUI Rendering & Lookup Performance Upgrades**: Replaced broad global `AppState` observation on base UI controls with a lightweight `StudioAppearanceSnapshot` Environment value to prevent redraw storms, and introduced thread-safe caches across `PrimerCardThermoCache`, `AnalysisRunIndexStore`, precompiled `L10n` dynamic localization rules, and `PlasmidPoolItem` resistance lookups.
 
 <details>
@@ -206,7 +209,7 @@ flowchart LR
     end
 
     subgraph Surfaces["🖥️ Dual Interactive &amp; Automation Surfaces"]
-        S1["macOS 14+ / Liquid Glass App\n5 Categories · 18 Modules · Bilingual"]
+        S1["macOS 26+ Native Liquid Glass App\n5 Categories · 18 Modules · Bilingual"]
         S2["Python MCP Server\n23 Automation Tools · Live GUI Sync"]
     end
 
@@ -235,7 +238,7 @@ flowchart LR
 | **Gene Editing & Targeting (2)** | `sgRNA Design` / `shRNA Design` | `Libraries.sqlite` (`hg38`/`mm39`) offline sequence-heuristic pre-screen + embedded online consensus (**VBC-Score + UCSC CRISPOR + CHOPCHOP** + **CRISPR HDR knock-in donor & Out-Out PCR**; **Broad GPP Public Portal** TRC shRNA verification) with sticky-end oligo generation |
 | **Gel & BioImage Quantification (2)** | `WB Quantification` / `Gel MW Sizing` | Native 16-bit TIFF Rolling-Ball subtraction & statistical bar charts; PCHIP / $\log_{10}(\text{MW})$ sizing + empirical logistic preview virtual electrophoresis (digest, diagnostic digest, cloning, deletion, mutagenesis & custom bands) |
 | **Assays & Protein Workbench (5)** | `Plate Designer` / `qPCR Analysis` / `Protein Workbench` / `Bio Calculator` / `Sequence & Tm` | 6–384 edge-avoiding layouts + **plate reader curve fitting (BCA / 4PL–5PL / IC50 / CCK-8 ANOVA)**; 4-instrument qPCR + **`.rdml`** + **8-item automated MIQE compliance subset**; Cα + **offline `Mol*` all-atom 3D + local `vina`/`smina`/`gnina`/`boltz` bridge** + **full `mmCIF`** + **RCSB/AlphaFold fetch** + `empirical_heuristic` $\Delta\Delta G$ screening (not FoldX/Rosetta); 4-in-1 bio calculator; **5-host Kazusa + curated HEG codon optimizer** & SantaLucia 2004 $T_m$ / Zuker–Stiegler $\Delta G$ DP |
-| **Synthesis Orders & Settings (2)** | `Order Center` / `Settings` | Export `.xlsx`/`.csv` orders for Tsingke / Sangon / **IDT / Twist / GenScript / Eurofins / BGI** & **custom JSON column mapping**, write primers back to `.dna`, 1-click MCP client setup, live bilingual UI & macOS 14.0+ / Liquid Glass theming |
+| **Synthesis Orders & Settings (2)** | `Order Center` / `Settings` | Export `.xlsx`/`.csv` orders for Tsingke / Sangon / **IDT / Twist / GenScript / Eurofins / BGI** & **custom JSON column mapping**, write primers back to `.dna`, 1-click MCP client setup, live bilingual UI & macOS 26.0+ native Liquid Glass theming |
 
 ---
 
@@ -274,7 +277,7 @@ Add the following entry to your AI client's MCP configuration file (e.g., `mcp_c
 
 ## 🔧 Installation & Building from Source
 
-System requirements: **`macOS 14.0 (Sonoma)` or later** (Apple Silicon native; automatic Liquid Glass on macOS 26/27, smooth native material fallback on macOS 14–15). Because this open-source project is ad-hoc signed without a paid Apple Developer ID notarization, four zero-cost installation options are provided to bypass Gatekeeper cleanly on first launch:
+System requirements: **`macOS 26.0 (Tahoe)` or later** (Apple Silicon native, Swift 6.2+ & native Liquid Glass; users on `macOS 14 (Sonoma)` or `macOS 15 (Sequoia)` should install the final legacy release **`v20261216`** / commit `f0fdfc2`). Because this open-source project is ad-hoc signed without a paid Apple Developer ID notarization, four zero-cost installation options are provided to bypass Gatekeeper cleanly on first launch:
 
 ### Option A: Self-Hosted Homebrew Cask (Auto-Removes Quarantine)
 

@@ -66,8 +66,9 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
 fi
 
 MACOS_MAJOR="$(sw_vers -productVersion | awk -F. '{print $1}')"
-if [[ -n "$MACOS_MAJOR" && "$MACOS_MAJOR" -lt 14 ]]; then
-    echo "❌ Labworker requires macOS 14.0 (Sonoma) or newer (detected: $(sw_vers -productVersion))." >&2
+if [[ -n "$MACOS_MAJOR" && "$MACOS_MAJOR" -lt 26 ]]; then
+    echo "❌ Labworker requires macOS 26.0 (Tahoe) or newer (detected: $(sw_vers -productVersion))." >&2
+    echo "   For macOS 14–15, please use the final legacy release v20261216 (commit f0fdfc2)." >&2
     exit 1
 fi
 

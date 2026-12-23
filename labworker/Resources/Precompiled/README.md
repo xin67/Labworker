@@ -1,6 +1,6 @@
 # Precompiled Asset Catalog (`Assets.car`)
 
-本目录用于存放由 **Xcode 26+ `actool`** 编译 Apple **Icon Composer (`.icon`)** 生成的 macOS 原生动态图标资产包 `Assets.car`（包含 `AppIcon` 的 `NSAppearanceNameAqua` 浅色、`NSAppearanceNameDarkAqua` 深色与 `ISAppearanceTintable` 色调/透明 Liquid Glass `IconImageStack`，以及 macOS 14/15 静态回退位图）。
+本目录用于存放由 **Xcode 26+ `actool`** 编译 Apple **Icon Composer (`.icon`)** 生成的 macOS 26+ 原生动态图标资产包 `Assets.car`（包含 `AppIcon` 的 `NSAppearanceNameAqua` 浅色、`NSAppearanceNameDarkAqua` 深色与 `ISAppearanceTintable` 色调/透明 Liquid Glass `IconImageStack`）。
 
 ## 为什么需要 `macos-26` + `.icon` 预编译 `Assets.car`
 
@@ -18,5 +18,5 @@
    - **手动下载**：保持 `commit_to_repo = false`，运行完成后下载名为 `labworker-assets-car` 的 Artifact，解压出 `Assets.car` 放到本目录（`labworker/Resources/Precompiled/Assets.car`）。
 3. 本地重新执行 `bash Scripts/build_app.sh` 打包 `Labworker.app`。
 
-> - 在 **macOS 26/27** 跟随系统模式下，应用自动清空 `NSApp.applicationIconImage = nil` 交由系统原生渲染动态深浅色与 Liquid Glass 图标。
-> - 在 **macOS 14/15** 或用户手动锁定浅色/深色主题，以及尚未放入 `Assets.car` 时，自动平滑回退到 `AppIcon.icns` + 运行时图标切换方案。
+> - 在 **macOS 26+** 跟随系统模式下，应用自动清空 `NSApp.applicationIconImage = nil` 交由系统原生渲染动态深浅色与 Liquid Glass 图标。
+> - 仅在用户手动锁定浅色/深色主题或本地未打包 `Assets.car` 时，回退到 `AppIcon_Light.icns` / `AppIcon_Dark.icns` 运行时图标切换。

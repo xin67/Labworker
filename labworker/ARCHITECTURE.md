@@ -17,17 +17,17 @@
 | `../README.md` | GitHub 项目主页英文版展示文档（默认主页）：含语言切换、应用图标、7 张内置公开示例实机界面截图、Mermaid 架构工作流、18 模块速览、MCP 配置、参考项目致谢、`v20261216` DMG 下载、源码构建及禁止商用声明 |
 | `../README_ZH.md` | GitHub 项目主页简体中文镜像文档（与根目录 `README.md` 双向互链，覆盖 `v20261216` 最新进展、18 模块、23 项 MCP 工具、安装方式、致谢与 PolyForm 非商用许可声明） |
 | `../docs/images/*.png` | GitHub 根目录 `README.md` 引用的实机高分界面截图集（`01-single-clone-map.png` 至 `07-sgrna-consensus.png`，仅使用公开示例数据，零隐私脱敏留档） |
-| `../.github/workflows/ci.yml` | GitHub Actions `macos-15` 自动化 CI 门禁：在每次 `push`/`pull_request` 执行 `swift build --disable-sandbox`、Python 跨语言测试向量、防篡改校验及 `check_doc_counts.sh` 全量回归 |
+| `../.github/workflows/ci.yml` | GitHub Actions `macos-26` 自动化 CI 门禁：在每次 `push`/`pull_request` 执行 `swift build --disable-sandbox`、Python 跨语言测试向量、防篡改校验及 `check_doc_counts.sh` 全量回归 |
 | `../.github/workflows/compile-assets-car.yml` | GitHub Actions `macos-26` 手动云端编译工作流（`workflow_dispatch`）：使用预装 Xcode 26+ 的 `actool` 编译 Icon Composer `.icon` 生成 `labworker/Resources/Precompiled/Assets.car`（含 Light/Dark/Tinted `IconImageStack`），上传 Artifact 并支持可选自动提交回当前分支 |
-| `../Casks/labworker.rb` | 自托管 Homebrew Cask 安装配方：支持 `depends_on macos: ">= :sonoma"` 及 `postflight` 自动清除 `com.apple.quarantine` 属性（无需 Apple Developer ID 公证） |
+| `../Casks/labworker.rb` | 自托管 Homebrew Cask 安装配方：支持 `depends_on macos: ">= :tahoe"` 及 `postflight` 自动清除 `com.apple.quarantine` 属性（无需 Apple Developer ID 公证） |
 | `labworker/LICENSE` | `labworker/` 子目录同步许可协议文件（PolyForm Noncommercial License 1.0.0） |
 | `labworker/NOTICE` | `labworker/` 子目录同步版权与禁止商用 `Required Notice:` 声明 |
 | `labworker/README.md` | 面向其他 AI 智能体（Claude / Cursor / Windsurf / Gemini / Codex）与开发者的项目全景功能说明书、18 模块算法速查、UI 响应式规范、MCP 20261216 协议指南及非商用限制说明 |
 | `labworker/HANDOVER.md` | AI 项目架构交接与维护规范手册：包含目录拓扑、Single Source of Truth 门禁契约、双端 (Swift + Python MCP) 同步机制、跨语言测试向量与编码红线 |
-| `labworker/Package.swift` | SwiftPM 工程定义（Swift 6.0+ / 最低支持 `macOS 14.0+` Sonoma，macOS 26/27 渐进增强原生 Liquid Glass），包含 `CloneStudio`（macOS 桌面端）、`CloneStudioCore`（核心算法与业务服务库）、`CloneStudioVerify`（命令行回归自检靶点）三个 Target |
+| `labworker/Package.swift` | SwiftPM 工程定义（Swift 6.2+ / 仅支持 `macOS 26.0+` Tahoe 原生 Liquid Glass；`v20261216` / `f0fdfc2` 为最后支持 macOS 14–15 的版本），包含 `CloneStudio`（macOS 桌面端）、`CloneStudioCore`（核心算法与业务服务库）、`CloneStudioVerify`（命令行回归自检靶点）三个 Target |
 | `labworker/ARCHITECTURE.md` | 项目全量核心文件职责权威清单与工程维护规范 |
-| `labworker/Labworker.app` | 每次原子步骤完成后由 `labworker/Scripts/build_app.sh` 自动构建并签名的最新可执行 macOS 应用包 |
-| `labworker/Scripts/build_app.sh` | Release 编译、组装 `labworker/Labworker.app` 应用包、写入 `Info.plist`（版本 `20261216`、`LSMinimumSystemVersion = 14.0`）并执行 Apple Ad-hoc 签名校验 |
+| `labworker/Labworker.app` | 每次原子步骤完成后由 `labworker/Scripts/build_app.sh` 自动构建并签名的最新瘦身版 macOS 26+ 可执行应用包 |
+| `labworker/Scripts/build_app.sh` | Release 编译、符号表瘦身（`strip -x`）、去冗余组装 `labworker/Labworker.app` 应用包、写入 `Info.plist`（版本 `20261216`、`LSMinimumSystemVersion = 26.0`）并执行 Apple Ad-hoc 签名校验 |
 | `labworker/Scripts/package_dmg.sh` | 基于 `Labworker.app` 读取版本号生成 `Labworker-<version>.dmg`（含 `/Applications` 快捷方式、中英双语 `首次打开说明.txt`、`一键修复首次无法打开.command` Gatekeeper 绕行工具、`ditto` 无损拷贝、UDZO 压缩、`hdiutil verify` + `.sha256` 输出及 `--update-cask` 自动同步 Cask） |
 | `labworker/Scripts/install.sh` | 免 Apple 开发者账号一键命令行安装脚本：从 GitHub Releases（或 `--local-dmg`）下载 DMG、验证 SHA-256 与 Ad-hoc 签名、拷贝至 `/Applications` 并自动移除 `com.apple.quarantine` 隔离属性 |
 | `labworker/Scripts/check_doc_counts.sh` | 自动提取 `CloneStudioVerify` 测试数、`MCP_TOOLS` 工具数与 `NavItem` 模块数真值，校验证书/文档数字一致性，并自动核验 `Sources/`、`Scripts/`、`python/`、`Tests/` 下全量文件均已在 `ARCHITECTURE.md` 登记 |
@@ -51,8 +51,8 @@
 | 文件路径 | 核心用途说明 |
 | :--- | :--- |
 | `CloneStudioApp.swift` | 应用入口、菜单栏命令快捷键、macOS 系统深浅色 / 强调色 / 辅助透明 / Liquid Glass 强度广播与激活刷新监听、状态栏 `NSStatusItem` 快捷工作台及退出进度保存提示 |
-| `Views/Main/ContentView.swift` | 主窗口容器：透明窗口底色 + 原生 `NSVisualEffectView(.sidebar, .behindWindow)` 磨砂侧边栏、单一像素级 `.separatorColor` 可拖拽调宽（双击重置）分栏线、顶部搜索框（macOS 26+ 原生 Liquid Glass 折射 / macOS 14–15 `.regularMaterial` 降级）+ SDK 圆形导入按钮、全局拖拽导入遮罩与兼容 Toast 通知 |
-| `Views/Components/DesignSystem.swift` | 全局 macOS 14.0+ 跨版本兼容 & macOS 26/27 Liquid Glass 渐进增强设计系统与复用组件库：`StudioPalette`（系统语义 `NSColor` 黑白/浅灰背景与分割线）、全局 100% macOS 默认系统字体与 `.monospacedDigit()` 等宽数字规范（全应用禁止 `design: .monospaced`，配对图/比对矩阵统一走固定步距 `StudioAlignedCharGridView` 网格）、`StudioGlassSupport`（`#if compiler(>=6.2)` + `@available(macOS 26.0, *)` 隔离 `.constrainedHigh` / `buttonGlass` / `glassEffect`，macOS 14–15 自动回退 `StudioLegacyMaterialButtonStyle` 与 `.regularMaterial` 胶囊）、`StudioGlassContainerCompat` / `studioGlassSurfaceCompat` / `studioSafeAreaTopBarCompat` / `studioOnGeometryChangeCompat`（兼容 macOS 14 GeometryReader 回退与 macOS 15+ `onGeometryChange`）、`StudioNativeOrManualGlassButtonModifier`、`StudioNativeOrManualGlassMenuModifier`、`StudioJoinedGlassCapsuleModifier`、`StudioNoAutoFocusSearchField`、`StudioPageLayout`、`StudioOverflowToolbar`、`StudioGlassSegmentedBar`、`StudioCard`、`StudioSegmentedPicker`、`StudioSegmentedPillGroup`、`StudioActionPillButton`、`StudioCompactPillButton`、`StudioMenuPillButton`、`StudioPrimaryActionButton`、`StudioActionBar`、`StudioSectionClearButton`、`FinderRevealButton`、`SpeciesSwitchBar`、`StudioMetricBadge`、`SequenceEditorBox`、`StudioAlignedCharGridView`、`StudioFlowLayout`、`StudioResponsiveSplitLayout`、`AdaptiveTwoColumnWorkspace`、`PlasmidPreviewToggle`、`PlasmidFileToolbarGroup`、`StudioRadius`、`StandardLinkerPreset`、`FinderFileDropHelper` |
+| `Views/Main/ContentView.swift` | 主窗口容器：透明窗口底色 + 原生 `NSVisualEffectView(.sidebar, .behindWindow)` 磨砂侧边栏、单一像素级 `.separatorColor` 可拖拽调宽（双击重置）分栏线、顶部搜索框（macOS 26+ 原生 Liquid Glass 折射）+ SDK 圆形导入按钮、全局拖拽导入遮罩与兼容 Toast 通知 |
+| `Views/Components/DesignSystem.swift` | 全局 macOS 26+ 纯原生 Liquid Glass 设计系统与复用组件库：`StudioPalette`（系统语义 `NSColor` 黑白/浅灰背景与分割线）、全局 100% macOS 默认系统字体与 `.monospacedDigit()` 等宽数字规范（全应用禁止 `design: .monospaced`，配对图/比对矩阵统一走固定步距 `StudioAlignedCharGridView` 网格）、`StudioGlassSupport`（直调 macOS 26+ `.constrainedHigh` / `buttonGlass` / `glassEffect` 与 HDR 曝光调节）、`StudioGlassContainerCompat` / `studioGlassSurfaceCompat` / `studioSafeAreaTopBarCompat` / `studioOnGeometryChangeCompat`、`StudioNativeOrManualGlassButtonModifier`、`StudioNativeOrManualGlassMenuModifier`、`StudioJoinedGlassCapsuleModifier`、`StudioNoAutoFocusSearchField`、`StudioPageLayout`、`StudioOverflowToolbar`、`StudioGlassSegmentedBar`、`StudioCard`、`StudioSegmentedPicker`、`StudioSegmentedPillGroup`、`StudioActionPillButton`、`StudioCompactPillButton`、`StudioMenuPillButton`、`StudioPrimaryActionButton`、`StudioActionBar`、`StudioSectionClearButton`、`FinderRevealButton`、`SpeciesSwitchBar`、`StudioMetricBadge`、`SequenceEditorBox`、`StudioAlignedCharGridView`、`StudioFlowLayout`、`StudioResponsiveSplitLayout`、`AdaptiveTwoColumnWorkspace`、`PlasmidPreviewToggle`、`PlasmidFileToolbarGroup`、`StudioRadius`、`StandardLinkerPreset`、`FinderFileDropHelper` |
 | `Views/Components/PlasmidPreviewCanvas.swift` | 质粒全景图谱引擎：对齐系统语义深浅色底与 `StudioGlassSegmentedBar` 分段切换的 `PlasmidPreviewPanel` 同屏双视工作台（无冗余折叠/关闭按钮）、OVE 同心多轨环形质粒图（工具按钮适配 `.colorScheme` 与高亮白显对比度）、`PlasmidMapBuilder` 图谱构建器与沉浸式透明标题栏（`.fullSizeContentView`）独立预览窗口控制器 `PlasmidWindowPresenter` |
 | `Views/Components/SequenceRowCanvasView.swift` | 微观单碱基双链序列画布：对齐系统语义浅白/深灰炭底（同步 `.colorScheme`）与 `StatusGlassContainerCompat` / `StudioGlassContainerCompat` 视口/功能按钮的 `LazyVStack` 视口虚拟化画布、静态序列层与选区浮层分离、互补链、氨基酸密码子带、内切酶裂解切口与 120Hz 拖拽选区 |
 | `Views/Components/SequenceMinimapView.swift` | 全长序列缩略图导航条与视口快速定位滑块 |
@@ -90,7 +90,7 @@
 | `Views/BenchTools/ProteinWorkbenchView.swift` | 极简声明式窗口响应式蛋白质工作台：Canvas 极速与离线 **Mol* 3D 全原子视窗 (`MolstarWebView`)**、本地 `vina`/`smina`/`gnina`/`boltz` 对接与共折叠桥接、SPICE 五维指标、对齐 `DockFlowLab` 的 LIGSITE 共识融合盒与经验启发式 (`empirical_heuristic`) 突变 ΔΔG 扫描视图 |
 | `Views/BenchTools/MolstarWebView.swift` | 基于内置离线 `molstar.js` + `molstar.css` + `molstar_host.html` 的 `WKWebView` 三维结构/复合物与非共价相互作用渲染桥接视图（零外网请求） |
 | `Views/Order/OrderExportView.swift` | 商业引物/基因合成与测序订单（擎科 / 生工 / IDT / Twist / GenScript / Eurofins / BGI 及自定义 JSON 列映射）导出中心与引物批量写入 `.dna` 工具 |
-| `Views/Settings/SettingsView.swift` | 四段式系统设置中心：① 参数与外观（macOS 14.0+ 跨版本兼容与 macOS 26/27 Liquid Glass 实时预览/强度滑块、多色/系统主题色阵与跟随系统设置按钮、HDR 动态高光及双引擎协同调度模式）② 侧边栏定制 ③ MCP 智能体服务 (23 工具) ④ 18 模块全局功能说明书 |
+| `Views/Settings/SettingsView.swift` | 四段式系统设置中心：① 参数与外观（macOS 26+ 原生 Liquid Glass 实时预览/强度滑块、多色/系统主题色阵与跟随系统设置按钮、HDR 动态高光及双引擎协同调度模式）② 侧边栏定制 ③ MCP 智能体服务 (23 工具) ④ 18 模块全局功能说明书 |
 
 ## 三、 核心算法与业务服务层 (`labworker/Sources/CloneStudioCore/`)
 

@@ -18,7 +18,7 @@
   - `本地个人备份_勿上传/`（用户个人本地 `.dna` / 备份数据与私人订购模板）
   - `*.dna`, `*.ab1`, `*.seq`, `*.gb`, `*.gbk`, `plasmid_pool.json`, `.clonestudio_plasmid_pool.json`, `.clonestudio_mcp_sync.json`, `workspace_autosave.json`, `analysis_runs_index.json`, `*_MCP_*.xlsx`, `*订购表_*.xlsx`, `*.bak*`
 - **技术栈与编译要求**：
-  - **语言与平台**：Swift 6.0+ / **最低支持 `macOS 14.0+` (Sonoma)**，在 macOS 26/27 SDK 下通过 `#if compiler(>=6.2)` + `@available(macOS 26.0, *)` 渐进增强原生 Liquid Glass，在 macOS 14–15 平滑回退系统材质（见 `labworker/Package.swift` `platforms: [.macOS(.v14)]`）
+  - **语言与平台**：Swift 6.2+ / **仅支持 `macOS 26.0+` (Tahoe)**，全面使用原生 Liquid Glass API（见 `labworker/Package.swift` `platforms: [.macOS(.v26)]`；`v20261216` / commit `f0fdfc2` 为最后一个支持 macOS 14–15 的版本）
   - **零第三方 Swift Package 依赖**：100% 基于 Apple 原生框架（`SwiftUI`, `AppKit`, `Accelerate`, `SQLite3`, `CryptoKit`, `ImageIO`, `WebKit`, `Charts`, `UniformTypeIdentifiers`）
   - **Python 桥接层**：系统 `/usr/bin/python3`（MCP 与核心测试向量仅依赖 Python 标准库，无强制第三方依赖；可选增强包：`primer3-py`, `biopython`, `snapgene_reader`, `openpyxl`, `scipy`, `PySide6`, `pyqtgraph`）
 
@@ -48,11 +48,11 @@
 ├── docs/images/                                # README 实机界面截图集
 └── labworker/                                  # Swift Package 主目录
     ├── LICENSE / NOTICE                        # 同步许可协议与 Required Notice 声明
-    ├── Package.swift                           # macOS 14.0+，3 Targets: CloneStudioCore, CloneStudio, CloneStudioVerify
+    ├── Package.swift                           # macOS 26.0+，3 Targets: CloneStudioCore, CloneStudio, CloneStudioVerify
     ├── README.md / ARCHITECTURE.md / HANDOVER.md
     ├── Scripts/
-    │   ├── check_doc_counts.sh                 # 【核心门禁】校验 58 测试 + 23 MCP 工具 + 18 UI 模块 + 文档一致性
-    │   ├── build_app.sh                        # Release 编译并签名 labworker/Labworker.app (LSMinimumSystemVersion=14.0)
+    │   ├── check_doc_counts.sh                 # 【核心门禁】校验 68 测试 + 23 MCP 工具 + 18 UI 模块 + 文档一致性
+    │   ├── build_app.sh                        # Release 瘦身编译并签名 labworker/Labworker.app (LSMinimumSystemVersion=26.0)
     │   ├── package_dmg.sh                      # 打包可分发 DMG + .sha256 + Gatekeeper 一键修复工具 + --update-cask
     │   ├── install.sh                          # 免开发者账号一键下载、校验签名与清除 quarantine 安装脚本
     │   ├── harvest_ncbi_plasmid_features.py    # NCBI GenBank + FPbase 质粒元件抓取与黄金向量防冲突脚本

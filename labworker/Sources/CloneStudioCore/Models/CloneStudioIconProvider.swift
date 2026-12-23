@@ -27,13 +27,9 @@ public enum CloneStudioIconProvider {
         return !iconName.isEmpty
     }
 
-    /// 当前运行系统是否支持 macOS 26+ 原生 `IconImageStack` 深浅色动态图标接管
-    /// （macOS 14/15 仅渲染静态回退位图，继续走运行时 `NSApp.applicationIconImage` 切换以保留深色图标）
+    /// 当前 App Bundle 是否启用 macOS 26+ 原生 `IconImageStack` 深浅色动态图标接管
     public static var supportsNativeDynamicAppIcon: Bool {
-        guard #available(macOS 26.0, *) else {
-            return false
-        }
-        return hasCompiledAssetCatalog
+        hasCompiledAssetCatalog
     }
     
     /// 遵循 Apple AppKit 标准判断当前是否应显示浅色样式图标（零阻塞，不调用 CFPreferencesAppSynchronize）
@@ -603,50 +599,22 @@ private struct StatusGlassContainerCompat<Content: View>: View {
     }
 
     var body: some View {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            GlassEffectContainer(spacing: spacing) {
-                content
-            }
-        } else {
+        GlassEffectContainer(spacing: spacing) {
             content
         }
-        #else
-        content
-        #endif
     }
 }
 
 private extension View {
     @ViewBuilder
     func statusGlassButtonCompat(isProminent: Bool, controlSize: ControlSize) -> some View {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            if isProminent {
-                self.buttonStyle(.glassProminent)
-                    .controlSize(controlSize)
-            } else {
-                self.buttonStyle(.glass)
-                    .controlSize(controlSize)
-            }
-        } else {
-            if isProminent {
-                self.buttonStyle(.borderedProminent)
-                    .controlSize(controlSize)
-            } else {
-                self.buttonStyle(.bordered)
-                    .controlSize(controlSize)
-            }
-        }
-        #else
         if isProminent {
-            self.buttonStyle(.borderedProminent)
+            self.buttonStyle(.glassProminent)
                 .controlSize(controlSize)
         } else {
-            self.buttonStyle(.bordered)
+            self.buttonStyle(.glass)
                 .controlSize(controlSize)
         }
-        #endif
     }
 
     @ViewBuilder
@@ -656,36 +624,12 @@ private extension View {
         interactive: Bool = false,
         in shape: S
     ) -> some View {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            if let clearTint {
-                self.glassEffect(.clear.tint(clearTint), in: shape)
-            } else if let tint {
-                self.glassEffect(interactive ? .regular.tint(tint).interactive() : .regular.tint(tint), in: shape)
-            } else {
-                self.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
-            }
+        if let clearTint {
+            self.glassEffect(.clear.tint(clearTint), in: shape)
+        } else if let tint {
+            self.glassEffect(interactive ? .regular.tint(tint).interactive() : .regular.tint(tint), in: shape)
         } else {
-            self.background {
-                if let clearTint {
-                    shape.fill(clearTint.opacity(0.6))
-                } else if let tint {
-                    shape.fill(tint)
-                } else {
-                    shape.fill(.regularMaterial)
-                }
-            }
+            self.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
         }
-        #else
-        self.background {
-            if let clearTint {
-                shape.fill(clearTint.opacity(0.6))
-            } else if let tint {
-                shape.fill(tint)
-            } else {
-                shape.fill(.regularMaterial)
-            }
-        }
-        #endif
     }
 }

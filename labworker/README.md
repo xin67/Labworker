@@ -5,7 +5,7 @@
 
 ## 1. 项目定位与技术栈概览
 
-**Labworker** 是一款运行于 **macOS 14.0+ (Sonoma 及以上)**（Apple Silicon 原生优化，macOS 26/27 渐进增强原生 Liquid Glass 液态玻璃交互，macOS 14/15 平滑回退系统材质）的干湿实验一体化科研桌面软件，采用 **SwiftUI 声明式响应式界面 + Swift 核心生物计算引擎 + Python 科学计算/SnapGene 桥接 + SQLite 离线基因组库 + MCP 智能体协议** 的混合架构：
+**Labworker** 是一款运行于 **macOS 26.0+ (Tahoe 及以上)**（Apple Silicon 原生优化，纯原生 Liquid Glass 液态玻璃交互；`v20261216` / commit `f0fdfc2` 为最后一个支持 macOS 14–15 的版本）的干湿实验一体化科研桌面软件，采用 **SwiftUI 声明式响应式界面 + Swift 核心生物计算引擎 + Python 科学计算/SnapGene 桥接 + SQLite 离线基因组库 + MCP 智能体协议** 的混合架构：
 
 - **UI 与交互层 (`Sources/CloneStudio/`)**：原生 SwiftUI + AppKit 混合架构，具备 120Hz 微观双链序列虚拟化画布、OVE 同心多轨质粒环图、三维 Cα 蛋白质与对接盒视窗、16-bit 科学图像画布及 macOS 菜单栏极简托盘速算器。
 - **核心算法与服务层 (`Sources/CloneStudioCore/`)**：纯 Swift 实现的同源重组引物设计、SantaLucia & Hicks (2004) 最近邻热力学 $T_m$（支持透明切换 SnapGene/PCR `asymmetricExcess` 默认与 Primer3 `equimolar` $C_T/4$ 浓度口径，及 SantaLucia 2004 / Owczarzy 2008 盐校正）、自包含 SantaLucia 2004 Zuker–Stiegler DP **引物二级结构热力学 $\Delta G$ 与配对拓扑质检引擎 (`PrimerQualityEngine`，相对排序与 `primer3-py` 一致，支持自定义 $\text{Mg}^{2+}$ 与 dNTP 浓度校正)**、原生 Applied Biosystems ABIF (`.ab1` / `.abi`) **Sanger 四色毛细管电泳峰图解析与环状质粒比对验证引擎 (`SangerAlignmentEngine`)**、本地序列启发式 CRISPR/RNAi 靶点预筛（在线联查 VBC-Score / CRISPOR / CHOPCHOP / Broad GPP）、16-bit Western Blot 滚球背景扣除、qPCR $2^{-\Delta\Delta C_t}$ 相对定量、微孔板防边缘效应排布、以及对齐 [IBN-Spring/DockFlowLab](https://github.com/IBN-Spring/DockFlowLab) 源码的 **LIGSITE 七方向 P-S-P 口袋探测与共晶配体共识 AutoDock Vina 对接盒推荐引擎**。

@@ -143,23 +143,13 @@ public enum StudioGlassSupport {
     /// 支持 HDR 扩展动态范围的颜色暴露调节（基于轻量级外观快照，零全局订阅开销）
     public static func hdrColor(_ base: Color, exposure: Double = 0.28, appearance: StudioAppearanceSnapshot) -> Color {
         guard appearance.enableAmbientGlassGlow, exposure > 0.001 else { return base }
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            return base.exposureAdjust(exposure * hdrGain)
-        }
-        #endif
-        return base
+        return base.exposureAdjust(exposure * hdrGain)
     }
 
     /// 支持 HDR 扩展动态范围的颜色暴露调节（开启 HDR 高光时提升高光余量，关闭时回归标准 SDR）
     public static func hdrColor(_ base: Color, exposure: Double = 0.28, appState: AppState) -> Color {
         guard appState.enableAmbientGlassGlow, exposure > 0.001 else { return base }
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            return base.exposureAdjust(exposure * hdrGain)
-        }
-        #endif
-        return base
+        return base.exposureAdjust(exposure * hdrGain)
     }
 
     /// 针对亮色/暗色工作区卡片优化的 HDR 玻璃高光描边（基于轻量级外观快照）
@@ -210,8 +200,6 @@ public enum StudioGlassSupport {
         return Color.white.opacity(isLight ? 0.55 : 0.22)
     }
 
-    #if compiler(>=6.2)
-    @available(macOS 26.0, *)
     public static func buttonGlass(
         appearance: StudioAppearanceSnapshot,
         tint: Color? = nil,
@@ -231,7 +219,6 @@ public enum StudioGlassSupport {
         )
     }
 
-    @available(macOS 26.0, *)
     public static func glassWithStrength(
         _ rawStrength: Double,
         appearance: StudioAppearanceSnapshot,
@@ -286,7 +273,6 @@ public enum StudioGlassSupport {
     }
 
     /// 构建遵循连续 Liquid Glass 强度 (`effectiveLiquidGlassStrength` 0.0~1.0)、系统设置同步及 HDR 浸染规则的原生 SwiftUI `Glass`
-    @available(macOS 26.0, *)
     public static func buttonGlass(
         appState: AppState,
         tint: Color? = nil,
@@ -306,7 +292,6 @@ public enum StudioGlassSupport {
         )
     }
 
-    @available(macOS 26.0, *)
     public static func glassWithStrength(
         _ rawStrength: Double,
         appState: AppState,
@@ -363,8 +348,6 @@ public enum StudioGlassSupport {
         }
         return (interactive && !disabled) ? configured.interactive() : configured
     }
-    #endif
-
     public static func dynamicRange(for appearance: StudioAppearanceSnapshot) -> Image.DynamicRange {
         appearance.enableAmbientGlassGlow ? .constrainedHigh : .standard
     }
@@ -374,104 +357,7 @@ public enum StudioGlassSupport {
     }
 }
 
-/// macOS 14/15 磨砂玻璃按钮回退样式（macOS 26+ 自动使用原生 Liquid Glass，内置桌面指针悬停反馈）
-private struct StudioLegacyMaterialButtonStyle: ButtonStyle {
-    let appearance: StudioAppearanceSnapshot
-    let tint: Color?
-    let isProminent: Bool
-    let isSelected: Bool
-    let isDisabled: Bool
-    let isCircle: Bool
-    let controlSize: ControlSize
-    let fillWidth: Bool
-    var showMenuIndicator: Bool = false
-
-    @State private var isHovered: Bool = false
-
-    private var controlHeight: CGFloat {
-        switch controlSize {
-        case .mini: return 18
-        case .small: return 20
-        case .large: return 28
-        case .extraLarge: return 34
-        default: return 24
-        }
-    }
-
-    private var horizontalPadding: CGFloat {
-        switch controlSize {
-        case .mini: return 7
-        case .small: return 8
-        case .large: return isCircle ? 0 : 11
-        case .extraLarge: return 14
-        default: return 10
-        }
-    }
-
-    func makeBody(configuration: Configuration) -> some View {
-        let isLight = appearance.isLightAppearance
-        let isActiveHighlight = (isProminent || isSelected) && !isDisabled
-        let resolvedTint = tint ?? appearance.accentColor
-        let borderColor = StudioGlassSupport.specularRimColor(
-            isLight: isLight,
-            tint: isActiveHighlight ? resolvedTint : nil,
-            prominent: isActiveHighlight,
-            selected: false,
-            disabled: isDisabled,
-            appearance: appearance
-        )
-        let fgColor: Color = {
-            if isDisabled {
-                return .secondary.opacity(0.60)
-            } else if isActiveHighlight {
-                return .white
-            } else {
-                return tint ?? .primary
-            }
-        }()
-        let shape = isCircle ? AnyShape(Circle()) : AnyShape(Capsule(style: .continuous))
-
-        return HStack(spacing: isCircle ? 0 : (controlSize == .large ? 4.5 : 4)) {
-            configuration.label
-            if showMenuIndicator {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: controlSize == .small ? 8 : 8.5, weight: .bold))
-                    .opacity(0.7)
-            }
-        }
-        .font(.system(size: controlSize == .small ? 11 : 12, weight: isActiveHighlight ? .semibold : .medium))
-        .foregroundStyle(fgColor)
-        .padding(.horizontal, isCircle ? 0 : horizontalPadding)
-        .frame(minWidth: isCircle ? controlHeight : nil, maxWidth: fillWidth ? .infinity : nil)
-        .frame(height: controlHeight)
-        .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
-        .background {
-            if isActiveHighlight {
-                shape.fill(resolvedTint.opacity(isLight ? (isHovered ? 0.94 : 0.88) : (isHovered ? 0.88 : 0.80)))
-            } else {
-                ZStack {
-                    shape.fill(.regularMaterial)
-                    if isHovered && !isDisabled {
-                        shape.fill(Color.primary.opacity(isLight ? 0.045 : 0.085))
-                    }
-                }
-            }
-        }
-        .overlay {
-            shape.stroke(borderColor, lineWidth: 0.75)
-        }
-        .contentShape(shape)
-        .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
-        .animation(.easeOut(duration: 0.12), value: isHovered)
-        .onHover { hovering in
-            isHovered = hovering
-        }
-    }
-}
-
-#if compiler(>=6.2)
-/// 当用户手动脱离“跟随系统设置”调整 Liquid Glass 滑块时，或用于修复 macOS 27 `Menu` 忽略 `.buttonStyle(.glass)` 时的原生 Glass ButtonStyle
-@available(macOS 26.0, *)
+/// 当用户手动脱离“跟随系统设置”调整 Liquid Glass 滑块时，或用于修复 macOS 26/27 `Menu` 忽略 `.buttonStyle(.glass)` 时的原生 Glass ButtonStyle
 private struct StudioManualGlassButtonStyle: ButtonStyle {
     let appearance: StudioAppearanceSnapshot
     let tint: Color?
@@ -563,7 +449,6 @@ private struct StudioManualGlassButtonStyle: ButtonStyle {
         .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
-#endif
 
 private struct StudioJoinedSegmentButtonStyle: ButtonStyle {
     let isLight: Bool
@@ -590,7 +475,7 @@ private struct StudioJoinedSegmentButtonStyle: ButtonStyle {
     }
 }
 
-/// 跨 macOS 14/15/26+ 兼容的玻璃组容器（macOS 26+ 使用原生 `GlassEffectContainer`，低版本直接透传布局）
+/// macOS 26+ 原生 Liquid Glass 玻璃组容器（`GlassEffectContainer` 封装）
 public struct StudioGlassContainerCompat<Content: View>: View {
     public let spacing: CGFloat
     public let content: Content
@@ -601,17 +486,9 @@ public struct StudioGlassContainerCompat<Content: View>: View {
     }
 
     public var body: some View {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            GlassEffectContainer(spacing: spacing) {
-                content
-            }
-        } else {
+        GlassEffectContainer(spacing: spacing) {
             content
         }
-        #else
-        content
-        #endif
     }
 }
 
@@ -626,69 +503,38 @@ private struct StudioNativeOrManualGlassButtonModifier: ViewModifier {
     let fillWidth: Bool
 
     func body(content: Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            if appearance.followSystemLiquidGlass {
-                let isActiveHighlight = (isProminent || isSelected) && !isDisabled
-                Group {
-                    if isActiveHighlight {
-                        content
-                            .buttonStyle(.glassProminent)
-                            .tint(tint ?? appearance.accentColor)
-                    } else {
-                        // 非高亮按钮统一保持通透中性 `.glass`，禁止传彩色 `.tint` 淹没前景色
-                        content
-                            .buttonStyle(.glass)
-                            .tint(nil)
-                    }
+        if appearance.followSystemLiquidGlass {
+            let isActiveHighlight = (isProminent || isSelected) && !isDisabled
+            Group {
+                if isActiveHighlight {
+                    content
+                        .buttonStyle(.glassProminent)
+                        .tint(tint ?? appearance.accentColor)
+                } else {
+                    // 非高亮按钮统一保持通透中性 `.glass`，禁止传彩色 `.tint` 淹没前景色
+                    content
+                        .buttonStyle(.glass)
+                        .tint(nil)
                 }
-                .controlSize(controlSize)
-                .buttonBorderShape(isCircle ? .circle : .capsule)
-                .disabled(isDisabled)
-                .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appearance))
-            } else {
-                content
-                    .buttonStyle(
-                        StudioManualGlassButtonStyle(
-                            appearance: appearance,
-                            tint: tint,
-                            isProminent: isProminent,
-                            isSelected: isSelected,
-                            isDisabled: isDisabled,
-                            isCircle: isCircle,
-                            controlSize: controlSize,
-                            fillWidth: fillWidth
-                        )
-                    )
-                    .disabled(isDisabled)
-                    .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appearance))
             }
-        } else {
-            legacyBody(content: content)
-        }
-        #else
-        legacyBody(content: content)
-        #endif
-    }
-
-    @ViewBuilder
-    private func legacyBody(content: Content) -> some View {
-        let isAccentActive = (isProminent || isSelected) && !isDisabled
-        let effectiveTint = isAccentActive ? (tint ?? appearance.accentColor) : (tint == .red ? Color.red : nil)
-        if isAccentActive {
-            content
-                .buttonStyle(.borderedProminent)
-                .controlSize(controlSize)
-                .buttonBorderShape(isCircle ? .circle : .capsule)
-                .tint(effectiveTint)
-                .disabled(isDisabled)
-                .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appearance))
+            .controlSize(controlSize)
+            .buttonBorderShape(isCircle ? .circle : .capsule)
+            .disabled(isDisabled)
+            .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appearance))
         } else {
             content
-                .buttonStyle(.bordered)
-                .controlSize(controlSize)
-                .buttonBorderShape(isCircle ? .circle : .capsule)
-                .tint(effectiveTint)
+                .buttonStyle(
+                    StudioManualGlassButtonStyle(
+                        appearance: appearance,
+                        tint: tint,
+                        isProminent: isProminent,
+                        isSelected: isSelected,
+                        isDisabled: isDisabled,
+                        isCircle: isCircle,
+                        controlSize: controlSize,
+                        fillWidth: fillWidth
+                    )
+                )
                 .disabled(isDisabled)
                 .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appearance))
         }
@@ -704,42 +550,11 @@ private struct StudioNativeOrManualGlassMenuModifier: ViewModifier {
     let hideIndicator: Bool
 
     func body(content: Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            content
-                // macOS 27 `Menu` 会忽略 `.buttonStyle(.glass)` 并回退为不透明灰底，改用 `.menuStyle(.button)` + 原生 `.glassEffect` ButtonStyle 确保材质与命中区域一致
-                .menuStyle(.button)
-                .buttonStyle(
-                    StudioManualGlassButtonStyle(
-                        appearance: appearance,
-                        tint: tint,
-                        isProminent: false,
-                        isSelected: false,
-                        isDisabled: isDisabled,
-                        isCircle: isCircle,
-                        controlSize: controlSize,
-                        fillWidth: false,
-                        usePureSystemGlass: appearance.followSystemLiquidGlass,
-                        showMenuIndicator: !hideIndicator
-                    )
-                )
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .disabled(isDisabled)
-                .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appearance))
-        } else {
-            legacyMenuBody(content: content)
-        }
-        #else
-        legacyMenuBody(content: content)
-        #endif
-    }
-
-    private func legacyMenuBody(content: Content) -> some View {
         content
+            // macOS 26/27 `Menu` 会忽略 `.buttonStyle(.glass)` 并回退为不透明灰底，改用 `.menuStyle(.button)` + 原生 `.glassEffect` ButtonStyle 确保材质与命中区域一致
             .menuStyle(.button)
             .buttonStyle(
-                StudioLegacyMaterialButtonStyle(
+                StudioManualGlassButtonStyle(
                     appearance: appearance,
                     tint: tint,
                     isProminent: false,
@@ -748,6 +563,7 @@ private struct StudioNativeOrManualGlassMenuModifier: ViewModifier {
                     isCircle: isCircle,
                     controlSize: controlSize,
                     fillWidth: false,
+                    usePureSystemGlass: appearance.followSystemLiquidGlass,
                     showMenuIndicator: !hideIndicator
                 )
             )
@@ -772,46 +588,24 @@ private struct StudioJoinedGlassCapsuleModifier: ViewModifier {
             selected: selected,
             appearance: appearance
         )
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            GlassEffectContainer(spacing: 0) {
-                content
-                    .glassEffect(
-                        StudioGlassSupport.buttonGlass(
-                            appearance: appearance,
-                            tint: tint,
-                            selected: selected,
-                            interactive: true
-                        ),
-                        in: Capsule(style: .continuous)
-                    )
-                    .overlay(
-                        Capsule(style: .continuous)
-                            .stroke(rimColor, lineWidth: strokeWidth)
-                            .allowsHitTesting(false)
-                    )
-            }
-            .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appearance))
-        } else {
-            legacyCapsule(content: content, rimColor: rimColor)
+        GlassEffectContainer(spacing: 0) {
+            content
+                .glassEffect(
+                    StudioGlassSupport.buttonGlass(
+                        appearance: appearance,
+                        tint: tint,
+                        selected: selected,
+                        interactive: true
+                    ),
+                    in: Capsule(style: .continuous)
+                )
+                .overlay(
+                    Capsule(style: .continuous)
+                        .stroke(rimColor, lineWidth: strokeWidth)
+                        .allowsHitTesting(false)
+                )
         }
-        #else
-        legacyCapsule(content: content, rimColor: rimColor)
-        #endif
-    }
-
-    private func legacyCapsule(content: Content, rimColor: Color) -> some View {
-        content
-            .background(
-                Capsule(style: .continuous)
-                    .fill(.regularMaterial)
-            )
-            .overlay(
-                Capsule(style: .continuous)
-                    .stroke(rimColor, lineWidth: strokeWidth)
-                    .allowsHitTesting(false)
-            )
-            .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appearance))
+        .allowedDynamicRange(StudioGlassSupport.dynamicRange(for: appearance))
     }
 }
 
@@ -836,7 +630,7 @@ public extension View {
         }
     }
 
-    /// 统一采用 macOS 26+ 原生 `.buttonStyle(.glass / .glassProminent)`；macOS 14/15 自动降级为 `.regularMaterial` 胶囊按钮
+    /// 统一采用 macOS 26+ 原生 `.buttonStyle(.glass / .glassProminent)`
     func studioGlassButton(
         tint: Color? = nil,
         isProminent: Bool = false,
@@ -859,7 +653,7 @@ public extension View {
         )
     }
 
-    /// 统一采用 macOS 26+ 原生 `.glassEffect` 驱动下拉菜单；macOS 14/15 自动回退磨砂材质
+    /// 统一采用 macOS 26+ 原生 `.glassEffect` 驱动下拉菜单
     func studioGlassMenu(
         tint: Color? = nil,
         isDisabled: Bool = false,
@@ -893,7 +687,7 @@ public extension View {
         )
     }
 
-    /// 跨版本玻璃表面修饰符：macOS 26+ 使用原生 `.glassEffect`，macOS 14/15 回退 `.regularMaterial`
+    /// macOS 26+ 原生 Liquid Glass 玻璃表面修饰符
     @ViewBuilder
     func studioGlassSurfaceCompat<S: Shape>(
         appState: AppState,
@@ -905,76 +699,48 @@ public extension View {
         rawStrengthOverride: Double? = nil,
         in shape: S
     ) -> some View {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            if let override = rawStrengthOverride {
-                self.glassEffect(
-                    StudioGlassSupport.glassWithStrength(
-                        override,
-                        appState: appState,
-                        tint: tint,
-                        prominent: prominent,
-                        selected: selected,
-                        disabled: disabled,
-                        interactive: interactive
-                    ),
-                    in: shape
-                )
-            } else {
-                self.glassEffect(
-                    StudioGlassSupport.buttonGlass(
-                        appState: appState,
-                        tint: tint,
-                        prominent: prominent,
-                        selected: selected,
-                        disabled: disabled,
-                        interactive: interactive
-                    ),
-                    in: shape
-                )
-            }
+        if let override = rawStrengthOverride {
+            self.glassEffect(
+                StudioGlassSupport.glassWithStrength(
+                    override,
+                    appState: appState,
+                    tint: tint,
+                    prominent: prominent,
+                    selected: selected,
+                    disabled: disabled,
+                    interactive: interactive
+                ),
+                in: shape
+            )
         } else {
-            self.background {
-                if (prominent || selected), !disabled {
-                    shape.fill((tint ?? appState.accentTheme.color).opacity(appState.isLightAppearance ? 0.85 : 0.78))
-                } else {
-                    shape.fill(.regularMaterial)
-                }
-            }
+            self.glassEffect(
+                StudioGlassSupport.buttonGlass(
+                    appState: appState,
+                    tint: tint,
+                    prominent: prominent,
+                    selected: selected,
+                    disabled: disabled,
+                    interactive: interactive
+                ),
+                in: shape
+            )
         }
-        #else
-        self.background {
-            if (prominent || selected), !disabled {
-                shape.fill((tint ?? appState.accentTheme.color).opacity(appState.isLightAppearance ? 0.85 : 0.78))
-            } else {
-                shape.fill(.regularMaterial)
-            }
-        }
-        #endif
     }
 
-    /// 跨版本官方滚动边缘渐进模糊：macOS 26+ 调用 `.scrollEdgeEffectStyle(_:for:)`，macOS 14/15 无副作用回退
+    /// macOS 26+ 官方滚动边缘渐进模糊 `.scrollEdgeEffectStyle(_:for:)`
     @ViewBuilder
     func studioScrollEdgeEffectCompat(
         _ style: StudioScrollEdgeStyle = .soft,
         for edges: Edge.Set = .top
     ) -> some View {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            switch style {
-            case .soft:
-                self.scrollEdgeEffectStyle(.soft, for: edges)
-            case .hard:
-                self.scrollEdgeEffectStyle(.hard, for: edges)
-            case .automatic:
-                self.scrollEdgeEffectStyle(.automatic, for: edges)
-            }
-        } else {
-            self
+        switch style {
+        case .soft:
+            self.scrollEdgeEffectStyle(.soft, for: edges)
+        case .hard:
+            self.scrollEdgeEffectStyle(.hard, for: edges)
+        case .automatic:
+            self.scrollEdgeEffectStyle(.automatic, for: edges)
         }
-        #else
-        self
-        #endif
     }
 
     /// 随窗口激活状态（`appearsActive`）自动衰减不透明度，对齐 macOS 原生侧边栏/工具栏失焦表现
@@ -982,57 +748,25 @@ public extension View {
         modifier(StudioActiveWindowOpacityModifier(inactiveOpacity: inactiveOpacity))
     }
 
-    /// 跨版本顶部吸顶模糊顶栏：macOS 26+ 使用 `.scrollEdgeEffectStyle(.soft)` + `.safeAreaBar`，macOS 14/15 回退 `.safeAreaInset`
+    /// macOS 26+ 原生顶部吸顶模糊顶栏（`.scrollEdgeEffectStyle(.soft)` + `.safeAreaBar`）
     @ViewBuilder
     func studioSafeAreaTopBarCompat<BarContent: View>(
         @ViewBuilder bar: @escaping () -> BarContent
     ) -> some View {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            self
-                .scrollEdgeEffectStyle(.soft, for: .top)
-                .safeAreaBar(edge: .top, spacing: 0) {
-                    bar()
-                }
-        } else {
-            self.safeAreaInset(edge: .top, spacing: 0) {
+        self
+            .scrollEdgeEffectStyle(.soft, for: .top)
+            .safeAreaBar(edge: .top, spacing: 0) {
                 bar()
-                    .background(.bar)
-                    .overlay(alignment: .bottom) {
-                        Divider().opacity(0.6)
-                    }
             }
-        }
-        #else
-        self.safeAreaInset(edge: .top, spacing: 0) {
-            bar()
-                .background(.bar)
-                .overlay(alignment: .bottom) {
-                    Divider().opacity(0.6)
-                }
-        }
-        #endif
     }
 
-    /// 跨版本几何尺寸监听：macOS 15+ 使用 `.onGeometryChange`，macOS 14 使用 `GeometryReader` 回退
-    @ViewBuilder
+    /// 原生几何尺寸监听（`.onGeometryChange`）
     func studioOnGeometryChangeCompat<T: Equatable & Sendable>(
         for type: T.Type,
         of transform: @escaping @Sendable (GeometryProxy) -> T,
         action: @escaping (T) -> Void
     ) -> some View {
-        if #available(macOS 15.0, *) {
-            self.onGeometryChange(for: type, of: transform, action: action)
-        } else {
-            self.background {
-                GeometryReader { proxy in
-                    let val = transform(proxy)
-                    Color.clear
-                        .onAppear { action(val) }
-                        .onChange(of: val) { _, newVal in action(newVal) }
-                }
-            }
-        }
+        self.onGeometryChange(for: type, of: transform, action: action)
     }
 }
 
@@ -1638,54 +1372,24 @@ public struct StudioMenuPicker<Value: Hashable>: View {
         let _ = appLanguage
         let activeTitle = L10n.t(options.first(where: { $0.value == selection })?.title ?? "")
         let label = (prefix != nil && !prefix!.isEmpty) ? "\(L10n.t(prefix!)): \(activeTitle)" : activeTitle
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            StudioMenuPillButton(
-                title: label,
-                icon: icon,
-                tint: nil,
-                compact: compact,
-                help: help
-            ) {
-                ForEach(options) { opt in
-                    Button {
-                        selection = opt.value
-                    } label: {
-                        if selection == opt.value {
-                            Label(L10n.t(opt.title), systemImage: "checkmark")
-                        } else {
-                            Text(L10n.t(opt.title))
-                        }
+        StudioMenuPillButton(
+            title: label,
+            icon: icon,
+            tint: nil,
+            compact: compact,
+            help: help
+        ) {
+            ForEach(options) { opt in
+                Button {
+                    selection = opt.value
+                } label: {
+                    if selection == opt.value {
+                        Label(L10n.t(opt.title), systemImage: "checkmark")
+                    } else {
+                        Text(L10n.t(opt.title))
                     }
                 }
             }
-        } else {
-            legacyPickerBody
-        }
-        #else
-        legacyPickerBody
-        #endif
-    }
-
-    @ViewBuilder
-    private var legacyPickerBody: some View {
-        let pickerView = Picker("", selection: $selection) {
-            ForEach(options) { opt in
-                Text(L10n.t(opt.title))
-                    .font(.system(size: compact ? 11 : 12, weight: .medium))
-                    .tag(opt.value)
-            }
-        }
-        .pickerStyle(.menu)
-        .labelsHidden()
-        .tint(.primary)
-        .controlSize(compact ? .small : .regular)
-        .fixedSize(horizontal: true, vertical: false)
-
-        if let helpText = help, !helpText.isEmpty {
-            pickerView.help(L10n.t(helpText))
-        } else {
-            pickerView
         }
     }
 }
@@ -2467,22 +2171,10 @@ public struct StudioPageLayout<TrailingContent: View, BodyContent: View>: View {
     
     @ToolbarContentBuilder
     private var studioToolbarItem: some ToolbarContent {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            ToolbarItem(placement: .primaryAction) {
-                trailingContent
-            }
-            .sharedBackgroundVisibility(.hidden)
-        } else {
-            ToolbarItem(placement: .primaryAction) {
-                trailingContent
-            }
-        }
-        #else
         ToolbarItem(placement: .primaryAction) {
             trailingContent
         }
-        #endif
+        .sharedBackgroundVisibility(.hidden)
     }
 }
 
@@ -2648,7 +2340,7 @@ public struct StudioSegmentedOption<T: Hashable>: Identifiable {
     }
 }
 
-/// 原生 Liquid Glass 胶囊分段控件（macOS 26+ 使用 `GlassEffectContainer` + 液态玻璃胶囊滑块，macOS 14/15 回退原生 `Picker(.segmented)`）
+/// macOS 26+ 原生 Liquid Glass 胶囊分段控件（`GlassEffectContainer` + 液态玻璃胶囊滑块）
 public struct StudioGlassSegmentedBar<T: Hashable>: View {
     @Environment(\.studioAppearance) private var appearance
     @Binding public var selection: T
@@ -2698,19 +2390,9 @@ public struct StudioGlassSegmentedBar<T: Hashable>: View {
 
     public var body: some View {
         let _ = appearance.appLanguage
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            liquidGlassBody
-        } else {
-            legacyPickerBody
-        }
-        #else
-        legacyPickerBody
-        #endif
+        liquidGlassBody
     }
 
-    #if compiler(>=6.2)
-    @available(macOS 26.0, *)
     @ViewBuilder
     private var liquidGlassBody: some View {
         let isLight = appearance.isLightAppearance
@@ -2798,21 +2480,6 @@ public struct StudioGlassSegmentedBar<T: Hashable>: View {
             .fixedSize(horizontal: !fillWidth, vertical: true)
             .studioJoinedGlassCapsule()
         }
-    }
-    #endif
-
-    private var legacyPickerBody: some View {
-        Picker("", selection: $selection) {
-            ForEach(options) { opt in
-                Text(L10n.t(opt.title))
-                    .font(.system(size: fontSize, weight: .medium))
-                    .tag(opt.value)
-            }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .controlSize(controlSize == .large ? .regular : controlSize)
-        .fixedSize(horizontal: !fillWidth, vertical: true)
     }
 }
 
