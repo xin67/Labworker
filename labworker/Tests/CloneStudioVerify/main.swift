@@ -6463,14 +6463,49 @@ func runTest70AuditRepairsRegression() throws {
     let shortHdrRes = try HDRDonorEngine.designHDRDonor(shortHdrReq)
     assert(shortHdrRes.donorStrandOrientation == "target_strand_antisense_richardson_modified", "Truncated Richardson ssODN must report modified orientation, got \(shortHdrRes.donorStrandOrientation)")
 
-    // (6) WB CSV provenance header lines
+    // (6) WB CSV provenance header lines & body columns
+    let dummyBand = WBBand(
+        id: "B1", laneIndex: 0, rowIndex: 0, x: 10, y: 10, width: 20, height: 10, peakY: 15,
+        rawIOD: 1000, backgroundIOD: 100, netIOD: 900, normalizedRatio: 1.0, foldChange: 1.0,
+        saturatedRatio: 0.0, isSaturated: false, isPrimary: true, snr: 12.0
+    )
     let dummyWB = WBAnalysisResult(
         imagePath: "/tmp/dummy.tif", width: 100, height: 50, bitDepth: 16,
         invertedPolarity: false, skewAngle: 0.0, stripROI: WBRect(x: 0, y: 0, width: 100, height: 50),
-        lanes: [], bands: [], params: WBAnalysisParams(), warnings: []
+        lanes: [], bands: [dummyBand], params: WBAnalysisParams(), warnings: []
     )
     let wbCsv9f = WesternBlotEngine.exportWBAnalysisCSV(dummyWB)
     assert(wbCsv9f.contains("# Engine: swift-native") && wbCsv9f.contains("# Unified_Row_ROI:") && wbCsv9f.contains("# Background_Method:"), "WB export CSV must include engine/ROI/background provenance headers")
+    assert(wbCsv9f.contains("Excluded_From_Stats,Engine,Unified_Row_ROI,Background_Method,Linearize_sRGB,Saturation_Policy"), "WB export CSV header must include provenance columns in body")
+    assert(wbCsv9f.contains(",swift-native,true,\(dummyWB.params.backgroundMode.rawValue),false,excludeFromStats"), "WB export CSV data rows must carry provenance column values")
+
+    // (7) Methylation impaired partial-cleavage band simulation (BsaI Dcm-impaired site)
+    if let bsaI = RestrictionEnzymeDatabase.shared.find(name: "BsaI") {
+        let flankA = String(repeating: "ATAA", count: 100) // 400 bp
+        let flankB = String(repeating: "TATT", count: 150) // 600 bp
+        // 1 reliable BsaI (GGTCTCAAAA) + 1 Dcm-impaired BsaI (CCAGGTCTC: Dcm CCWGG methylated base at offset 3 falls on first G of GGTCTC)
+        let impairedPlasmid = flankA + "GGTCTCAAAA" + flankB + "CCAGGTCTC"
+        let completeFrags = DiagnosticDigestEngine.digestFragments(sequence: impairedPlasmid, enzymes: [bsaI], isCircular: true, damMethylated: true, dcmMethylated: true, cpgMethylated: false)
+        let partialFrags = DiagnosticDigestEngine.partialDigestBands(sequence: impairedPlasmid, enzymes: [bsaI], isCircular: true, damMethylated: true, dcmMethylated: true, cpgMethylated: false)
+        assert(completeFrags.count == 2, "Complete digest with 1 reliable + 1 impaired BsaI site must yield 2 bands (got \(completeFrags))")
+        assert(partialFrags == [impairedPlasmid.count], "Partial digest when Dcm-impaired BsaI fails to cut must predict full-length \(impairedPlasmid.count) bp extra band (got \(partialFrags))")
+    }
+
+    // (8) CAI undefined (M/W-only) notice + product-path reachable >70 nt RNA truncation warning
+    let mwReport = CodonOptimizationEngine.optimize(inputSequence: "ATGTGGATG", isProteinInput: false, config: .init(host: .human))
+    assert(!mwReport.isCAIDefined && mwReport.optimizedCAI == 0.0, "M/W-only sequence must mark isCAIDefined=false with 0.0 sentinel")
+    assert(mwReport.notices.contains(where: { $0.contains("CAI") }), "M/W-only sequence must emit CAI-undefined notice")
+    let longUTRConfig = CodonOptimizationEngine.OptimizationConfig(host: .human, customUpstream5UTR: String(repeating: "ACGT", count: 10)) // 40 nt + 45 nt CDS = 85 nt > 70 nt
+    let longUTRReport = CodonOptimizationEngine.optimize(inputSequence: String(CodonOptimizationEngine.demoEGFPFragmentDNA.prefix(90)), isProteinInput: false, config: longUTRConfig)
+    assert(longUTRReport.notices.contains(where: { $0.contains("70 nt") }), "Custom >25 nt 5'-UTR must reach >70 nt RNA truncation warning in optimize() product path")
+
+    // (9) CRISPRDeconvolutionEngine.deconvolvePeakMatrices automatic baseline subtraction
+    let dcWTSeq = "GCTAGCTAGCATCGATCGATGCTAGCTAGCATGAGGCTCAGTACCTGATCCGATAGTCGATTGCAACGGTAACCGGTTAACTGACTGACTGATCGTACGTCCGGTTAACCAGTCGATCGATGCATGCATGAACCTTGGAAGGCCAATTGGCATGCATGCATCGATCGATCGGAATTCCGGTTAACCGGTTACGTACGTAC"
+    let dcBaseWT = CRISPRDeconvolutionEngine.peaksFromSequence(dcWTSeq, primarySignal: 1000.0, backgroundSignal: 0.0)
+    let dcOffsetWT = dcBaseWT.map { row in row.map { $0 + 200.0 } }
+    let dcOffsetEd = Array(dcOffsetWT[30..<180])
+    let dcRes = CRISPRDeconvolutionEngine.deconvolvePeakMatrices(wtPeaksACGT: dcOffsetWT, editedWindowPeaksACGT: dcOffsetEd, cutIndex0Based: 30, requestedWindowBp: 150)
+    assert(abs(dcRes.wtPercent - 100.0) < 0.5 && dcRes.rSquared > 0.99, "Matrix entry with +200 DC baseline offset must auto-subtract baseline and recover ~100% WT (got wt=\(dcRes.wtPercent), R2=\(dcRes.rSquared))")
 
     pass("Audit repairs regression suite passed (P2-1..P2-6, P3-1/2/3/6/8/9/10, Kazusa 7108 Insect table, 3-tier methylation, WB exposure linearity & qPCR StdCurve gate).")
 }

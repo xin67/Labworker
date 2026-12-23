@@ -252,6 +252,21 @@ public struct DiagnosticDigestSheet: View {
                                     .monospacedDigit()
                                     .foregroundStyle(.secondary)
 
+                                if !rec.emptyPartialBandsBp.isEmpty || !rec.recombinantPartialBandsBp.isEmpty {
+                                    let empPart = rec.emptyPartialBandsBp.isEmpty ? "—" : rec.emptyPartialBandsBp.map(String.init).joined(separator: " / ")
+                                    let recPart = rec.recombinantPartialBandsBp.isEmpty ? "—" : rec.recombinantPartialBandsBp.map(String.init).joined(separator: " / ")
+                                    Label(
+                                        L10n.tr(
+                                            "甲基化受抑制可能产生额外部分酶切条带：空载 [\(empPart)] bp / 重组 [\(recPart)] bp",
+                                            "Methylation-impaired partial bands possible: Empty [\(empPart)] bp / Recomb [\(recPart)] bp"
+                                        ),
+                                        systemImage: "exclamationmark.triangle.fill"
+                                    )
+                                    .font(.system(size: 11))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.orange)
+                                }
+
                                 if let onApply = onApplyToGel {
                                     HStack {
                                         Spacer()

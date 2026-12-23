@@ -298,11 +298,23 @@ def oracle_peaks_from_seq(seq: str, signal: float = 1000.0, baseline: float = 20
     return out
 
 
+_SCIPY_FALLBACK_USED = False
+_SCIPY_FALLBACK_WARNED = False
+_REQUIRE_SCIPY = False
+
+
 def oracle_qpcr_welch_stats(ctrl_dcts: list, trt_dcts: list) -> dict:
-    """Computes exact Welch t-test stats via scipy if available, else returns None for pre-verified fallback."""
+    """Computes exact Welch t-test stats via scipy if available; warns explicitly (or fails under --require-scipy) on fallback."""
+    global _SCIPY_FALLBACK_USED, _SCIPY_FALLBACK_WARNED
     try:
         from scipy import stats as sp_stats
     except ImportError:
+        _SCIPY_FALLBACK_USED = True
+        if _REQUIRE_SCIPY:
+            raise RuntimeError("scipy is required (--require-scipy) to live-compute qpcr_ddct oracle vectors, but scipy is not installed.")
+        if not _SCIPY_FALLBACK_WARNED:
+            _SCIPY_FALLBACK_WARNED = True
+            sys.stderr.write("⚠️  [generate_vectors] scipy is not installed; qpcr_ddct is using pre-verified scipy 1.18.1 fallback constants (pass --require-scipy to fail instead).\n")
         return None
     n1, n2 = len(trt_dcts), len(ctrl_dcts)
     m1 = sum(trt_dcts) / n1
@@ -1102,8 +1114,10 @@ def build_all(check_only: bool = False):
         sys.exit(1)
 
     mode_str = "verified in sync" if check_only else "generated"
-    print(f"✅ [generate_vectors] All {len(suites)} vector files ({total_cases} cases, 10/10 oracle blocks) {mode_str}!")
+    scipy_note = "qpcr_ddct: pre-verified fallback (scipy unavailable)" if _SCIPY_FALLBACK_USED else "qpcr_ddct: live scipy"
+    print(f"✅ [generate_vectors] All {len(suites)} vector files ({total_cases} cases, 10/10 oracle blocks; {scipy_note}) {mode_str}!")
 
 
 if __name__ == "__main__":
+    _REQUIRE_SCIPY = "--require-scipy" in sys.argv
     build_all(check_only="--check" in sys.argv)

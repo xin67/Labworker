@@ -5752,8 +5752,24 @@ def _align_and_scale_hdr_window(wt_seq: str, hdr_seq: str, wt_cut0: int, req_win
 _CRISPR_DECONV_MODEL_ASSUMPTIONS = [
     "采用 TIDE/ICE 风格的 Lawson-Hanson 非负最小二乘（NNLS）+ <1% 稀疏剪枝无偏重拟合（非 Synthego ICE 原版 LASSO 回归），基于理想 one-hot 线性峰高叠加假设。",
     "对毛细管电泳染料终止次峰压缩与信号衰减敏感，可能引入绝对编辑率/KO Score 偏差，定量解释需结合原始峰图质量。",
-    "默认假定输入峰矩阵已完成通道基线扣除与 Mott 质量修剪；当拟合优度 R² < 0.75 时定量结果不可靠，请参考 R² 缩放版指标（r_squared_scaled_indel_percent / r_squared_scaled_ko_score）。",
+    "矩阵入口默认执行每通道 10% 分位数基线扣除（subtract_baseline=True）；当拟合优度 R² < 0.75 时定量结果不可靠，请参考 R² 缩放版指标（r_squared_scaled_indel_percent / r_squared_scaled_ko_score / r_squared_scaled_hdr_percent / r_squared_scaled_total_edited_percent）。",
 ]
+
+
+def _subtract_channel_baselines(peaks: list, quantile: float = 0.10) -> list:
+    if not peaks:
+        return peaks
+    n = len(peaks)
+    q = min(0.5, max(0.0, quantile))
+    idx = min(n - 1, max(0, int((n - 1) * q)))
+    baselines = []
+    for ch in range(4):
+        vals = sorted((row[ch] if len(row) > ch else 0.0) for row in peaks)
+        baselines.append(vals[idx])
+    return [
+        [max(0.0, (row[ch] if len(row) > ch else 0.0) - baselines[ch]) for ch in range(4)]
+        for row in peaks
+    ]
 
 
 def deconvolve_sanger_crispr(args: dict) -> dict:
@@ -5767,11 +5783,14 @@ def deconvolve_sanger_crispr(args: dict) -> dict:
     noise_floor = float(args.get("noise_floor_weight", 1e-6))
     min_comp_pct = float(args.get("min_component_percent", 1.0))
     align_offset_bp = int(args.get("alignment_offset_bp", 0))
+    subtract_baseline = bool(args.get("subtract_baseline", True))
 
     wt_peaks = args.get("wt_peaks_acgt")
     if not wt_peaks and wt_seq:
         wt_peaks = peaks_from_sequence(wt_seq)
     wt_peaks = [[float(v) for v in row[:4]] for row in (wt_peaks or [])]
+    if subtract_baseline and wt_peaks:
+        wt_peaks = _subtract_channel_baselines(wt_peaks)
 
     is_rev_sg = bool(args.get("is_reverse_strand_sgrna", False))
     if "cut_index_0based" in args and args["cut_index_0based"] is not None:
@@ -5793,6 +5812,8 @@ def deconvolve_sanger_crispr(args: dict) -> dict:
                 "ko_score": 0.0,
                 "r_squared_scaled_indel_percent": 0.0,
                 "r_squared_scaled_ko_score": 0.0,
+                "r_squared_scaled_hdr_percent": 0.0,
+                "r_squared_scaled_total_edited_percent": 0.0,
                 "hdr_percent": 0.0,
                 "total_edited_percent": 0.0,
                 "r_squared": 0.0,
@@ -5807,6 +5828,8 @@ def deconvolve_sanger_crispr(args: dict) -> dict:
         cut_idx, is_rev_sg = loc
 
     edited_win_peaks = [[float(v) for v in row[:4]] for row in (args.get("edited_peaks_acgt") or [])]
+    if subtract_baseline and edited_win_peaks:
+        edited_win_peaks = _subtract_channel_baselines(edited_win_peaks)
 
     warnings = []
     n_wt = len(wt_peaks)
@@ -5833,6 +5856,8 @@ def deconvolve_sanger_crispr(args: dict) -> dict:
             "ko_score": 0.0,
             "r_squared_scaled_indel_percent": 0.0,
             "r_squared_scaled_ko_score": 0.0,
+            "r_squared_scaled_hdr_percent": 0.0,
+            "r_squared_scaled_total_edited_percent": 0.0,
             "hdr_percent": 0.0,
             "total_edited_percent": 0.0,
             "r_squared": 0.0,
@@ -5860,6 +5885,8 @@ def deconvolve_sanger_crispr(args: dict) -> dict:
                 hdr_win_peaks = hdr_full[cut_idx:cut_idx + req_win]
     if hdr_win_peaks:
         hdr_win_peaks = [[float(v) for v in row[:4]] for row in hdr_win_peaks]
+        if subtract_baseline:
+            hdr_win_peaks = _subtract_channel_baselines(hdr_win_peaks)
 
     shifts = list(range(shift_min, shift_max + 1))
     degen_level = local_bg + 0.25 * (local_primary - local_bg)
@@ -6063,6 +6090,8 @@ def deconvolve_sanger_crispr(args: dict) -> dict:
         "ko_score": ko_pct,
         "r_squared_scaled_indel_percent": indel_pct * r_squared,
         "r_squared_scaled_ko_score": ko_pct * r_squared,
+        "r_squared_scaled_hdr_percent": hdr_pct * r_squared,
+        "r_squared_scaled_total_edited_percent": (indel_pct + hdr_pct) * r_squared,
         "hdr_percent": hdr_pct,
         "total_edited_percent": indel_pct + hdr_pct,
         "r_squared": r_squared,
@@ -8803,6 +8832,8 @@ class DeconvoluteCrisprSangerOutputDict(TypedDict):
     ko_score: float
     r_squared_scaled_indel_percent: float
     r_squared_scaled_ko_score: float
+    r_squared_scaled_hdr_percent: float
+    r_squared_scaled_total_edited_percent: float
     hdr_percent: float
     total_edited_percent: float
     r_squared: float
@@ -9213,6 +9244,8 @@ if _HAS_PYDANTIC:
         ko_score: float
         r_squared_scaled_indel_percent: float = 0.0
         r_squared_scaled_ko_score: float = 0.0
+        r_squared_scaled_hdr_percent: float = 0.0
+        r_squared_scaled_total_edited_percent: float = 0.0
         hdr_percent: float
         total_edited_percent: float
         r_squared: float
@@ -10177,6 +10210,8 @@ MCP_TOOLS = [
                 "ko_score": {"type": "number"},
                 "r_squared_scaled_indel_percent": {"type": "number"},
                 "r_squared_scaled_ko_score": {"type": "number"},
+                "r_squared_scaled_hdr_percent": {"type": "number"},
+                "r_squared_scaled_total_edited_percent": {"type": "number"},
                 "hdr_percent": {"type": "number"},
                 "total_edited_percent": {"type": "number"},
                 "r_squared": {"type": "number"},
@@ -10224,6 +10259,7 @@ MCP_TOOLS = [
                 "cut_index_0based", "is_reverse_strand_sgrna", "requested_window_bp",
                 "effective_window_bp", "wt_percent", "indel_percent", "ko_score",
                 "r_squared_scaled_indel_percent", "r_squared_scaled_ko_score",
+                "r_squared_scaled_hdr_percent", "r_squared_scaled_total_edited_percent",
                 "hdr_percent", "total_edited_percent", "r_squared", "residual_norm",
                 "warnings", "model_assumptions", "contributions", "dominant_indels"
             ]

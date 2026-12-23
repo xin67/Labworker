@@ -238,7 +238,7 @@ private enum PrimerCardThermoCache {
     nonisolated(unsafe) private static var singleCache: [String: PrimerQualityEngine.SinglePrimerReport] = [:]
     nonisolated(unsafe) private static var heterodimerCache: [String: PrimerQualityEngine.StructureResult] = [:]
     nonisolated(unsafe) private static var pairCache: [String: PrimerQualityEngine.PrimerPairReport] = [:]
-    nonisolated(unsafe) private static var fullTmCache: [String: Double] = [:]
+    nonisolated(unsafe) private static var tmResultCache: [String: TmCalculator.Result] = [:]
     private static let maxEntries = 512
 
     @MainActor
@@ -253,22 +253,26 @@ private enum PrimerCardThermoCache {
         )
     }
 
-    static func fullLengthTm(for sequence: String) -> Double {
+    static func tmResult(for sequence: String) -> TmCalculator.Result {
         lock.lock()
-        if let hit = fullTmCache[sequence] {
+        if let hit = tmResultCache[sequence] {
             lock.unlock()
             return hit
         }
         lock.unlock()
 
-        let computed = TmCalculator.calculate(sequence: sequence).tm
+        let computed = TmCalculator.calculate(sequence: sequence)
         lock.lock()
-        if fullTmCache.count >= maxEntries {
-            fullTmCache.removeAll(keepingCapacity: true)
+        if tmResultCache.count >= maxEntries {
+            tmResultCache.removeAll(keepingCapacity: true)
         }
-        fullTmCache[sequence] = computed
+        tmResultCache[sequence] = computed
         lock.unlock()
         return computed
+    }
+
+    static func fullLengthTm(for sequence: String) -> Double {
+        tmResult(for: sequence).tm
     }
 
     @MainActor
@@ -503,7 +507,11 @@ public struct PrimerCardView: View {
             
             let tmWarnings: [String] = {
                 let targetSeq = primer.specificSequence.isEmpty ? primer.fullSequence : primer.specificSequence
-                return TmCalculator.calculate(sequence: targetSeq).warnings
+                var warns = PrimerCardThermoCache.tmResult(for: targetSeq).warnings
+                if fullLengthTm != nil && targetSeq != primer.fullSequence {
+                    warns.append(contentsOf: PrimerCardThermoCache.tmResult(for: primer.fullSequence).warnings)
+                }
+                return warns
             }()
             let structureWarnings: [String] = {
                 var seen = Set<String>()

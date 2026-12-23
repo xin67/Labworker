@@ -25,6 +25,9 @@ public struct DiagnosticDigestEngine: Sendable {
         public let bufferCompatibilityPercent: Int
         public let emptyVectorBandsBp: [Int]
         public let recombinantBandsBp: [Int]
+        /// 甲基化受抑制（impaired）位点未完全切开时可能出现的额外部分酶切条带（bp，降序去重）
+        public let emptyPartialBandsBp: [Int]
+        public let recombinantPartialBandsBp: [Int]
         public let maxMigrationShiftY: Double
         public let meanMigrationShiftY: Double
         public let minIntraLaneGapY: Double
@@ -40,6 +43,8 @@ public struct DiagnosticDigestEngine: Sendable {
             bufferCompatibilityPercent: Int,
             emptyVectorBandsBp: [Int],
             recombinantBandsBp: [Int],
+            emptyPartialBandsBp: [Int] = [],
+            recombinantPartialBandsBp: [Int] = [],
             maxMigrationShiftY: Double,
             meanMigrationShiftY: Double,
             minIntraLaneGapY: Double,
@@ -54,12 +59,39 @@ public struct DiagnosticDigestEngine: Sendable {
             self.bufferCompatibilityPercent = bufferCompatibilityPercent
             self.emptyVectorBandsBp = emptyVectorBandsBp
             self.recombinantBandsBp = recombinantBandsBp
+            self.emptyPartialBandsBp = emptyPartialBandsBp
+            self.recombinantPartialBandsBp = recombinantPartialBandsBp
             self.maxMigrationShiftY = maxMigrationShiftY
             self.meanMigrationShiftY = meanMigrationShiftY
             self.minIntraLaneGapY = minIntraLaneGapY
             self.maxBandSizeDiffBp = maxBandSizeDiffBp
             self.score = score
             self.rationale = rationale
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case rank, enzymeNames, recommendedGelConcentration, preferredBuffer, bufferCompatibilityPercent
+            case emptyVectorBandsBp, recombinantBandsBp, emptyPartialBandsBp, recombinantPartialBandsBp
+            case maxMigrationShiftY, meanMigrationShiftY, minIntraLaneGapY, maxBandSizeDiffBp, score, rationale
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.rank = try c.decode(Int.self, forKey: .rank)
+            self.enzymeNames = try c.decode([String].self, forKey: .enzymeNames)
+            self.recommendedGelConcentration = try c.decode(String.self, forKey: .recommendedGelConcentration)
+            self.preferredBuffer = try c.decode(String.self, forKey: .preferredBuffer)
+            self.bufferCompatibilityPercent = try c.decode(Int.self, forKey: .bufferCompatibilityPercent)
+            self.emptyVectorBandsBp = try c.decode([Int].self, forKey: .emptyVectorBandsBp)
+            self.recombinantBandsBp = try c.decode([Int].self, forKey: .recombinantBandsBp)
+            self.emptyPartialBandsBp = try c.decodeIfPresent([Int].self, forKey: .emptyPartialBandsBp) ?? []
+            self.recombinantPartialBandsBp = try c.decodeIfPresent([Int].self, forKey: .recombinantPartialBandsBp) ?? []
+            self.maxMigrationShiftY = try c.decode(Double.self, forKey: .maxMigrationShiftY)
+            self.meanMigrationShiftY = try c.decode(Double.self, forKey: .meanMigrationShiftY)
+            self.minIntraLaneGapY = try c.decode(Double.self, forKey: .minIntraLaneGapY)
+            self.maxBandSizeDiffBp = try c.decode(Int.self, forKey: .maxBandSizeDiffBp)
+            self.score = try c.decode(Double.self, forKey: .score)
+            self.rationale = try c.decode(String.self, forKey: .rationale)
         }
     }
 
@@ -127,8 +159,11 @@ public struct DiagnosticDigestEngine: Sendable {
                 cutPositions.insert(hit.topSnip0Based)
             }
         }
-        let sorted = cutPositions.sorted()
+        return fragmentsFromCutPositions(cutPositions, totalLen: totalLen, isCircular: isCircular)
+    }
 
+    private static func fragmentsFromCutPositions(_ cutPositions: Set<Int>, totalLen: Int, isCircular: Bool) -> [Int] {
+        let sorted = cutPositions.sorted()
         var fragments: [Int] = []
         if isCircular {
             if sorted.isEmpty {
@@ -150,6 +185,78 @@ public struct DiagnosticDigestEngine: Sendable {
             if totalLen > prev { fragments.append(totalLen - prev) }
         }
         return fragments.sorted(by: >)
+    }
+
+    /// 模拟受甲基化抑制（impaired）位点未完全切开时可能出现的额外部分酶切条带（返回不在完全酶切条带集中的降序去重片段长度 bp）
+    public static func partialDigestBands(
+        sequence: String,
+        enzymes: [RestrictionEnzyme],
+        isCircular: Bool = true,
+        damMethylated: Bool = true,
+        dcmMethylated: Bool = true,
+        cpgMethylated: Bool = false
+    ) -> [Int] {
+        let cleanSeq = BioSequence.clean(sequence)
+        let totalLen = cleanSeq.count
+        guard totalLen > 0, (damMethylated || dcmMethylated || cpgMethylated) else { return [] }
+        let db = RestrictionEnzymeDatabase.shared
+
+        var reliableCuts = Set<Int>()
+        var impairedCuts = Set<Int>()
+        for enz in enzymes {
+            for hit in enz.findDualStrandSites(in: cleanSeq, circular: isCircular) {
+                let assessment = db.assessMethylation(
+                    enzymeName: enz.name,
+                    sequence: cleanSeq,
+                    siteStart0Based: hit.recognitionStart0Based,
+                    siteLength: enz.site.count,
+                    circular: isCircular,
+                    damMethylated: damMethylated,
+                    dcmMethylated: dcmMethylated,
+                    cpgMethylated: cpgMethylated
+                )
+                if !assessment.blockedBy.isEmpty { continue }
+                if !assessment.impairedBy.isEmpty {
+                    impairedCuts.insert(hit.topSnip0Based)
+                } else {
+                    reliableCuts.insert(hit.topSnip0Based)
+                }
+            }
+        }
+        // 若同一切点位置同时被非受抑制酶覆盖，则不再视为受抑制切点
+        impairedCuts.subtract(reliableCuts)
+        guard !impairedCuts.isEmpty else { return [] }
+
+        let completeCuts = reliableCuts.union(impairedCuts)
+        let completeBandSet = Set(fragmentsFromCutPositions(completeCuts, totalLen: totalLen, isCircular: isCircular))
+        let impairedList = impairedCuts.sorted()
+        var extraBands = Set<Int>()
+
+        if impairedList.count <= 6 {
+            let maxMask = 1 << impairedList.count
+            for mask in 1..<maxMask {
+                var active = reliableCuts
+                for bit in 0..<impairedList.count where (mask & (1 << bit)) == 0 {
+                    active.insert(impairedList[bit])
+                }
+                for frag in fragmentsFromCutPositions(active, totalLen: totalLen, isCircular: isCircular) where !completeBandSet.contains(frag) {
+                    extraBands.insert(frag)
+                }
+            }
+        } else {
+            // 超多受抑制位点时取全未切 + 各位点单独未切场景，避免指数爆炸
+            for frag in fragmentsFromCutPositions(reliableCuts, totalLen: totalLen, isCircular: isCircular) where !completeBandSet.contains(frag) {
+                extraBands.insert(frag)
+            }
+            for skipPos in impairedList {
+                var active = completeCuts
+                active.remove(skipPos)
+                for frag in fragmentsFromCutPositions(active, totalLen: totalLen, isCircular: isCircular) where !completeBandSet.contains(frag) {
+                    extraBands.insert(frag)
+                }
+            }
+        }
+        return extraBands.sorted(by: >)
     }
 
     private struct CandidateScore {
@@ -423,6 +530,23 @@ public struct DiagnosticDigestEngine: Sendable {
         let topItems = Array(finalPool.prefix(topN)).enumerated().map { idx, item in
             let negStr = item.emptyBands.map(String.init).joined(separator: " / ")
             let posStr = item.recombBands.map(String.init).joined(separator: " / ")
+            let comboEnzymes = item.enzymeNames.compactMap { db.find(name: $0) }
+            let emptyPartial = partialDigestBands(
+                sequence: cleanEmpty,
+                enzymes: comboEnzymes,
+                isCircular: isCircular,
+                damMethylated: damMethylated,
+                dcmMethylated: dcmMethylated,
+                cpgMethylated: cpgMethylated
+            )
+            let recombPartial = partialDigestBands(
+                sequence: cleanRecomb,
+                enzymes: comboEnzymes,
+                isCircular: isCircular,
+                damMethylated: damMethylated,
+                dcmMethylated: dcmMethylated,
+                cpgMethylated: cpgMethylated
+            )
             let rationale = L10n.tr("\(item.enzymeNames.joined(separator: " + ")) (\(item.bufferName) \(item.bufferPct)%): 空载 [\(negStr)] bp vs 重组 [\(posStr)] bp，\(item.gelConc) 胶最大迁移差 Δy=\(String(format: "%.3f", item.maxShiftY))", "\(item.enzymeNames.joined(separator: " + ")) (\(item.bufferName) \(item.bufferPct)%): Empty [\(negStr)] bp vs Recomb [\(posStr)] bp, max shift on \(item.gelConc) gel Δy=\(String(format: "%.3f", item.maxShiftY))")
             return DiagnosticDigestRecommendation(
                 rank: idx + 1,
@@ -432,6 +556,8 @@ public struct DiagnosticDigestEngine: Sendable {
                 bufferCompatibilityPercent: item.bufferPct,
                 emptyVectorBandsBp: item.emptyBands,
                 recombinantBandsBp: item.recombBands,
+                emptyPartialBandsBp: emptyPartial,
+                recombinantPartialBandsBp: recombPartial,
                 maxMigrationShiftY: item.maxShiftY,
                 meanMigrationShiftY: item.meanShiftY,
                 minIntraLaneGapY: item.minGapY,

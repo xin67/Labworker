@@ -3258,19 +3258,23 @@ public enum WesternBlotEngine {
     
     public static func exportWBAnalysisCSV(_ res: WBAnalysisResult, quantOut: BlotQuantificationOut? = nil) -> String {
         let policy = quantOut?.saturationPolicy ?? res.params.saturationPolicy
+        let engineTag = "swift-native"
+        let unifiedROIStr = res.params.uniformRowROI ? "true" : "false"
+        let bgMethodStr = res.params.backgroundMode.rawValue
+        let linearizeStr = res.params.linearizeSRGB ? "true" : "false"
         var lines = [
-            "# Engine: swift-native",
-            "# Unified_Row_ROI: \(res.params.uniformRowROI ? "true" : "false")",
-            "# Background_Method: \(res.params.backgroundMode.rawValue) (rolling_ball_radius=\(res.params.rollingBallRadius))",
-            "# Linearize_sRGB: \(res.params.linearizeSRGB ? "true" : "false")",
+            "# Engine: \(engineTag)",
+            "# Unified_Row_ROI: \(unifiedROIStr)",
+            "# Background_Method: \(bgMethodStr) (rolling_ball_radius=\(res.params.rollingBallRadius))",
+            "# Linearize_sRGB: \(linearizeStr)",
             "# Saturation_Policy: \(policy.rawValue) (threshold=\(String(format: "%.1f%%", res.params.saturationRatioThreshold * 100.0)))",
-            "Band_ID,Lane,Row,X,Y,Width,Height,Peak_Y,Raw_IOD,Background_IOD,Net_IOD,Normalized_Ratio,Fold_Change,Saturated,Saturated_Pct,Excluded_From_Stats"
+            "Band_ID,Lane,Row,X,Y,Width,Height,Peak_Y,Raw_IOD,Background_IOD,Net_IOD,Normalized_Ratio,Fold_Change,Saturated,Saturated_Pct,Excluded_From_Stats,Engine,Unified_Row_ROI,Background_Method,Linearize_sRGB,Saturation_Policy"
         ]
         let excludedLaneSet = Set((quantOut?.excludedBands ?? []).map(\.laneIndex))
         for b in res.bands {
             let isEx = (policy == .excludeFromStats) && (b.isSaturated || excludedLaneSet.contains(b.laneIndex + 1))
             lines.append(
-                "\(b.id),\(b.laneIndex + 1),\(b.rowIndex + 1),\(b.x),\(b.y),\(b.width),\(b.height),\(b.peakY),\(String(format: "%.1f", b.rawIOD)),\(String(format: "%.1f", b.backgroundIOD)),\(String(format: "%.1f", b.netIOD)),\(String(format: "%.4f", b.normalizedRatio)),\(String(format: "%.4f", b.foldChange)),\(b.isSaturated ? "YES" : "NO"),\(String(format: "%.2f", b.saturatedRatio * 100.0)),\(isEx ? "YES" : "NO")"
+                "\(b.id),\(b.laneIndex + 1),\(b.rowIndex + 1),\(b.x),\(b.y),\(b.width),\(b.height),\(b.peakY),\(String(format: "%.1f", b.rawIOD)),\(String(format: "%.1f", b.backgroundIOD)),\(String(format: "%.1f", b.netIOD)),\(String(format: "%.4f", b.normalizedRatio)),\(String(format: "%.4f", b.foldChange)),\(b.isSaturated ? "YES" : "NO"),\(String(format: "%.2f", b.saturatedRatio * 100.0)),\(isEx ? "YES" : "NO"),\(engineTag),\(unifiedROIStr),\(bgMethodStr),\(linearizeStr),\(policy.rawValue)"
             )
         }
         if let exList = quantOut?.excludedBands, !exList.isEmpty {
@@ -3522,7 +3526,14 @@ public enum WesternBlotEngine {
         public let recommendedImagePath: String
         public let recommendedExposureSeconds: Double
         public let reason: String
+        /// 严格综合门禁：全部锚定条带均被评估（无跳过）、通过线性检验且在最长曝光帧均未饱和
         public let allBandsLinear: Bool
+        /// 纯线性门禁：全部锚定条带均被评估（无跳过）且未饱和点线性拟合均通过（不与最长曝光饱和混杂）
+        public let allEvaluatedBandsLinear: Bool
+        /// 是否存在至少一条带在最长曝光帧发生饱和
+        public let anyBandSaturatedInMaxExposure: Bool
+        /// 因有效采样帧 <2 被跳过的锚定条带数
+        public let skippedBandCount: Int
         public let bandLinearities: [WBBandLinearityResult]
         public let frames: [WBExposureSeriesFrame]
         
@@ -3531,6 +3542,9 @@ public enum WesternBlotEngine {
             recommendedExposureSeconds: Double,
             reason: String,
             allBandsLinear: Bool,
+            allEvaluatedBandsLinear: Bool? = nil,
+            anyBandSaturatedInMaxExposure: Bool? = nil,
+            skippedBandCount: Int = 0,
             bandLinearities: [WBBandLinearityResult],
             frames: [WBExposureSeriesFrame]
         ) {
@@ -3538,8 +3552,32 @@ public enum WesternBlotEngine {
             self.recommendedExposureSeconds = recommendedExposureSeconds
             self.reason = reason
             self.allBandsLinear = allBandsLinear
+            self.allEvaluatedBandsLinear = allEvaluatedBandsLinear ?? (!bandLinearities.isEmpty && skippedBandCount == 0 && bandLinearities.allSatisfy(\.isLinear))
+            self.anyBandSaturatedInMaxExposure = anyBandSaturatedInMaxExposure ?? bandLinearities.contains(where: \.isSaturatedInMaxExposure)
+            self.skippedBandCount = skippedBandCount
             self.bandLinearities = bandLinearities
             self.frames = frames
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case recommendedImagePath, recommendedExposureSeconds, reason, allBandsLinear
+            case allEvaluatedBandsLinear, anyBandSaturatedInMaxExposure, skippedBandCount
+            case bandLinearities, frames
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.recommendedImagePath = try c.decode(String.self, forKey: .recommendedImagePath)
+            self.recommendedExposureSeconds = try c.decode(Double.self, forKey: .recommendedExposureSeconds)
+            self.reason = try c.decode(String.self, forKey: .reason)
+            self.allBandsLinear = try c.decode(Bool.self, forKey: .allBandsLinear)
+            let bl = try c.decode([WBBandLinearityResult].self, forKey: .bandLinearities)
+            self.bandLinearities = bl
+            self.frames = try c.decode([WBExposureSeriesFrame].self, forKey: .frames)
+            let skipped = try c.decodeIfPresent(Int.self, forKey: .skippedBandCount) ?? 0
+            self.skippedBandCount = skipped
+            self.allEvaluatedBandsLinear = try c.decodeIfPresent(Bool.self, forKey: .allEvaluatedBandsLinear) ?? (!bl.isEmpty && skipped == 0 && bl.allSatisfy(\.isLinear))
+            self.anyBandSaturatedInMaxExposure = try c.decodeIfPresent(Bool.self, forKey: .anyBandSaturatedInMaxExposure) ?? bl.contains(where: \.isSaturatedInMaxExposure)
         }
     }
 
@@ -3675,11 +3713,17 @@ public enum WesternBlotEngine {
         }
 
         var bandLinearities: [WBBandLinearityResult] = []
-        var allLinear = true
+        var allEvaluatedLinear = true
+        var anySaturatedInMax = false
+        var skippedBandCount = 0
 
         for baseBand in anchorBands {
             let pts = bandPointsMap[baseBand.id] ?? []
-            guard pts.count >= 2 else { continue }
+            guard pts.count >= 2 else {
+                skippedBandCount += 1
+                allEvaluatedLinear = false
+                continue
+            }
             // 按单条带未饱和掩码剔除已触发饱和上限的帧，再对未饱和点执行 OLS 线性拟合（要求 >=3 个未饱和点方可判定线性）
             let unsatPts = bandUnsatPointsMap[baseBand.id] ?? []
             let hasEnoughUnsat = unsatPts.count >= 3
@@ -3719,8 +3763,11 @@ public enum WesternBlotEngine {
             }
             let rejectText = (isLin || rejectParts.isEmpty) ? nil : rejectParts.joined(separator: "; ")
 
-            if !isLin || satMax {
-                allLinear = false
+            if !isLin {
+                allEvaluatedLinear = false
+            }
+            if satMax {
+                anySaturatedInMax = true
             }
             bandLinearities.append(
                 WBBandLinearityResult(
@@ -3761,7 +3808,8 @@ public enum WesternBlotEngine {
                 ? "\(Int(bestSafe.exposureSeconds))s"
                 : String(format: "%.2fs", bestSafe.exposureSeconds)
             let snrDesc = String(format: "SNR %.1f (min %.1f)", bestSafe.meanSNR, bestSafe.minBandSNR)
-            if nonSaturatedFrames.count >= 3 && !bandLinearities.isEmpty && allLinear {
+            let strictlyAllLinear = !bandLinearities.isEmpty && skippedBandCount == 0 && allEvaluatedLinear && !anySaturatedInMax
+            if nonSaturatedFrames.count >= 3 && strictlyAllLinear {
                 reason = L10n.tr(
                     "推荐 \(expStr) 曝光：未过曝且实测信噪比最优 (\(snrDesc))，≥3 帧探测器曝光时间响应线性检验通过（注：此为探测器响应线性，非上样量线性）",
                     "Recommended \(expStr) exposure: unsaturated with best measured \(snrDesc); detector exposure-time linearity verified across >=3 unsaturated frames (distinct from protein loading linearity)"
@@ -3788,11 +3836,15 @@ public enum WesternBlotEngine {
             )
         }
 
+        let pureAllLinear = !bandLinearities.isEmpty && skippedBandCount == 0 && allEvaluatedLinear
         return WBExposureRecommendation(
             recommendedImagePath: recommendedFrame.imagePath,
             recommendedExposureSeconds: recommendedFrame.exposureSeconds,
             reason: reason,
-            allBandsLinear: !bandLinearities.isEmpty && allLinear,
+            allBandsLinear: pureAllLinear && !anySaturatedInMax,
+            allEvaluatedBandsLinear: pureAllLinear,
+            anyBandSaturatedInMaxExposure: anySaturatedInMax,
+            skippedBandCount: skippedBandCount,
             bandLinearities: bandLinearities,
             frames: frameSummaries
         )

@@ -727,8 +727,12 @@ public struct CRISPRDeconvolutionEngine: Sendable {
         hdrWindowPeaksACGT: [[Double]]? = nil,
         noiseFloorWeight: Double = 1e-6,
         minComponentPercent: Double = 1.0,
-        alignmentOffsetBp: Int = 0
+        alignmentOffsetBp: Int = 0,
+        subtractBaseline: Bool = true
     ) -> DeconvolutionResult {
+        let wtPeaksACGT = subtractBaseline ? subtractChannelBaselines(wtPeaksACGT) : wtPeaksACGT
+        let editedWindowPeaksACGT = subtractBaseline ? subtractChannelBaselines(editedWindowPeaksACGT) : editedWindowPeaksACGT
+        let hdrWindowPeaksACGT = hdrWindowPeaksACGT.map { subtractBaseline ? subtractChannelBaselines($0) : $0 }
         var warnings: [DeconvolutionWarning] = []
         let nWT = wtPeaksACGT.count
         let maxDeletion = max(0, -shiftRange.lowerBound)

@@ -242,6 +242,8 @@ public enum CodonOptimizationEngine {
         public var optimizeFivePrimeStructure: Bool
         public var preserveOriginalTerminalStop: Bool
         public var useHighExpressionWeights: Bool
+        /// 可选自定义上游 5'-UTR 序列（留空时按宿主默认 E. coli RBS 或 Kozak）
+        public var customUpstream5UTR: String?
 
         public init(
             host: CodonHostOrganism = .human,
@@ -255,7 +257,8 @@ public enum CodonOptimizationEngine {
             maxDirectRepeatLength: Int = 10,
             optimizeFivePrimeStructure: Bool = true,
             preserveOriginalTerminalStop: Bool = true,
-            useHighExpressionWeights: Bool = false
+            useHighExpressionWeights: Bool = false,
+            customUpstream5UTR: String? = nil
         ) {
             self.host = host
             self.preset = preset
@@ -269,6 +272,7 @@ public enum CodonOptimizationEngine {
             self.optimizeFivePrimeStructure = optimizeFivePrimeStructure
             self.preserveOriginalTerminalStop = preserveOriginalTerminalStop
             self.useHighExpressionWeights = useHighExpressionWeights
+            self.customUpstream5UTR = customUpstream5UTR
         }
 
         public static func presetConfig(_ preset: SynthesisVendorPreset, host: CodonHostOrganism = .human) -> OptimizationConfig {
@@ -339,6 +343,8 @@ public enum CodonOptimizationEngine {
         public let codonCount: Int
         public let originalCAI: Double?
         public let optimizedCAI: Double
+        /// 当序列包含至少 1 个具同义密码子的氨基酸（非仅 Met/Trp/终止密码子）时为 true；否则为 false（CAI 无定义，数值字段为 0.0 占位）
+        public let isCAIDefined: Bool
         public let originalGCPercent: Double?
         public let optimizedGCPercent: Double
         public let originalFivePrimeDG: Double?
@@ -350,6 +356,52 @@ public enum CodonOptimizationEngine {
         public let constraintChecks: [ConstraintCheckItem]
         public let notices: [String]
         public let isSynthesisReady: Bool
+
+        public init(
+            host: CodonHostOrganism,
+            isProteinInput: Bool,
+            originalDNA: String?,
+            optimizedDNA: String,
+            proteinSequence: String,
+            lengthBp: Int,
+            codonCount: Int,
+            originalCAI: Double?,
+            optimizedCAI: Double,
+            isCAIDefined: Bool? = nil,
+            originalGCPercent: Double?,
+            optimizedGCPercent: Double,
+            originalFivePrimeDG: Double?,
+            optimizedFivePrimeDG: Double,
+            codonChangesCount: Int,
+            changedCodonIndices: [Int],
+            gcProfileBefore: [GCWindowPoint],
+            gcProfileAfter: [GCWindowPoint],
+            constraintChecks: [ConstraintCheckItem],
+            notices: [String],
+            isSynthesisReady: Bool
+        ) {
+            self.host = host
+            self.isProteinInput = isProteinInput
+            self.originalDNA = originalDNA
+            self.optimizedDNA = optimizedDNA
+            self.proteinSequence = proteinSequence
+            self.lengthBp = lengthBp
+            self.codonCount = codonCount
+            self.originalCAI = originalCAI
+            self.optimizedCAI = optimizedCAI
+            self.isCAIDefined = isCAIDefined ?? (optimizedCAI > 0)
+            self.originalGCPercent = originalGCPercent
+            self.optimizedGCPercent = optimizedGCPercent
+            self.originalFivePrimeDG = originalFivePrimeDG
+            self.optimizedFivePrimeDG = optimizedFivePrimeDG
+            self.codonChangesCount = codonChangesCount
+            self.changedCodonIndices = changedCodonIndices
+            self.gcProfileBefore = gcProfileBefore
+            self.gcProfileAfter = gcProfileAfter
+            self.constraintChecks = constraintChecks
+            self.notices = notices
+            self.isSynthesisReady = isSynthesisReady
+        }
     }
 
     public static let demoEGFPFragmentDNA: String =
@@ -513,6 +565,7 @@ public enum CodonOptimizationEngine {
                 codonCount: 0,
                 originalCAI: nil,
                 optimizedCAI: 0,
+                isCAIDefined: false,
                 originalGCPercent: nil,
                 optimizedGCPercent: 0,
                 originalFivePrimeDG: nil,
@@ -559,7 +612,12 @@ public enum CodonOptimizationEngine {
         }
 
         // Pass 1: 基于 RNA Turner 2004 参数（含 G:U 摇摆配对 + 上游 Kozak/RBS 5'-UTR 上下文）的 5' mRNA 二级结构缓解
-        let upstream5UTR = (config.host == .eColi) ? "AGGAGGTA" : "GCCACC"
+        let upstream5UTR: String = {
+            if let custom = config.customUpstream5UTR?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
+                return custom
+            }
+            return (config.host == .eColi) ? "AGGAGGTA" : "GCCACC"
+        }()
         let fivePrimeCodonLimit = min(15, codons.count)
         if config.optimizeFivePrimeStructure && fivePrimeCodonLimit >= 4 {
             for _ in 0..<2 {
@@ -687,6 +745,17 @@ public enum CodonOptimizationEngine {
 
         let origCAI = originalDNA.map { calculateCAI($0, host: config.host, useHighExpressionWeights: config.useHighExpressionWeights) }
         let optCAI = calculateCAI(optimizedDNA, host: config.host, useHighExpressionWeights: config.useHighExpressionWeights)
+        let informativeCodonCount = codons.filter { codon in
+            guard let aa = CodonTranslator.standardTable[codon]?.0 else { return false }
+            return aa != "*" && aa != "M" && aa != "W"
+        }.count
+        let caiDefined = informativeCodonCount > 0
+        if !caiDefined && !codons.isEmpty {
+            notices.append(L10n.tr(
+                "序列仅含单密码子氨基酸 (Met/Trp) 或终止密码子，无同义密码子可计算 CAI（数值以 0.0 占位，界面与 FASTA 头标注为 N/A）。",
+                "Sequence contains only single-codon amino acids (Met/Trp) or stop codons; CAI is undefined (numeric field uses 0.0 sentinel; UI/FASTA displays N/A)."
+            ))
+        }
         let origGC = originalDNA.map { BioSequence.gcContent($0) }
         let optGC = BioSequence.gcContent(optimizedDNA)
         let origDGDetail = originalDNA.map { calcRNA5PrimeHairpinDetail(dnaSeq: String($0.prefix(45)), upstreamUTR: upstream5UTR) }
@@ -718,6 +787,7 @@ public enum CodonOptimizationEngine {
             codonCount: codons.count,
             originalCAI: origCAI,
             optimizedCAI: optCAI,
+            isCAIDefined: caiDefined,
             originalGCPercent: origGC,
             optimizedGCPercent: optGC,
             originalFivePrimeDG: origDG,

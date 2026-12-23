@@ -181,7 +181,8 @@ public struct CodonOptimizationPanelView: View {
                 }
 
                 StudioActionPillButton(title: "导出 FASTA", icon: "square.and.arrow.up", tint: .teal) {
-                    let fasta = ">CodonOptimized_\(rep.host.shortTitle)_\(rep.lengthBp)bp_CAI_\(String(format: "%.3f", rep.optimizedCAI))\n\(rep.optimizedDNA)\n"
+                    let caiTag = rep.isCAIDefined ? String(format: "%.3f", rep.optimizedCAI) : "NA"
+                    let fasta = ">CodonOptimized_\(rep.host.shortTitle)_\(rep.lengthBp)bp_CAI_\(caiTag)\n\(rep.optimizedDNA)\n"
                     FinderFileDropHelper.saveTextToFile(
                         content: fasta,
                         defaultFileName: "Optimized_\(rep.host.shortTitle).fasta",
@@ -211,7 +212,9 @@ public struct CodonOptimizationPanelView: View {
         } content: {
             VStack(alignment: .leading, spacing: 8) {
                 StudioFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
-                    if let c0 = rep.originalCAI {
+                    if !rep.isCAIDefined {
+                        StudioMetricBadge(label: L10n.t("优化后 CAI"), value: "N/A", color: .secondary)
+                    } else if let c0 = rep.originalCAI {
                         StudioMetricBadge(label: L10n.t("CAI (优化前→后)"), value: String(format: "%.3f → %.3f", c0, rep.optimizedCAI), color: .mint)
                     } else {
                         StudioMetricBadge(label: L10n.t("优化后 CAI"), value: String(format: "%.3f", rep.optimizedCAI), color: .mint)
