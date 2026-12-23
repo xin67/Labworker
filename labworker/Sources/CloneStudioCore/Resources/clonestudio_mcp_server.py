@@ -2803,11 +2803,11 @@ def score_sgrna_heuristic(spacer: str) -> dict:
     final_score = round(min(100.0, max(0.0, raw_score)), 1)
     if has_poly_t:
         tier = "poor"
-    elif final_score >= 85.0:
+    elif final_score >= 80.0:
         tier = "excellent"
-    elif final_score >= 70.0:
+    elif final_score >= 60.0:
         tier = "good"
-    elif final_score >= 55.0:
+    elif final_score >= 40.0:
         tier = "fair"
     else:
         tier = "poor"
@@ -2932,9 +2932,63 @@ def tool_design_sgrna_primers(args: dict) -> dict:
         "primers": primers
     }
 
+def score_shrna_heuristic(sequence: str, loop: str = "CTCGAG") -> dict:
+    """100% aligned with ShRNAScoringEngine.evaluate in ShRNAScoringEngine.swift."""
+    clean = clean_seq(sequence)
+    clean_loop = clean_seq(loop or "CTCGAG")
+    if len(clean) < 15:
+        return {"score": 20.0, "tier": "poor", "gc": 0.0, "has_pol3_stop": False, "score_type": "sequence_heuristic"}
+    raw_score = 70.0
+    antisense = rev_comp(clean)
+    hairpin_transcript = clean + clean_loop + antisense
+    has_pol3_stop = ("TTTT" in clean) or ("AAAA" in clean) or ("TTTT" in hairpin_transcript)
+    if has_pol3_stop:
+        raw_score -= 40.0
+    last_base = clean[-1]
+    if last_base == "A":
+        raw_score += 15.0
+    elif last_base == "T":
+        raw_score += 12.0
+    elif last_base in ("G", "C"):
+        raw_score -= 10.0
+    first_base = clean[0]
+    if first_base in ("G", "C"):
+        raw_score += 8.0
+    elif first_base in ("A", "T"):
+        raw_score -= 5.0
+    if len(clean) >= 10:
+        cleavage_base = clean[len(clean) - 10]
+        raw_score += 8.0 if cleavage_base in ("A", "T") else -4.0
+    gc = gc_percent(clean)
+    if 35.0 <= gc <= 50.0:
+        raw_score += 12.0
+    elif 50.0 < gc <= 55.0:
+        raw_score += 6.0
+    elif (30.0 <= gc < 35.0) or (55.0 < gc <= 65.0):
+        pass
+    else:
+        raw_score -= 25.0
+    if ("CCCC" in clean) or ("GGGG" in clean):
+        raw_score -= 15.0
+    if has_pol3_stop:
+        raw_score = min(raw_score, 35.0)
+    final_score = round(min(100.0, max(0.0, raw_score)), 1)
+    if has_pol3_stop:
+        tier = "poor"
+    elif final_score >= 80.0:
+        tier = "excellent"
+    elif final_score >= 60.0:
+        tier = "good"
+    elif final_score >= 40.0:
+        tier = "fair"
+    else:
+        tier = "poor"
+    return {"score": final_score, "tier": tier, "gc": gc, "has_pol3_stop": has_pol3_stop, "score_type": "sequence_heuristic"}
+
+
 def tool_design_shrna_primers(args: dict) -> dict:
     """
-    增强 4B：RNAi shRNA 21nt 靶点扫描打分与 pLKO.1 (AgeI/EcoRI) 发夹引物生成
+    增强 4B：RNAi shRNA 21nt 靶点扫描打分与 pLKO.1 (AgeI/EcoRI) 发夹引物生成（与 Swift ShRNAScoringEngine 权重对齐）
     """
     seq, gene_name = resolve_sequence_for_target_design(args.get("target_source", ""))
     if args.get("gene_name"):
@@ -2945,28 +2999,22 @@ def tool_design_shrna_primers(args: dict) -> dict:
     candidates = []
     if len(seq) <= 23:
         sense = seq[:21]
-        candidates.append({"sense": sense, "position": 1, "gc": gc_percent(sense), "score": 85.0})
+        sc = score_shrna_heuristic(sense, loop)
+        candidates.append({"sense": sense, "position": 1, "gc": sc["gc"], "score": sc["score"], "tier": sc["tier"]})
     else:
-        for i in range(0, len(seq) - 21, 3):
+        for i in range(0, len(seq) - 20):
             sense = seq[i:i + 21]
-            hairpin_transcript = sense + loop + rev_comp(sense)
-            if "TTTT" in hairpin_transcript or "AAAA" in sense or "GGGG" in sense or "CCCC" in sense:
+            sc = score_shrna_heuristic(sense, loop)
+            if sc["has_pol3_stop"] or "GGGG" in sense or "CCCC" in sense:
                 continue
-            gc = gc_percent(sense)
-            if not (35.0 <= gc <= 60.0):
+            if not (35.0 <= sc["gc"] <= 60.0):
                 continue
-            score = 72.0
-            if 40.0 <= gc <= 55.0:
-                score += 15.0
-            if sense[0] in "AG":
-                score += 5.0
-            if sense[-1] in "AT":
-                score += 6.0
             candidates.append({
                 "sense": sense,
                 "position": i + 1,
-                "gc": gc,
-                "score": round(min(99.0, score), 1)
+                "gc": sc["gc"],
+                "score": sc["score"],
+                "tier": sc["tier"]
             })
         candidates.sort(key=lambda x: (-x["score"], x["position"]))
 
@@ -4394,7 +4442,7 @@ def tool_analyze_qpcr_ddct(args: dict) -> dict:
                     ss_res = sum((p[1] - (slope * p[0] + intercept)) ** 2 for p in pts)
                     r2 = max(0.0, min(1.0, 1.0 - (ss_res / ss_tot))) if ss_tot > 1e-14 else 0.0
                     eff_s = ((10.0 ** (-1.0 / slope)) - 1.0) if slope < -1e-12 else float("nan")
-                    if slope < 0.0 and math.isfinite(eff_s) and math.isfinite(r2) and 0.50 <= eff_s <= 1.50 and r2 >= 0.90:
+                    if n_pts >= 3 and slope < 0.0 and math.isfinite(eff_s) and math.isfinite(r2) and 0.50 <= eff_s <= 1.50 and r2 >= 0.90:
                         std_eff_by_target[gk] = eff_s
                         if r2 < 0.98:
                             warnings.append(
@@ -4407,7 +4455,7 @@ def tool_analyze_qpcr_ddct(args: dict) -> dict:
                     else:
                         eff_txt = f"{eff_s * 100.0:.1f}%" if math.isfinite(eff_s) else "N/A"
                         warnings.append(
-                            f"标准曲线 ({g_disp}) 未通过有效性门禁 (slope={slope:.3f}, R²={r2:.4f}, E={eff_txt})，已拒绝注入 Pfaffl 效率校正（要求 slope<0, R²≥0.90, 50%≤E≤150%）"
+                            f"标准曲线 ({g_disp}) 未通过有效性门禁 (n={n_pts}, slope={slope:.3f}, R²={r2:.4f}, E={eff_txt})，已拒绝注入 Pfaffl 效率校正（要求 n≥3, slope<0, R²≥0.90, 50%≤E≤150%）"
                         )
 
     def _resolve_eff(gk: str) -> float:
@@ -6775,6 +6823,14 @@ def allocate_golden_gate_overhangs(
     if raw_enzyme_lower.startswith("esp3i"):
         warnings.append(
             "注意：Esp3I 独立实测连接矩阵（Pryor et al. 2020 S3）未内置，当前已近似采用 BsmBI-v2（Pryor et al. 2020 S2）保真度矩阵。"
+        )
+    elif raw_enzyme_lower.startswith("bpii"):
+        warnings.append(
+            "注意：BpiI 独立实测连接矩阵未内置，当前已近似采用同识别位点异裂酶 BbsI-HF（Pryor et al. 2020 S4）保真度矩阵。"
+        )
+    elif raw_enzyme_lower.startswith("bspqi"):
+        warnings.append(
+            "注意：BspQI 独立实测连接矩阵未内置，当前已近似采用同识别位点异裂酶 SapI（Pryor et al. 2020 S5）保真度矩阵。"
         )
     if fragment_count != clamped:
         warnings.append(f"片段数已调整至支持范围 2–{max_frags} ({clamped})。")

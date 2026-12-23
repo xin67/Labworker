@@ -501,6 +501,28 @@ public struct PrimerCardView: View {
             
             SequenceHighlightText(primer: primer)
             
+            let structureWarnings: [String] = {
+                var seen = Set<String>()
+                var out: [String] = []
+                for w in qc.hairpin.warnings + qc.homodimer.warnings + (het?.warnings ?? []) {
+                    if seen.insert(w).inserted {
+                        out.append(w)
+                    }
+                }
+                return out
+            }()
+            if !structureWarnings.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(structureWarnings, id: \.self) { warn in
+                        Label(warn, systemImage: "exclamationmark.triangle.fill")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.orange)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .studioInnerBox(tint: .orange, paddingH: 8, paddingV: 6)
+            }
+            
             if isShowingStructureDiagram {
                 secondaryStructureDrawerView(qc: qc, het: het)
             }

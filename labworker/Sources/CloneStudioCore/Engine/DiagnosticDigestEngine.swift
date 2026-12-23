@@ -453,12 +453,14 @@ public struct DiagnosticDigestEngine: Sendable {
                     warnings.append(L10n.tr("方案 #\(rec.rank) 存在反应温度不兼容：\(detail)，需分步顺序酶切。", "Digest #\(rec.rank) has incompatible incubation temperatures: \(detail); perform sequential digestion."))
                 }
                 var blockedDescList: [String] = []
+                var impairedDescList: [String] = []
                 for (eName, _) in zip(rec.enzymeNames, comps) {
                     guard let enz = db.find(name: eName) else { continue }
                     var hitBlocks = Set<String>()
+                    var hitImpaired = Set<String>()
                     for seq in [cleanEmpty, cleanRecomb] {
                         for site0 in enz.findDualStrandSites(in: seq, circular: isCircular) {
-                            for blk in db.checkMethylationBlock(
+                            let assessment = db.assessMethylation(
                                 enzymeName: enz.name,
                                 sequence: seq,
                                 siteStart0Based: site0.recognitionStart0Based,
@@ -467,18 +469,29 @@ public struct DiagnosticDigestEngine: Sendable {
                                 damMethylated: damMethylated,
                                 dcmMethylated: dcmMethylated,
                                 cpgMethylated: cpgMethylated
-                            ) {
+                            )
+                            for blk in assessment.blockedBy {
                                 hitBlocks.insert(blk)
+                            }
+                            for imp in assessment.impairedBy {
+                                hitImpaired.insert(imp)
                             }
                         }
                     }
                     if !hitBlocks.isEmpty {
                         blockedDescList.append("\(eName) [\(hitBlocks.sorted().joined(separator: "/"))]")
                     }
+                    if !hitImpaired.isEmpty {
+                        impairedDescList.append("\(eName) [\(hitImpaired.sorted().joined(separator: "/"))]")
+                    }
                 }
                 if !blockedDescList.isEmpty {
                     let mDesc = blockedDescList.joined(separator: ", ")
                     warnings.append(L10n.tr("方案 #\(rec.rank) 在当前宿主甲基化条件下存在真实切点阻断 (\(mDesc))，建议改用 Dam-/Dcm- 宿主或替换非敏感酶。", "Digest #\(rec.rank) has methylation-blocked cutsite(s) (\(mDesc)) under current host methylation state."))
+                }
+                if !impairedDescList.isEmpty {
+                    let iDesc = impairedDescList.joined(separator: ", ")
+                    warnings.append(L10n.tr("方案 #\(rec.rank) 在当前宿主甲基化条件下存在受抑制/不完全酶切位点 (\(iDesc))，可能产生部分酶切条带，建议延长反应时间、提高酶量或改用 Dam-/Dcm- 宿主。", "Digest #\(rec.rank) has methylation-impaired cutsite(s) (\(iDesc)) under current host methylation state; partial cleavage bands may occur."))
                 }
                 for (eName, comp) in zip(rec.enzymeNames, comps) {
                     if let starNote = comp.starActivityNote {

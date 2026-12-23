@@ -1349,14 +1349,20 @@ public enum QPCRAnalysisEngine {
         // 注意：fit.efficiencyPct 为已知百分比制 (%)，不可再走单位猜测分支
         var stdCurveEffByTarget: [String: Double] = [:]
         var stdCurveEffSEByTarget: [String: Double] = [:]
+        var invalidStdCurveWarnByTarget: [String: String] = [:]
+        var warnedFallbackTargets = Set<String>()
         if settings.efficiencyCorrection && wells.contains(where: { $0.wellType == .standard || $0.quantity != nil }) {
             let stdOut = computeStandardCurve(wells: wells, settings: settings, qc: qc)
-            for fit in stdOut.fits where fit.valid {
-                if let effPct = fit.efficiencyPct, effPct.isFinite, effPct > 0 {
-                    stdCurveEffByTarget[fit.targetKey] = max(0.10, min(1.50, effPct / 100.0))
-                }
-                if let effSE = fit.efficiencySE, effSE.isFinite, effSE >= 0 {
-                    stdCurveEffSEByTarget[fit.targetKey] = effSE
+            for fit in stdOut.fits {
+                if fit.valid {
+                    if let effPct = fit.efficiencyPct, effPct.isFinite, effPct > 0 {
+                        stdCurveEffByTarget[fit.targetKey] = max(0.10, min(1.50, effPct / 100.0))
+                    }
+                    if let effSE = fit.efficiencySE, effSE.isFinite, effSE >= 0 {
+                        stdCurveEffSEByTarget[fit.targetKey] = effSE
+                    }
+                } else {
+                    invalidStdCurveWarnByTarget[fit.targetKey] = fit.warning ?? L10n.tr("标准曲线未通过质量门禁", "Standard curve failed quality gate")
                 }
             }
         }
@@ -1369,11 +1375,30 @@ public enum QPCRAnalysisEngine {
             let wellEffs = usableSampleWells
                 .filter { normKey($0.target) == tk }
                 .compactMap { $0.efficiency.flatMap(QPCRStatistics.normalizeEfficiencyFraction) }
+            let resolvedEff: Double
+            let fallbackSource: String
             if !wellEffs.isEmpty {
-                return QPCRStatistics.mean(wellEffs)
+                resolvedEff = QPCRStatistics.mean(wellEffs)
+                fallbackSource = L10n.tr(
+                    "孔级手动效率 (\(String(format: "%.1f%%", resolvedEff * 100.0)))",
+                    "well-level efficiency (\(String(format: "%.1f%%", resolvedEff * 100.0)))"
+                )
+            } else {
+                let fallbackPct = settings.defaultEfficiencyPct
+                resolvedEff = (fallbackPct.isFinite && fallbackPct > 0) ? max(0.10, min(1.50, fallbackPct / 100.0)) : 1.0
+                fallbackSource = L10n.tr(
+                    "默认效率 (\(String(format: "%.1f%%", resolvedEff * 100.0)))",
+                    "default efficiency (\(String(format: "%.1f%%", resolvedEff * 100.0)))"
+                )
             }
-            let fallbackPct = settings.defaultEfficiencyPct
-            return (fallbackPct.isFinite && fallbackPct > 0) ? max(0.10, min(1.50, fallbackPct / 100.0)) : 1.0
+            if let invalidReason = invalidStdCurveWarnByTarget[tk], warnedFallbackTargets.insert(tk).inserted {
+                let tLabel = targetMap[tk] ?? tk
+                ddctWarnings.append(L10n.tr(
+                    "靶基因 [\(tLabel)] 的标准曲线未通过质量门禁，Pfaffl 定量已自动回退至\(fallbackSource)（原因：\(invalidReason)）。",
+                    "Target [\(tLabel)] standard curve failed the quality gate; Pfaffl quantification fell back to \(fallbackSource) (reason: \(invalidReason))."
+                ))
+            }
+            return resolvedEff
         }
         
         // 计算每个样品的内参归一化 Ct (Vandesompele et al., Genome Biol. 2002 / Hellemans et al., Genome Biol. 2007 Eq. 5–8):
@@ -1751,8 +1776,9 @@ public enum QPCRAnalysisEngine {
                 let effFrac = QPCRStatistics.efficiencyFromSlope(reg.slope)
                 let eff = effFrac * 100.0
                 let effSE = reg.slopeSE.flatMap { QPCRStatistics.efficiencySEFromSlope(slope: reg.slope, slopeSE: $0) }
-                // 严格标准曲线门禁：斜率必须为负、线性 R² >= 0.90 且扩增效率位于物理合理区间 [50%, 150%]，阻断垃圾曲线注入 Pfaffl 定量
-                let valid = reg.slope < 0
+                // 严格标准曲线门禁：至少 3 个浓度梯度点、斜率必须为负、线性 R² >= 0.90 且扩增效率位于物理合理区间 [50%, 150%]，阻断退化/垃圾曲线注入 Pfaffl 定量
+                let valid = pts.count >= 3
+                    && reg.slope < 0
                     && effFrac.isFinite
                     && reg.r2.isFinite
                     && reg.r2 >= 0.90
@@ -1761,6 +1787,9 @@ public enum QPCRAnalysisEngine {
                 let fitWarn: String? = {
                     if !valid {
                         var reasons: [String] = []
+                        if pts.count < 3 {
+                            reasons.append(L10n.tr("标准品点数 \(pts.count) < 3（2 点回归 R² 恒为 1.0，无法检验线性度）", "standard points \(pts.count) < 3 (2-point regression trivially yields R²=1.0)"))
+                        }
                         if reg.slope >= 0 {
                             reasons.append(L10n.tr("斜率 ≥ 0 (\(String(format: "%.3f", reg.slope)))", "slope >= 0 (\(String(format: "%.3f", reg.slope)))"))
                         }
@@ -1777,9 +1806,6 @@ public enum QPCRAnalysisEngine {
                         )
                     }
                     var notes: [String] = []
-                    if pts.count < 3 {
-                        notes.append(L10n.tr("仅 \(pts.count) 个标准品点（R² 恒为 1.0），建议至少 4–5 个梯度浓度", "only \(pts.count) calibration points (R² trivially 1.0); >=4 dilution levels recommended"))
-                    }
                     if reg.r2 < 0.98 {
                         notes.append(L10n.tr("线性拟合 R² = \(String(format: "%.4f", reg.r2)) 低于 MIQE 推荐值 0.98", "linearity R² = \(String(format: "%.4f", reg.r2)) is below MIQE recommended 0.98"))
                     }
@@ -2168,10 +2194,9 @@ public enum QPCRAnalysisEngine {
                     "Reference \(label) has stepwise geNorm M=\(String(format: "%.3f", mVal)) > 1.0 (unstable)."
                 ))
             }
-            // 注：0.50 为本工具经验提示阈值，非 Andersen et al. (2004) 原文硬性截断标准
+            // 注：0.50 为本工具经验提示阈值，非 Andersen et al. (2004) 原文硬性截断标准；仅作 advisory 提示，不单独阻断 isStable
             let normFinderEmpiricalRhoThreshold = 0.50
             if let rho = nfRho, rho > normFinderEmpiricalRhoThreshold {
-                anyUnstable = true
                 warnings.append(L10n.tr(
                     "内参 \(label) 的 NormFinder 稳定度 ρ=\(String(format: "%.3f", rho)) 超过经验参考阈值 0.50（注：0.50 为经验提示阈值，非 Andersen 2004 硬性截断标准，应结合各候选基因相对排序综合判读）。",
                     "Reference \(label) has NormFinder stability ρ=\(String(format: "%.3f", rho)) > 0.50 (empirical advisory threshold, not an Andersen 2004 hard cutoff; interpret alongside relative ranking)."

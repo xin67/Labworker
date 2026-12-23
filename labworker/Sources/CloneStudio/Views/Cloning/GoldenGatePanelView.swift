@@ -74,7 +74,7 @@ public struct GoldenGatePanelView: View {
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .fixedSize()
-                        TextField(L10n.t("逗号分隔，如 AATG, GCTT（留空则自动全局最优分配）"), text: $fixedOverhangsText)
+                        TextField(L10n.t("逗号分隔，如 AATG, GCTT（留空则启发式自动优化分配）"), text: $fixedOverhangsText)
                             .textFieldStyle(.roundedBorder)
                             .controlSize(.large)
                             .font(.system(size: 12))

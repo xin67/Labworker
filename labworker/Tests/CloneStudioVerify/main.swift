@@ -6401,6 +6401,72 @@ func runTest70AuditRepairsRegression() throws {
     let pySgG = py70["sg_g"] as? Double ?? -1
     assert(abs(swSgC - pySgC) < 1e-6 && abs(swSgG - pySgG) < 1e-6 && (swSgG - swSgC) >= 15.0, "P3-8 Swift vs Python sgRNA pos20 C penalty mismatch: sw=(C:\(swSgC), G:\(swSgG)), py=(C:\(pySgC), G:\(pySgG))")
 
+    // 9f946cf review-closure regressions:
+    // (1) Codon CAI on M/W-only sequence must return 0.0 (Sharp & Li 1987) and RNA 5' >70nt truncation must warn
+    let caiMWOnly = CodonOptimizationEngine.calculateCAI("ATGATGTGGATG", host: .eColi)
+    assert(caiMWOnly == 0.0, "CAI on M/W-only codons must return 0.0, got \(caiMWOnly)")
+    let longRNADetail = CodonOptimizationEngine.calcRNA5PrimeHairpinDetail(dnaSeq: String(repeating: "GCAT", count: 25), upstreamUTR: "GCCACC")
+    assert(longRNADetail.wasTruncated && longRNADetail.effectiveLength == 70 && !longRNADetail.warnings.isEmpty, "RNA 5' hairpin >70nt must flag truncation and emit warning")
+
+    // (2) Golden Gate BpiI / BspQI isoschizomer matrix approximation warnings
+    let ggBpiI = GoldenGateEngine.allocateHighFidelityOverhangs(fragmentCount: 4, enzymeName: "BpiI", isCircular: true)
+    assert(ggBpiI.warnings.contains { $0.contains("BpiI") && $0.contains("BbsI") }, "GoldenGate BpiI must emit BbsI-HF approximation warning")
+    let ggBspQI = GoldenGateEngine.allocateHighFidelityOverhangs(fragmentCount: 4, enzymeName: "BspQI", isCircular: true)
+    assert(ggBspQI.warnings.contains { $0.contains("BspQI") && $0.contains("SapI") }, "GoldenGate BspQI must emit SapI approximation warning")
+
+    // (3) qPCR 2-point standard curve rejection (<3 points) and efficiency-fallback warning propagation
+    let twoPtStdWells: [QPCRWellRecord] = [
+        QPCRWellRecord(well: "A1", sample: "Std1", target: "GOI", group: "Std", wellType: .standard, ct: 20.0, quantity: 1000.0),
+        QPCRWellRecord(well: "A2", sample: "Std2", target: "GOI", group: "Std", wellType: .standard, ct: 23.32, quantity: 100.0),
+        QPCRWellRecord(well: "B1", sample: "Ctrl1", target: "ACTB", group: "Ctrl", ct: 18.0),
+        QPCRWellRecord(well: "B2", sample: "Ctrl1", target: "GOI", group: "Ctrl", ct: 22.0),
+        QPCRWellRecord(well: "C1", sample: "Trt1", target: "ACTB", group: "Trt", ct: 18.0),
+        QPCRWellRecord(well: "C2", sample: "Trt1", target: "GOI", group: "Trt", ct: 20.0)
+    ]
+    var qSettings9f = QPCRSettings()
+    qSettings9f.referenceTargets = ["ACTB"]
+    qSettings9f.controlGroup = "Ctrl"
+    qSettings9f.efficiencyCorrection = true
+    let qc9f: [String: QPCRWellQCResult] = [:]
+    let stdOut9f = QPCRAnalysisEngine.computeStandardCurve(wells: twoPtStdWells, settings: qSettings9f, qc: qc9f)
+    assert(stdOut9f.fits.count == 1 && !stdOut9f.fits[0].valid, "2-point qPCR standard curve (<3 pts) must be rejected as invalid")
+    let ddct9f = QPCRAnalysisEngine.computeDdct(wells: twoPtStdWells, settings: qSettings9f, qc: qc9f)
+    assert(ddct9f.warnings.contains { $0.contains("GOI") }, "Invalid qPCR standard curve fallback must propagate warning to ddct.warnings")
+
+    // (4) CRISPR Deconvolution rSquaredScaledTotalEditedPercent
+    let deconvMock = CRISPRDeconvolutionEngine.DeconvolutionResult(
+        cutIndex0Based: 50, isReverseStrandSgRNA: false, requestedWindowBp: 100, effectiveWindowBp: 100,
+        shiftMinBp: -10, shiftMaxBp: 10, wtPercent: 20.0, indelPercent: 50.0, koScore: 40.0,
+        hdrPercent: 30.0, totalEditedPercent: 80.0, rSquared: 0.60, residualNorm: 1.0,
+        contributions: [], dominantIndels: [], warnings: []
+    )
+    assert(abs(deconvMock.rSquaredScaledTotalEditedPercent - 48.0) < 1e-9, "rSquaredScaledTotalEditedPercent must equal totalEditedPercent * rSquared (48.0)")
+
+    // (5) HDR Richardson ssODN modified label when truncated by reference bounds
+    let shortHdrRef = "ACGTACGTACGTACGTACGT" + "GCTAGCGCTACCGGTCGCCA" + "TGG" + "ACGTACGTACGTACGTACGT"
+    let shortHdrReq = HDRDonorRequest(
+        referenceSequence: shortHdrRef,
+        sgRNASequence: "GCTAGCGCTACCGGTCGCCA",
+        strand: "+",
+        editStart0Based: 35,
+        editEnd0Based: 36,
+        replacementSequence: "A",
+        donorFormat: .ssODN,
+        autoDetectCDS: false,
+        asymmetricRichardsonSSODN: true
+    )
+    let shortHdrRes = try HDRDonorEngine.designHDRDonor(shortHdrReq)
+    assert(shortHdrRes.donorStrandOrientation == "target_strand_antisense_richardson_modified", "Truncated Richardson ssODN must report modified orientation, got \(shortHdrRes.donorStrandOrientation)")
+
+    // (6) WB CSV provenance header lines
+    let dummyWB = WBAnalysisResult(
+        imagePath: "/tmp/dummy.tif", width: 100, height: 50, bitDepth: 16,
+        invertedPolarity: false, skewAngle: 0.0, stripROI: WBRect(x: 0, y: 0, width: 100, height: 50),
+        lanes: [], bands: [], params: WBAnalysisParams(), warnings: []
+    )
+    let wbCsv9f = WesternBlotEngine.exportWBAnalysisCSV(dummyWB)
+    assert(wbCsv9f.contains("# Engine: swift-native") && wbCsv9f.contains("# Unified_Row_ROI:") && wbCsv9f.contains("# Background_Method:"), "WB export CSV must include engine/ROI/background provenance headers")
+
     pass("Audit repairs regression suite passed (P2-1..P2-6, P3-1/2/3/6/8/9/10, Kazusa 7108 Insect table, 3-tier methylation, WB exposure linearity & qPCR StdCurve gate).")
 }
 do {

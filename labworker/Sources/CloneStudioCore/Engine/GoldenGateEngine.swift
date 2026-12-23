@@ -682,6 +682,16 @@ public struct GoldenGateEngine: Sendable {
                 "Esp3I 独立实测连接矩阵（Pryor et al. 2020 Dataset S3）未内置，当前使用同识别位点异裂酶 BsmBI-v2（Pryor 2020 S2）矩阵近似评估。",
                 "Standalone Esp3I ligation matrix (Pryor et al. 2020 Dataset S3) is not bundled; approximating with isoschizomer BsmBI-v2 (Pryor 2020 S2) matrix."
             ))
+        } else if rawLowerEnzyme.hasPrefix("bpii") {
+            warnings.append(L10n.tr(
+                "BpiI 独立实测连接矩阵未内置，当前使用同识别位点异裂酶 BbsI-HF（Pryor et al. 2020 Dataset S4）矩阵近似评估。",
+                "Standalone BpiI ligation matrix is not bundled; approximating with isoschizomer BbsI-HF (Pryor et al. 2020 Dataset S4) matrix."
+            ))
+        } else if rawLowerEnzyme.hasPrefix("bspqi") {
+            warnings.append(L10n.tr(
+                "BspQI 独立实测连接矩阵未内置，当前使用同识别位点异裂酶 SapI（Pryor et al. 2020 Dataset S5）矩阵近似评估。",
+                "Standalone BspQI ligation matrix is not bundled; approximating with isoschizomer SapI (Pryor et al. 2020 Dataset S5) matrix."
+            ))
         }
         if fragmentCount != clampedFrags {
             warnings.append(L10n.tr("片段数已调整至支持范围 2–\(maxFrags) (\(clampedFrags))。", "Fragment count clamped to supported range 2–\(maxFrags) (\(clampedFrags))."))

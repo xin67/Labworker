@@ -3259,6 +3259,10 @@ public enum WesternBlotEngine {
     public static func exportWBAnalysisCSV(_ res: WBAnalysisResult, quantOut: BlotQuantificationOut? = nil) -> String {
         let policy = quantOut?.saturationPolicy ?? res.params.saturationPolicy
         var lines = [
+            "# Engine: swift-native",
+            "# Unified_Row_ROI: \(res.params.uniformRowROI ? "true" : "false")",
+            "# Background_Method: \(res.params.backgroundMode.rawValue) (rolling_ball_radius=\(res.params.rollingBallRadius))",
+            "# Linearize_sRGB: \(res.params.linearizeSRGB ? "true" : "false")",
             "# Saturation_Policy: \(policy.rawValue) (threshold=\(String(format: "%.1f%%", res.params.saturationRatioThreshold * 100.0)))",
             "Band_ID,Lane,Row,X,Y,Width,Height,Peak_Y,Raw_IOD,Background_IOD,Net_IOD,Normalized_Ratio,Fold_Change,Saturated,Saturated_Pct,Excluded_From_Stats"
         ]

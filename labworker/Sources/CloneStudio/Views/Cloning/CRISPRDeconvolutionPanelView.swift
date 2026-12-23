@@ -207,6 +207,11 @@ public struct CRISPRDeconvolutionPanelView: View {
                         color: .purple
                     )
                     StudioMetricBadge(
+                        label: L10n.t("R² 校正总编辑率"),
+                        value: String(format: "%.1f%%", res.rSquaredScaledTotalEditedPercent),
+                        color: res.rSquared < 0.75 ? .orange : .indigo
+                    )
+                    StudioMetricBadge(
                         label: "Indel%",
                         value: String(format: "%.1f%%", res.indelPercent),
                         color: .orange
@@ -441,8 +446,8 @@ public struct CRISPRDeconvolutionPanelView: View {
     private func copyDeconvReport(_ res: CRISPRDeconvolutionEngine.DeconvolutionResult) {
         var lines = [
             "Labworker CRISPR Sanger ICE Deconvolution Report",
-            String(format: "Total Edited: %.2f%% | Indel: %.2f%% | KO Score: %.2f%% | HDR: %.2f%% | WT: %.2f%% | R^2: %.4f",
-                   res.totalEditedPercent, res.indelPercent, res.koScore, res.hdrPercent, res.wtPercent, res.rSquared),
+            String(format: "Total Edited: %.2f%% (R^2-Scaled: %.2f%%) | Indel: %.2f%% | KO Score: %.2f%% | HDR: %.2f%% | WT: %.2f%% | R^2: %.4f",
+                   res.totalEditedPercent, res.rSquaredScaledTotalEditedPercent, res.indelPercent, res.koScore, res.hdrPercent, res.wtPercent, res.rSquared),
             "Cut Index (1-based): \(res.cutIndex0Based + 1) | Strand: \(res.isReverseStrandSgRNA ? "-" : "+") | Window: \(res.effectiveWindowBp) bp"
         ]
         for c in res.dominantIndels {

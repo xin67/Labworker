@@ -841,6 +841,7 @@ public enum HDRDonorEngine {
 
         let leftArmStart0: Int
         let rightArmEnd0InEdited: Int
+        var richardsonModifiedByBounds = false
         if request.donorFormat == .ssODN && request.asymmetricRichardsonSSODN && !isCustomArmOverride {
             // Anchor 36/91 nt arms directly to the Cas9 DSB cut site in edited coordinates
             let cutAnchorLeft: Int
@@ -877,6 +878,9 @@ public enum HDRDonorEngine {
             }
             leftArmStart0 = clampedLeft
             rightArmEnd0InEdited = clampedRight
+            if extendedForEdit || rawLeftStart < 0 || rawRightEnd > editedChars.count {
+                richardsonModifiedByBounds = true
+            }
             if extendedForEdit {
                 warnings.append(L10n.tr(
                     "编辑位点临近或超出 Richardson (2016) 切点锚定 36/91 nt 窗口边界，已自动扩展同源臂以确保编辑区两侧至少保留 15 bp 侧翼。",
@@ -1216,11 +1220,13 @@ public enum HDRDonorEngine {
         let donorSequence: String
         let donorStrandOrientation: String
         if request.donorFormat == .ssODN && request.asymmetricRichardsonSSODN {
-            let usesExactRichardson = !isCustomArmOverride
+            let usesExactRichardson = !isCustomArmOverride && !richardsonModifiedByBounds
             if strand == "+" {
                 donorSequence = BioSequence.reverseComplement(rawDonorForward)
                 if usesExactRichardson {
                     donorStrandOrientation = "target_strand_antisense_richardson_36_91"
+                } else if richardsonModifiedByBounds {
+                    donorStrandOrientation = "target_strand_antisense_richardson_modified"
                 } else if reqLeftArm == reqRightArm {
                     donorStrandOrientation = "target_strand_antisense_custom_symmetric"
                 } else {
@@ -1230,6 +1236,8 @@ public enum HDRDonorEngine {
                 donorSequence = rawDonorForward
                 if usesExactRichardson {
                     donorStrandOrientation = "target_strand_sense_richardson_91_36"
+                } else if richardsonModifiedByBounds {
+                    donorStrandOrientation = "target_strand_sense_richardson_modified"
                 } else if reqLeftArm == reqRightArm {
                     donorStrandOrientation = "target_strand_sense_custom_symmetric"
                 } else {

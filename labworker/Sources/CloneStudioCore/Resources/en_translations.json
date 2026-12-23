@@ -2465,7 +2465,7 @@
   "选高分": "Select High",
   "逐位点双序列比对详情 (Base-by-Base Alignment)": "Base-by-Base Sequence Alignment",
   "逗号分隔，如 AATG, GCTT": "Comma-separated, e.g. AATG, GCTT",
-  "逗号分隔，如 AATG, GCTT（留空则自动全局最优分配）": "Comma-separated, e.g. AATG, GCTT (blank for optimal solver)",
+  "逗号分隔，如 AATG, GCTT（留空则启发式自动优化分配）": "Comma-separated, e.g. AATG, GCTT (blank for heuristic auto-allocation)",
   "通常，移液器很难准确移取该体积，您需要考虑将母液预稀释。": "Volume is too small for standard micropipettes; pre-dilute the stock solution.",
   "通用 CSV / TSV": "CSV / TSV Table",
   "通用表格": "Generic Table",
@@ -2638,5 +2638,6 @@
   "盐校正": "Salt Model",
   "非对称过量 (SnapGene)": "Asymmetric Excess (SnapGene)",
   "等摩尔 (Primer3 C_T/4)": "Equimolar (Primer3 C_T/4)",
-  "浓度口径说明：SnapGene 默认非对称过量 (C_eff = C_T) 较 Primer3 等摩尔 (C_T/4) 对非自互补引物偏高约 +1.6 ℃；Owczarzy 2008 默认按 50 mM Na⁺ / 1.5 mM Mg²⁺ / 0.6 mM dNTP 游离 Mg²⁺ 校正。": "Convention note: SnapGene asymmetric excess (C_eff = C_T) runs ~+1.6 °C higher than Primer3 equimolar (C_T/4) for non-self-complementary primers; Owczarzy 2008 uses 50 mM Na⁺, 1.5 mM Mg²⁺, and 0.6 mM dNTP (free Mg²⁺)."
+  "浓度口径说明：SnapGene 默认非对称过量 (C_eff = C_T) 较 Primer3 等摩尔 (C_T/4) 对非自互补引物偏高约 +1.6 ℃；Owczarzy 2008 默认按 50 mM Na⁺ / 1.5 mM Mg²⁺ / 0.6 mM dNTP 游离 Mg²⁺ 校正。": "Convention note: SnapGene asymmetric excess (C_eff = C_T) runs ~+1.6 °C higher than Primer3 equimolar (C_T/4) for non-self-complementary primers; Owczarzy 2008 uses 50 mM Na⁺, 1.5 mM Mg²⁺, and 0.6 mM dNTP (free Mg²⁺).",
+  "R² 校正总编辑率": "R²-Scaled Total Edited"
 }

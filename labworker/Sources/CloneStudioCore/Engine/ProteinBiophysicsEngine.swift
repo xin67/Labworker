@@ -357,8 +357,10 @@ public struct ProteinMutantEvaluation: Identifiable, Codable, Equatable, Sendabl
     public let id: String
     public let mutationSpec: String
     public let mutatedSequence: String
-    /// 预测自由能变化 ΔΔG (kcal/mol，负值表示稳定化倾向，正值表示去稳定化风险)
+    /// 经验启发式稳定性评分代理值（历史字段名保留以兼容 Codable；负值倾向稳定、正值倾向去稳定，并非量热学实验 ΔΔG）
     public let ddgKcalMol: Double
+    /// 语义明确的经验启发式稳定性代理分别名（等价于 `ddgKcalMol`）
+    public var empiricalDDGScore: Double { ddgKcalMol }
     public let deltaGravy: Double
     public let deltaCharge: Double
     public let compositeScore: Double

@@ -193,6 +193,17 @@ public struct SequenceToolsView: View {
                                 StudioMetricBadge(label: L10n.t("浓度口径"), value: L10n.t(concentrationModeShortTitle), color: .indigo)
                                 StudioMetricBadge(label: L10n.t("盐校正"), value: L10n.t(saltCorrectionShortTitle), color: .teal)
                             }
+                            if !tm.warnings.isEmpty {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    ForEach(tm.warnings, id: \.self) { warn in
+                                        Label(warn, systemImage: "exclamationmark.triangle.fill")
+                                            .font(.system(size: 11.5))
+                                            .foregroundStyle(.orange)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .studioInnerBox(tint: .orange, paddingH: 10, paddingV: 8)
+                            }
                             PrimerCardView(
                                 primer: PrimerItem(
                                     name: "Query-Oligo",

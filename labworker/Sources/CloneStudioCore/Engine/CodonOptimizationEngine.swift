@@ -406,7 +406,7 @@ public enum CodonOptimizationEngine {
     /// 计算密码子适应指数 (CAI = exp(mean(ln w_i)))
     /// - 默认 (`useHighExpressionWeights == false`) 基于 Kazusa 全基因组平均频率表计算的相对适应度 w_i（非 Sharp & Li 1987 核糖体高表达参考集）
     /// - 启用 `useHighExpressionWeights == true` 时使用 Kazusa 基础表 + 策展高表达偏好覆盖权重 (HEG heuristic overrides)
-    /// - 按 Sharp & Li (1987) 排除单密码子 Met (ATG)、Trp (TGG) 与终止密码子；若输入仅含 M/W/终止密码子，保底返回 1.0（单密码子 w_i = 1.0）
+    /// - 严格遵循 Sharp & Li (1987) 排除单密码子 Met (ATG)、Trp (TGG) 与终止密码子；若输入仅含 M/W/终止密码子（无信息密码子，used == 0），返回 0.0 而非虚高 1.0
     public static func calculateCAI(_ dna: String, host: CodonHostOrganism, useHighExpressionWeights: Bool = false) -> Double {
         let wTable = useHighExpressionWeights ? highExpressionCodonWeights(for: host) : host.relativeAdaptivenessTable
         let chars = Array(BioSequence.clean(dna))
@@ -417,7 +417,7 @@ public enum CodonOptimizationEngine {
         for i in 0..<nCodons {
             let codon = String(chars[(i * 3)..<(i * 3 + 3)])
             if let aa = CodonTranslator.standardTable[codon]?.0, aa == "*" || aa == "M" || aa == "W" {
-                // 标准 Sharp & Li (1987) 排除单密码子 Met/Trp 与终止密码子；若序列很短则保底纳入
+                // 标准 Sharp & Li (1987) 排除单密码子 Met/Trp 与终止密码子
                 continue
             }
             if let w = wTable[codon] {
@@ -425,14 +425,8 @@ public enum CodonOptimizationEngine {
                 used += 1
             }
         }
-        if used == 0 {
-            for i in 0..<nCodons {
-                let codon = String(chars[(i * 3)..<(i * 3 + 3)])
-                logSum += log(max(0.01, wTable[codon] ?? 1.0))
-                used += 1
-            }
-        }
-        return used > 0 ? exp(logSum / Double(used)) : 1.0
+        guard used > 0 else { return 0.0 }
+        return exp(logSum / Double(used))
     }
 
     public static func slidingGCProfile(_ dna: String, windowSize: Int = 50, step: Int = 5) -> [GCWindowPoint] {
@@ -696,7 +690,11 @@ public enum CodonOptimizationEngine {
         let origGC = originalDNA.map { BioSequence.gcContent($0) }
         let optGC = BioSequence.gcContent(optimizedDNA)
         let origDG = originalDNA.map { calcRNA5PrimeHairpinDG(dnaSeq: String($0.prefix(45)), upstreamUTR: upstream5UTR) }
-        let optDG = calcRNA5PrimeHairpinDG(dnaSeq: String(optimizedDNA.prefix(45)), upstreamUTR: upstream5UTR)
+        let optDGDetail = calcRNA5PrimeHairpinDetail(dnaSeq: String(optimizedDNA.prefix(45)), upstreamUTR: upstream5UTR)
+        let optDG = optDGDetail.dgKcalMol
+        for w in optDGDetail.warnings where !notices.contains(w) {
+            notices.append(w)
+        }
 
         var changedCodons: [Int] = []
         if let orig = originalDNA {
@@ -895,11 +893,52 @@ public enum CodonOptimizationEngine {
     ///   内环 (internal loop 1..6 x 1..6, k1+k2 <= 10，含不对称与 AU/GU 闭口罚分及 GA/UU/GG 首错配奖励)、
     ///   多分支环 (multibranch loop: a=3.4, b=0.0, c=0.4 kcal/mol) 与多茎环外环 (external loop W[j])
     /// - 使用扁平 1D 数组存储，~51 nt 耗时 < 1 ms 且 100% 确定性
+    public struct RNA5PrimeHairpinDetail: Sendable, Equatable {
+        public let dgKcalMol: Double
+        public let wasTruncated: Bool
+        public let originalLength: Int
+        public let effectiveLength: Int
+        public let strippedNonAUCGCount: Int
+        public let warnings: [String]
+    }
+
     public static func calcRNA5PrimeHairpinDG(dnaSeq: String, upstreamUTR: String = "GCCACC") -> Double {
-        let combined = (upstreamUTR + dnaSeq).uppercased().replacingOccurrences(of: "T", with: "U")
+        calcRNA5PrimeHairpinDetail(dnaSeq: dnaSeq, upstreamUTR: upstreamUTR).dgKcalMol
+    }
+
+    public static func calcRNA5PrimeHairpinDetail(dnaSeq: String, upstreamUTR: String = "GCCACC") -> RNA5PrimeHairpinDetail {
+        let rawNoWhitespace = (upstreamUTR + dnaSeq).uppercased().filter { !$0.isWhitespace }
+        let combined = rawNoWhitespace.replacingOccurrences(of: "T", with: "U")
         let fullRNA = Array(combined.filter { $0 == "A" || $0 == "U" || $0 == "C" || $0 == "G" })
+        let strippedCount = max(0, combined.count - fullRNA.count)
+        let wasTruncated = fullRNA.count > 70
         // 对超长输入截断前 70 nt 以保持 O(n^3) 实时响应（正常 5'-UTR + 45 bp CDS 为 51–53 nt）
-        let rna = fullRNA.count > 70 ? Array(fullRNA.prefix(70)) : fullRNA
+        let rna = wasTruncated ? Array(fullRNA.prefix(70)) : fullRNA
+        var warnings: [String] = []
+        if strippedCount > 0 {
+            warnings.append(L10n.tr(
+                "5' 端 RNA 折叠输入含 \(strippedCount) 个非 A/U/C/G 字符（已剔除后计算 ΔG37）。",
+                "5' RNA folding input contained \(strippedCount) non-A/U/C/G character(s) that were stripped before ΔG37 calculation."
+            ))
+        }
+        if wasTruncated {
+            warnings.append(L10n.tr(
+                "5' 端 RNA 折叠序列长度为 \(fullRNA.count) nt（>70 nt），已截断为前 70 nt 计算最小自由能 ΔG37。",
+                "5' RNA folding sequence length is \(fullRNA.count) nt (>70 nt); truncated to the first 70 nt for ΔG37 calculation."
+            ))
+        }
+        let dg = computeRNA5PrimeHairpinMFE(rna)
+        return RNA5PrimeHairpinDetail(
+            dgKcalMol: dg,
+            wasTruncated: wasTruncated,
+            originalLength: fullRNA.count,
+            effectiveLength: rna.count,
+            strippedNonAUCGCount: strippedCount,
+            warnings: warnings
+        )
+    }
+
+    private static func computeRNA5PrimeHairpinMFE(_ rna: [Character]) -> Double {
         let n = rna.count
         guard n >= 7 else { return 0.0 }
 
