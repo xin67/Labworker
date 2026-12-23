@@ -4,7 +4,7 @@ import SQLite3
 /// Type IIS Golden Gate 组装引擎 (BsaI-HFv2 / BsmBI-v2 / BbsI-HF / SapI)
 /// 基于 Libraries.sqlite 中 Pryor et al. (PLoS ONE 2020, DOI: 10.1371/journal.pone.0238592) 真实 PacBio SMRT
 /// 实测连接保真度矩阵（含 4-bp 256×256 与 SapI 3-bp 64×64 非对称方向计数），实现：
-/// 1) 全局优化（贪心初值 + 1-Swap 坐标上升 + 确定性模拟退火 NEB DAD）无交叉/自错配高保真接头分配
+/// 1) 贪心 + 1-Swap + 确定性模拟退火启发式优化（受 NEB DAD 启发，不保证数学全局最优）无交叉/自错配高保真接头分配
 /// 2) 片段内部内源 Type IIS 位点扫描与宿主特异同义密码子抹除（支持单/多碱基与双密码子兜底）
 /// 3) 片段拼接跨界处（Junction-spanning）新生 Type IIS 识别位点检测
 public struct GoldenGateEngine: Sendable {
@@ -606,11 +606,16 @@ public struct GoldenGateEngine: Sendable {
             return $0.overhangB < $1.overhangB
         }
 
-        // Pryor et al. (2020) / Potapov et al. (2018) 联合组装保真度乘积；任一悬突长度非法时严格返回 0.0
+        // Pryor et al. (2020) / Potapov et al. (2018) 联合组装保真度乘积；任一悬突长度非法或含回文末端时严格返回 0.0
         var fidelity = (normalized.isEmpty || hasInvalidLength) ? 0.0 : 1.0
         if !hasInvalidLength {
             for ov in normalized where ov.count == expectedLen {
                 let rc = BioSequence.reverseComplement(ov)
+                if ov == rc {
+                    // 回文接头对称自连，与 SQLite individual_fidelity = 0.0 对齐，强制保真度归零
+                    fidelity = 0.0
+                    break
+                }
                 let wc = Double(matrix.ligationCount(ov, rc) + matrix.ligationCount(rc, ov))
                 var total = 0.0
                 for end in exposedEnds {
@@ -631,7 +636,7 @@ public struct GoldenGateEngine: Sendable {
         )
     }
 
-    // MARK: - 4. 全局优化高保真接头自动分配（NEB DAD: 贪心初值 + 1-Swap 坐标上升 + 确定性模拟退火）
+    // MARK: - 4. 高保真接头启发式自动分配（贪心 + 1-Swap + 确定性模拟退火，受 NEB DAD 启发，不保证数学全局最优）
 
     private static func isHomopolymer(_ s: String) -> Bool {
         guard let first = s.first else { return false }
@@ -671,6 +676,13 @@ public struct GoldenGateEngine: Sendable {
         let junctionCount = isCircular ? clampedFrags : (clampedFrags + 1)
 
         var warnings: [String] = []
+        let rawLowerEnzyme = enzymeName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if rawLowerEnzyme.hasPrefix("esp3i") {
+            warnings.append(L10n.tr(
+                "Esp3I 独立实测连接矩阵（Pryor et al. 2020 Dataset S3）未内置，当前使用同识别位点异裂酶 BsmBI-v2（Pryor 2020 S2）矩阵近似评估。",
+                "Standalone Esp3I ligation matrix (Pryor et al. 2020 Dataset S3) is not bundled; approximating with isoschizomer BsmBI-v2 (Pryor 2020 S2) matrix."
+            ))
+        }
         if fragmentCount != clampedFrags {
             warnings.append(L10n.tr("片段数已调整至支持范围 2–\(maxFrags) (\(clampedFrags))。", "Fragment count clamped to supported range 2–\(maxFrags) (\(clampedFrags))."))
         }
@@ -781,7 +793,7 @@ public struct GoldenGateEngine: Sendable {
         var bestSet = chosen
         var bestEval = evaluateOverhangSet(overhangs: bestSet, matrix: mat)
 
-        // Phase 2: 当贪心解尚未达到 100% 零错配全局最优时，执行确定性 1-Swap 坐标上升 + 模拟退火 (NEB DAD)
+        // Phase 2: 当贪心解尚未达到 100% 零错配时，执行贪心 + 1-Swap + 确定性模拟退火启发式优化（受 NEB DAD 启发，不保证数学全局最优）
         let mutableCount = bestSet.count - fixedCount
         if mutableCount > 0 && (bestEval.assemblyFidelity < 1.0 - 1e-12 || bestEval.crossMismatchCount > 0) && pool.count > bestSet.count {
             let searchPool = Array(pool.prefix(min(pool.count, 72)))
@@ -1206,7 +1218,7 @@ public struct GoldenGateEngine: Sendable {
             ?? RestrictionEnzyme.typeIISCatalog["bsai"]!
         let ovPlan = allocateHighFidelityOverhangs(
             fragmentCount: max(2, fragments.count),
-            enzymeName: spec.name,
+            enzymeName: enzymeName,
             fixedOverhangs: fixedOverhangs,
             isCircular: isCircular,
             matrix: matrix,

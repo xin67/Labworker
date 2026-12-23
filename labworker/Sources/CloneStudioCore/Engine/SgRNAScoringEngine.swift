@@ -1,9 +1,11 @@
 import Foundation
 
-/// CRISPR/Cas9 sgRNA 靶点有效性与可靠性评分引擎 (参考 Doench Rule Set 2, Hsu et al., CRISPRscan)
+/// CRISPR/Cas9 sgRNA 透明序列启发式预筛评分引擎
+/// 仅基于 GC 含量、Pol III 终止信号、PAM 邻接末端偏好、种子区末端碱基与同聚物游程的透明加减分规则；
+/// 并非 Doench Rule Set 2 / Hsu / CRISPRscan 机器学习或全基因组脱靶模型。
 public struct SgRNAScoringEngine {
     
-    /// 对 20 bp sgRNA Spacer 序列进行多维打分
+    /// 对 20 bp sgRNA Spacer 序列进行透明序列启发式预筛打分（与 Python MCP 100% 同口径）
     /// - Parameter sequence: 靶向 Spacer 序列 (不含 PAM，通常 20nt)
     /// - Returns: TargetScore 综合评分与诊断标签
     public static func evaluate(sequence: String) -> TargetScore {
@@ -30,14 +32,11 @@ public struct SgRNAScoringEngine {
             rawScore -= 40.0
         }
         
-        // 2. GC 含量评估 (维持适度解旋与结合能)
+        // 2. GC 含量评估 (理想区间 40–60%)
         let gc = BioSequence.gcContent(cleanSeq)
-        if gc >= 45.0 && gc <= 55.0 {
+        if gc >= 40.0 && gc <= 60.0 {
             tags.append(ScoreTag(name: L10n.tr("GC理想 (\(Int(gc))%)", "Optimal GC (\(Int(gc))%)"), points: 15, type: .bonus))
             rawScore += 15.0
-        } else if (gc >= 40.0 && gc < 45.0) || (gc > 55.0 && gc <= 60.0) {
-            tags.append(ScoreTag(name: L10n.tr("GC适中 (\(Int(gc))%)", "Moderate GC (\(Int(gc))%)"), points: 10, type: .bonus))
-            rawScore += 10.0
         } else if (gc >= 30.0 && gc < 40.0) || (gc > 60.0 && gc <= 70.0) {
             tags.append(ScoreTag(name: L10n.tr("GC略偏离区间 (\(Int(gc))%)", "Suboptimal GC (\(Int(gc))%)"), points: 0, type: .penalty))
         } else {
@@ -45,20 +44,20 @@ public struct SgRNAScoringEngine {
             rawScore -= 25.0
         }
         
-        // 3. PAM 邻接第 20 位碱基偏好 (Doench 规则核心特征)
+        // 3. PAM 邻接第 20 位碱基偏好 (G/A 偏好，C/T 不利)
         if let pos20 = cleanSeq.suffix(1).first {
             switch pos20 {
             case "G":
-                tags.append(ScoreTag(name: L10n.t("PAM邻近G优选 (显著促进Cas9切割)"), points: 10, type: .bonus))
+                tags.append(ScoreTag(name: L10n.tr("PAM邻近G优选 (促进Cas9切割)", "Favored PAM-proximal G (enhances Cas9 cleavage)"), points: 10, type: .bonus))
                 rawScore += 10.0
             case "A":
                 tags.append(ScoreTag(name: L10n.t("PAM邻近A良好"), points: 6, type: .bonus))
                 rawScore += 6.0
             case "C":
-                // 中性
-                break
+                tags.append(ScoreTag(name: L10n.tr("PAM邻近C不利 (文献统计偏低效)", "Disfavored PAM-proximal C"), points: -10, type: .penalty))
+                rawScore -= 10.0
             case "T":
-                tags.append(ScoreTag(name: L10n.t("PAM邻近T受抑 (Doench统计显示切割率低下)"), points: -20, type: .penalty))
+                tags.append(ScoreTag(name: L10n.tr("PAM邻近T受抑 (3'端T通常伴随低切割效率)", "Inhibited PAM-proximal T (low cleavage activity)"), points: -20, type: .penalty))
                 rawScore -= 20.0
             default:
                 break
@@ -99,7 +98,10 @@ public struct SgRNAScoringEngine {
         let finalScore = min(max(rawScore, 0.0), 100.0)
         let tier = (fatalWarning != nil) ? .poor : TargetScoreTier.from(score: finalScore)
         
-        let provenanceNote = L10n.t("（基于 Doench Rule Set 1/2 序列启发式权重，不含全基因组脱靶与染色质可及性评估；高置信敲除请联查 VBC-Score / Rule Set 3 / CHOPCHOP）")
+        let provenanceNote = L10n.tr(
+            "（本地透明序列启发式预筛评分，非 Doench Rule Set 2/3 或机器学习模型，不含全基因组脱靶与染色质可及性评估；高置信敲除请联查 VBC-Score / Rule Set 3 / CRISPOR / CHOPCHOP）",
+            " (Local transparent sequence-heuristic pre-screen, not Doench Rule Set 2/3 or ML model; excludes genome-wide off-target and chromatin accessibility — verify with VBC-Score / Rule Set 3 / CRISPOR / CHOPCHOP)"
+        )
         let summary: String
         switch tier {
         case .excellent:

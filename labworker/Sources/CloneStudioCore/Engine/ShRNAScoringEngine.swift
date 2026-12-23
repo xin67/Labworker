@@ -1,9 +1,13 @@
 import Foundation
 
-/// 慢病毒 shRNA / siRNA 靶点有效性与可靠性评分引擎 (参考 Reynolds 8规则, Ui-Tei 规则, Amarzguioui 规则)
+/// 慢病毒 shRNA / siRNA 透明序列启发式预筛评分引擎
+/// 基于 Pol III 终止信号检测（Bogenhagen & Brown 1981）、双链末端热力学不对称性与反义链第 10 位 Ago2 裂解区偏好；
+/// 并非完整的 Reynolds 8 规则、Ui-Tei 或 Amarzguioui 模型复现。
 public struct ShRNAScoringEngine {
     
-    /// 对 19~21 bp shRNA Sense 链序列进行多维打分 (Bogenhagen & Brown 1981 Pol III 终止规则 + Reynolds / Ui-Tei)
+    /// 对 19~21 nt shRNA Sense 链序列进行透明启发式预筛打分
+    /// 坐标对齐说明：反义引导链 (Antisense) 5' 端对应 Sense 链 3' 端（第 L 位）；
+    /// 因此反义链第 10 位 Ago2 裂解中心恒定对应 Sense 链 0-based 索引 `L - 10`（19-nt 时为 Sense 第 10 位，21-nt 时为 Sense 第 12 位）。
     /// - Parameters:
     ///   - sequence: 靶向 Sense 序列 (通常 19~21nt)
     ///   - loop: 发夹环序列 (默认 CTCGAG，用于联检 Antisense 链及拼接边界 TTTT)
@@ -43,8 +47,8 @@ public struct ShRNAScoringEngine {
             rawScore -= 40.0
         }
         
-        // 2. 热力学不对称性：Sense 链 3' 端 (反义链 5' 端)
-        // Ui-Tei & Reynolds 关键法则：反义链 5' 端稳定性低(A/T富集)促进 Ago2/RISC 优先结合并装载反义链(引导链)
+        // 2. 末端热力学不对称性：Sense 链 3' 端 (对应反义引导链 5' 第 1 位)
+        // 反义链 5' 端低稳定性 (A/T 富集) 有利于 Ago2/RISC 优先装载反义链作为引导链
         if let lastBase = cleanSeq.suffix(1).first {
             switch lastBase {
             case "A":
@@ -76,16 +80,32 @@ public struct ShRNAScoringEngine {
             }
         }
         
-        // 4. Ago2 催化中心裂解位点 (第 10 位碱基)
-        // Ago2 在结合靶标 mRNA 的第 10 与 11 位碱基间执行水解，A/T 有利于催化后解离
+        // 4. Ago2 催化中心裂解位点（按反义引导链 5'->3' 第 10 位对齐，消除 19-nt 与 21-nt 坐标漂移）
+        // Sense 长度 L 时：反义链第 10 位配对 Sense 链 0-based 索引 `L - 10`（L=19 -> Sense pos10；L=21 -> Sense pos12）
         if cleanSeq.count >= 10 {
-            let pos10Index = cleanSeq.index(cleanSeq.startIndex, offsetBy: 9)
-            let pos10 = cleanSeq[pos10Index]
-            if pos10 == "A" || pos10 == "T" {
-                tags.append(ScoreTag(name: L10n.t("第10位裂解中心A/T偏好 (促进Ago2催化剪切)"), points: 8, type: .bonus))
+            let cleavageOffset0 = cleanSeq.count - 10
+            let cleavageSensePos1 = cleavageOffset0 + 1
+            let cleavageIdx = cleanSeq.index(cleanSeq.startIndex, offsetBy: cleavageOffset0)
+            let cleavageBase = cleanSeq[cleavageIdx]
+            if cleavageBase == "A" || cleavageBase == "T" {
+                tags.append(ScoreTag(
+                    name: L10n.tr(
+                        "反义链第10位(Sense第\(cleavageSensePos1)位)裂解中心A/T偏好",
+                        "Antisense pos10 (Sense pos\(cleavageSensePos1)) A/T cleavage preference"
+                    ),
+                    points: 8,
+                    type: .bonus
+                ))
                 rawScore += 8.0
             } else {
-                tags.append(ScoreTag(name: L10n.t("第10位G/C较难裂解释放"), points: -4, type: .penalty))
+                tags.append(ScoreTag(
+                    name: L10n.tr(
+                        "反义链第10位(Sense第\(cleavageSensePos1)位)G/C较难裂解释放",
+                        "Antisense pos10 (Sense pos\(cleavageSensePos1)) G/C cleavage penalty"
+                    ),
+                    points: -4,
+                    type: .penalty
+                ))
                 rawScore -= 4.0
             }
         }
@@ -119,7 +139,10 @@ public struct ShRNAScoringEngine {
         let finalScore = min(max(rawScore, 0.0), 100.0)
         let tier = (fatalWarning != nil) ? .poor : TargetScoreTier.from(score: finalScore)
         
-        let provenanceNote = L10n.t("（基于 Reynolds / Ui-Tei 热力学不对称启发式权重，不含全转录组脱靶比对；建议联查 Broad GPP / SplashRNA）")
+        let provenanceNote = L10n.tr(
+            "（本地透明序列与末端不对称启发式预筛评分，非完整 Reynolds/Ui-Tei/Amarzguioui 模型复现，不含全转录组脱靶比对；建议联查 Broad GPP / SplashRNA）",
+            " (Local transparent sequence & asymmetry heuristic pre-screen, not a full Reynolds/Ui-Tei/Amarzguioui reproduction; excludes transcriptome-wide off-targets — verify with Broad GPP / SplashRNA)"
+        )
         let summary: String
         switch tier {
         case .excellent:

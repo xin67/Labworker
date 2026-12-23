@@ -1,5 +1,65 @@
 import Foundation
 
+/// 限制性内切酶甲基化敏感度三档分级（依据 NEB / REBASE Dam, Dcm & CpG Methylation 规范）
+public enum MethylationSensitivityLevel: String, Sendable, Equatable, Codable, CaseIterable {
+    /// 不受该甲基化影响
+    case none = "none"
+    /// 切割效率受重叠甲基化抑制（NEB "Impaired by some combinations of overlapping"），非完全阻断
+    case impaired = "impaired"
+    /// 切割被甲基化完全阻断（NEB "Blocked" / "Blocked by some combinations of overlapping"）
+    case blocked = "blocked"
+    /// 依赖甲基化方可切割（例如 DpnI 仅切割 Dam 甲基化 GATC）
+    case requires = "requires"
+}
+
+/// 单个限制性内切酶的 Dam / Dcm / CpG 三档甲基化敏感档案
+public struct EnzymeMethylationProfile: Sendable, Equatable, Codable {
+    public let dam: MethylationSensitivityLevel
+    public let dcm: MethylationSensitivityLevel
+    public let cpg: MethylationSensitivityLevel
+    public let sourceNote: String
+
+    public init(
+        dam: MethylationSensitivityLevel = .none,
+        dcm: MethylationSensitivityLevel = .none,
+        cpg: MethylationSensitivityLevel = .none,
+        sourceNote: String = "NEB / REBASE"
+    ) {
+        self.dam = dam
+        self.dcm = dcm
+        self.cpg = cpg
+        self.sourceNote = sourceNote
+    }
+
+    public var isInsensitiveToAll: Bool {
+        dam == .none && dcm == .none && cpg == .none
+    }
+
+    public var legacySummaryLabels: [String] {
+        var out: [String] = []
+        if dam != .none { out.append(dam == .requires ? "Dam (requires)" : (dam == .impaired ? "Dam (impaired)" : "Dam")) }
+        if dcm != .none { out.append(dcm == .impaired ? "Dcm (impaired)" : "Dcm") }
+        if cpg != .none { out.append(cpg == .impaired ? "CpG (impaired)" : "CpG") }
+        return out
+    }
+}
+
+/// 单个酶切位点的三档甲基化影响评估结果
+public struct MethylationSiteAssessment: Sendable, Equatable, Codable {
+    public let blockedBy: [String]
+    public let impairedBy: [String]
+    public let requiredMissing: [String]
+
+    public var isBlocked: Bool { !blockedBy.isEmpty || !requiredMissing.isEmpty }
+    public var isImpaired: Bool { !impairedBy.isEmpty }
+
+    public init(blockedBy: [String] = [], impairedBy: [String] = [], requiredMissing: [String] = []) {
+        self.blockedBy = blockedBy
+        self.impairedBy = impairedBy
+        self.requiredMissing = requiredMissing
+    }
+}
+
 /// NEB 双酶切缓冲液活性兼容矩阵模型
 public struct NEBBufferCompatibility: Sendable, Equatable {
     public let r1_1: Int
@@ -10,6 +70,7 @@ public struct NEBBufferCompatibility: Sendable, Equatable {
     public let heatInactivation: Bool
     public let incubationTempC: Int
     public let methylationSensitivity: [String]
+    public let methylationProfile: EnzymeMethylationProfile?
     public let starActivityNote: String?
     public let isCuratedNEBEntry: Bool
     
@@ -22,6 +83,7 @@ public struct NEBBufferCompatibility: Sendable, Equatable {
         heatInactivation: Bool = true,
         incubationTempC: Int = 37,
         methylationSensitivity: [String] = [],
+        methylationProfile: EnzymeMethylationProfile? = nil,
         starActivityNote: String? = nil,
         isCuratedNEBEntry: Bool = true
     ) {
@@ -33,6 +95,7 @@ public struct NEBBufferCompatibility: Sendable, Equatable {
         self.heatInactivation = heatInactivation
         self.incubationTempC = incubationTempC
         self.methylationSensitivity = methylationSensitivity
+        self.methylationProfile = methylationProfile
         self.starActivityNote = starActivityNote
         self.isCuratedNEBEntry = isCuratedNEBEntry
     }
@@ -658,14 +721,87 @@ public final class RestrictionEnzymeDatabase: @unchecked Sendable {
     }
     
     /// 查询指定内切酶的 NEB Buffer 活性兼容数据
-    /// 典型 Dam / Dcm / CpG 甲基化阻断映射表（依据 NEB 官方 Methylation Sensitivity 规范）
-    public static let methylationSensitivityTable: [String: [String]] = [
-        "clai": ["Dam", "CpG"], "xbai": ["Dam"], "bcli": ["Dam"], "mboi": ["Dam"], "dpnii": ["Dam"],
-        "hphi": ["Dam"], "taqi": ["Dam"], "nrui": ["Dam", "CpG"],
-        "stui": ["Dcm"], "apai": ["Dcm", "CpG"], "ecorii": ["Dcm"], "sexai": ["Dcm"], "styi": ["Dcm"], "bsai": ["Dcm", "CpG"],
-        "noti": ["CpG"], "hpaii": ["CpG"], "smai": ["CpG"], "sali": ["CpG"], "xhoi": ["CpG"],
-        "agei": ["CpG"], "sacii": ["CpG"], "eagi": ["CpG"], "pvui": ["CpG"], "bsmbi": ["CpG"]
+    /// NEB / REBASE 验证的三档 Dam / Dcm / CpG 甲基化敏感档案表（共 63 酶：含 blocked / impaired / requires / 显式确认 insensitive）
+    public static let methylationProfileTable: [String: EnzymeMethylationProfile] = [
+        // Dam 阻断（含核心或重叠 GATC）
+        "clai":   EnzymeMethylationProfile(dam: .blocked,  dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0197: Dam blocked (overlapping), CpG blocked"),
+        "xbai":   EnzymeMethylationProfile(dam: .blocked,  dcm: .none,     cpg: .none,     sourceNote: "NEB R0145: Dam blocked (overlapping)"),
+        "bcli":   EnzymeMethylationProfile(dam: .blocked,  dcm: .none,     cpg: .none,     sourceNote: "NEB R0160: Dam blocked"),
+        "mboi":   EnzymeMethylationProfile(dam: .blocked,  dcm: .none,     cpg: .none,     sourceNote: "NEB R0147: Dam blocked"),
+        "dpnii":  EnzymeMethylationProfile(dam: .blocked,  dcm: .none,     cpg: .none,     sourceNote: "NEB R0543: Dam blocked"),
+        "taqi":   EnzymeMethylationProfile(dam: .blocked,  dcm: .none,     cpg: .none,     sourceNote: "NEB R0149 TaqI-v2: Dam blocked (overlapping)"),
+        "nrui":   EnzymeMethylationProfile(dam: .blocked,  dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0192: Dam blocked (overlapping), CpG blocked"),
+        "hphi":   EnzymeMethylationProfile(dam: .blocked,  dcm: .blocked,  cpg: .none,     sourceNote: "NEB R0158: Dam & Dcm blocked (overlapping)"),
+        // Dam 依赖
+        "dpni":   EnzymeMethylationProfile(dam: .requires, dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0176: requires Dam-methylated GATC; blocked by overlapping CpG"),
+        // Dcm 阻断或抑制
+        "stui":   EnzymeMethylationProfile(dam: .none,     dcm: .blocked,  cpg: .none,     sourceNote: "NEB R0187: Dcm blocked (overlapping)"),
+        "apai":   EnzymeMethylationProfile(dam: .none,     dcm: .blocked,  cpg: .blocked,  sourceNote: "NEB R0114: Dcm & CpG blocked (overlapping)"),
+        "acc65i": EnzymeMethylationProfile(dam: .none,     dcm: .blocked,  cpg: .blocked,  sourceNote: "NEB R0599 (KpnI isoschizomer): Dcm & CpG blocked (overlapping)"),
+        "ecorii": EnzymeMethylationProfile(dam: .none,     dcm: .blocked,  cpg: .none,     sourceNote: "NEB R0172: Dcm blocked"),
+        "sexai":  EnzymeMethylationProfile(dam: .none,     dcm: .blocked,  cpg: .none,     sourceNote: "NEB R0605: Dcm blocked"),
+        "bsai":   EnzymeMethylationProfile(dam: .none,     dcm: .impaired, cpg: .blocked,  sourceNote: "NEB R3733 BsaI-HFv2: Dcm impaired (overlapping), CpG blocked (overlapping)"),
+        // CpG 抑制（非完全阻断，三档分级核心修正）
+        "xhoi":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .impaired, sourceNote: "NEB R0146: CpG impaired"),
+        "xmai":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .impaired, sourceNote: "NEB R0180: CpG impaired"),
+        "ecorv":  EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .impaired, sourceNote: "NEB R0195/R3195: CpG impaired (some overlapping combinations)"),
+        // CpG 阻断（含核心或重叠 CG）
+        "ecori":  EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0101/R3101: CpG blocked (some overlapping combinations)"),
+        "sali":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0138/R3138: CpG blocked"),
+        "noti":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0189/R3189: CpG blocked"),
+        "smai":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0141: CpG blocked"),
+        "sacii":  EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0157: CpG blocked"),
+        "eagi":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0505/R3505: CpG blocked"),
+        "agei":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0552/R3552: CpG blocked"),
+        "hpaii":  EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0171: CpG blocked"),
+        "nari":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0191: CpG blocked"),
+        "kasi":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0544: CpG blocked"),
+        "pvui":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0150/R3150: CpG blocked"),
+        "bsmbi":  EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0739 BsmBI-v2: CpG blocked"),
+        "esp3i":  EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0734: CpG blocked"),
+        "mlui":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0198/R3198: CpG blocked"),
+        "asci":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0558: CpG blocked"),
+        "fsei":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0588: CpG blocked"),
+        "naei":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0190: CpG blocked"),
+        "bsiwi":  EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0553/R3553: CpG blocked"),
+        "bsshii": EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0199: CpG blocked"),
+        "hincii": EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0103: CpG blocked (overlapping)"),
+        "avai":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0152: CpG blocked"),
+        "bstbi":  EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0519: CpG blocked"),
+        "hhai":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0139: CpG blocked"),
+        "pmli":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0532: CpG blocked"),
+        "sau3ai": EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0169: Dam insensitive; CpG blocked (overlapping)"),
+        "nhei":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .blocked,  sourceNote: "NEB R0131/R3131: CpG blocked (some overlapping combinations)"),
+        // 经 NEB 目录逐项核验对 Dam / Dcm / CpG 均不敏感的常用克隆酶
+        "kpni":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .none,     sourceNote: "NEB R0142/R3142: insensitive to Dam, Dcm, CpG (unlike isoschizomer Acc65I)"),
+        "ncoi":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .none,     sourceNote: "NEB R0193/R3193: insensitive to Dam, Dcm, CpG"),
+        "bamhi":  EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .none,     sourceNote: "NEB R0136/R3136: insensitive to Dam, Dcm, CpG"),
+        "hindiii":EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .none,     sourceNote: "NEB R0104/R3104: insensitive to Dam, Dcm, CpG"),
+        "psti":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .none,     sourceNote: "NEB R0140/R3140: insensitive to Dam, Dcm, CpG"),
+        "saci":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .none,     sourceNote: "NEB R0156: insensitive to Dam, Dcm, CpG"),
+        "bglii":  EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .none,     sourceNote: "NEB R0144: insensitive to Dam, Dcm, CpG"),
+        "bbsi":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .none,     sourceNote: "NEB R0539/R3539: insensitive to Dam, Dcm, CpG"),
+        "sapi":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .none,     sourceNote: "NEB R0569: insensitive to Dam, Dcm, CpG"),
+        "bspqi":  EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .none,     sourceNote: "NEB R0712: insensitive to Dam, Dcm, CpG"),
+        "ndei":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .none,     sourceNote: "NEB R0111: insensitive to Dam, Dcm, CpG"),
+        "spei":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .none,     sourceNote: "NEB R0133/R3133: insensitive to Dam, Dcm, CpG"),
+        "pvuii":  EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .none,     sourceNote: "NEB R0151/R3151: insensitive to Dam, Dcm, CpG"),
+        "scai":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .none,     sourceNote: "NEB R0122/R3122: insensitive to Dam, Dcm, CpG"),
+        "drai":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .none,     sourceNote: "NEB R0129: insensitive to Dam, Dcm, CpG"),
+        "haeiii": EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .none,     sourceNote: "NEB R0108: insensitive to Dam, Dcm, CpG"),
+        "hpai":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .none,     sourceNote: "NEB R0105: insensitive to Dam, Dcm, CpG"),
+        "mspi":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .none,     sourceNote: "NEB R0106: insensitive to internal CpG methylation"),
+        "styi":   EnzymeMethylationProfile(dam: .none,     dcm: .none,     cpg: .none,     sourceNote: "NEB R0500/R3500: insensitive to Dam, Dcm, CpG")
     ]
+
+    /// 兼容旧版标签视图（自动由 `methylationProfileTable` 派生，仅包含受甲基化影响的酶）
+    public static let methylationSensitivityTable: [String: [String]] = {
+        var out: [String: [String]] = [:]
+        for (k, profile) in methylationProfileTable where !profile.isInsensitiveToAll {
+            out[k] = profile.legacySummaryLabels
+        }
+        return out
+    }()
 
     /// 非 37°C 最适反应温度表（如 SmaI/ApaI 25°C、BclI/SfiI 50°C、BstEII 60°C、TaqI 65°C）
     public static let non37IncubationTempTable: [String: Int] = [
@@ -686,14 +822,15 @@ public final class RestrictionEnzymeDatabase: @unchecked Sendable {
 
     public func bufferCompatibility(for enzymeName: String) -> NEBBufferCompatibility {
         let low = enzymeName.lowercased()
-        let meth = Self.methylationSensitivityTable[low] ?? []
+        let profile = Self.methylationProfileTable[low]
+        let meth = profile?.legacySummaryLabels ?? []
         let temp = Self.non37IncubationTempTable[low] ?? 37
         let star = Self.starActivityTable[low].map { L10n.t($0) }
         if let hit = Self.nebBufferTable[low] {
             return NEBBufferCompatibility(
                 r1_1: hit.r1_1, r2_1: hit.r2_1, r3_1: hit.r3_1, cutSmart: hit.cutSmart,
                 preferredBuffer: hit.preferredBuffer, heatInactivation: hit.heatInactivation,
-                incubationTempC: temp, methylationSensitivity: meth, starActivityNote: star, isCuratedNEBEntry: true
+                incubationTempC: temp, methylationSensitivity: meth, methylationProfile: profile, starActivityNote: star, isCuratedNEBEntry: true
             )
         }
         // 未收录至精选 NEB 缓冲液表的酶不再盲目假设 CutSmart 100%，标记 isCuratedNEBEntry = false
@@ -703,13 +840,14 @@ public final class RestrictionEnzymeDatabase: @unchecked Sendable {
             heatInactivation: true,
             incubationTempC: temp,
             methylationSensitivity: meth,
+            methylationProfile: profile,
             starActivityNote: star,
             isCuratedNEBEntry: false
         )
     }
 
-    /// 检测给定切点在 Dam (GATC) / Dcm (CCWGG) / CpG (CG) 甲基化宿主中是否发生识别位点重叠阻断
-    public func checkMethylationBlock(
+    /// 三档评估给定切点在 Dam (GATC) / Dcm (CCWGG) / CpG (CG) 甲基化宿主下的影响（区分 blocked / impaired / requires）
+    public func assessMethylation(
         enzymeName: String,
         sequence: String,
         siteStart0Based: Int,
@@ -718,12 +856,13 @@ public final class RestrictionEnzymeDatabase: @unchecked Sendable {
         damMethylated: Bool = true,
         dcmMethylated: Bool = true,
         cpgMethylated: Bool = false
-    ) -> [String] {
-        let sens = Self.methylationSensitivityTable[enzymeName.lowercased()] ?? []
-        guard !sens.isEmpty else { return [] }
+    ) -> MethylationSiteAssessment {
+        guard let profile = Self.methylationProfileTable[enzymeName.lowercased()], !profile.isInsensitiveToAll else {
+            return MethylationSiteAssessment()
+        }
         let clean = BioSequence.clean(sequence)
         let n = clean.count
-        guard n > 0 else { return [] }
+        guard n > 0, siteLength > 0 else { return MethylationSiteAssessment() }
         let pad = 4
         let chars = Array(clean)
         var window = ""
@@ -739,7 +878,7 @@ public final class RestrictionEnzymeDatabase: @unchecked Sendable {
                 if off < 0 { actualLeftPad += 1 }
             }
         }
-        // 严格依据实际左侧填充量定位识别位点 [siteLo, siteHi)，并仅当甲基化碱基本身落入识别位点内时才判定阻断
+        // 严格依据实际左侧填充量定位识别位点 [siteLo, siteHi)，并仅当甲基化碱基本身落入识别位点内时判定重叠
         let siteLo = actualLeftPad
         let siteHi = actualLeftPad + siteLength
         let wChars = Array(window)
@@ -757,17 +896,72 @@ public final class RestrictionEnzymeDatabase: @unchecked Sendable {
             }
             return false
         }
+
         var blockedBy: [String] = []
-        if damMethylated && sens.contains("Dam") && methylatedBaseInsideSite("GATC", methylatedOffsets: [1, 2]) {
-            blockedBy.append("Dam (GATC)")
+        var impairedBy: [String] = []
+        var requiredMissing: [String] = []
+
+        if profile.dam != .none && methylatedBaseInsideSite("GATC", methylatedOffsets: [1, 2]) {
+            switch profile.dam {
+            case .blocked:
+                if damMethylated { blockedBy.append("Dam (GATC)") }
+            case .impaired:
+                if damMethylated { impairedBy.append("Dam (GATC)") }
+            case .requires:
+                if !damMethylated { requiredMissing.append("Dam required (GATC)") }
+            case .none:
+                break
+            }
         }
-        if dcmMethylated && sens.contains("Dcm") && (methylatedBaseInsideSite("CCAGG", methylatedOffsets: [1, 3]) || methylatedBaseInsideSite("CCTGG", methylatedOffsets: [1, 3])) {
-            blockedBy.append("Dcm (CCWGG)")
+        if profile.dcm != .none && (methylatedBaseInsideSite("CCAGG", methylatedOffsets: [1, 3]) || methylatedBaseInsideSite("CCTGG", methylatedOffsets: [1, 3])) {
+            switch profile.dcm {
+            case .blocked:
+                if dcmMethylated { blockedBy.append("Dcm (CCWGG)") }
+            case .impaired:
+                if dcmMethylated { impairedBy.append("Dcm (CCWGG)") }
+            case .requires:
+                if !dcmMethylated { requiredMissing.append("Dcm required (CCWGG)") }
+            case .none:
+                break
+            }
         }
-        if cpgMethylated && sens.contains("CpG") && methylatedBaseInsideSite("CG", methylatedOffsets: [0, 1]) {
-            blockedBy.append("CpG (CG)")
+        if profile.cpg != .none && methylatedBaseInsideSite("CG", methylatedOffsets: [0, 1]) {
+            switch profile.cpg {
+            case .blocked:
+                if cpgMethylated { blockedBy.append("CpG (CG)") }
+            case .impaired:
+                if cpgMethylated { impairedBy.append("CpG (CG)") }
+            case .requires:
+                if !cpgMethylated { requiredMissing.append("CpG required (CG)") }
+            case .none:
+                break
+            }
         }
-        return blockedBy
+        return MethylationSiteAssessment(blockedBy: blockedBy, impairedBy: impairedBy, requiredMissing: requiredMissing)
+    }
+
+    /// 兼容旧版接口：返回完全阻断切割（blocked 或缺少必须甲基化）的甲基化因子列表；仅 impaired 不再误判为完全阻断
+    public func checkMethylationBlock(
+        enzymeName: String,
+        sequence: String,
+        siteStart0Based: Int,
+        siteLength: Int,
+        circular: Bool = true,
+        damMethylated: Bool = true,
+        dcmMethylated: Bool = true,
+        cpgMethylated: Bool = false
+    ) -> [String] {
+        let res = assessMethylation(
+            enzymeName: enzymeName,
+            sequence: sequence,
+            siteStart0Based: siteStart0Based,
+            siteLength: siteLength,
+            circular: circular,
+            damMethylated: damMethylated,
+            dcmMethylated: dcmMethylated,
+            cpgMethylated: cpgMethylated
+        )
+        return res.blockedBy + res.requiredMissing
     }
     
     private let scanCacheLock = NSLock()

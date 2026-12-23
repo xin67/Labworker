@@ -822,7 +822,10 @@ public enum HDRDonorEngine {
             }
         }
 
-        // 4. Arm bounds on editedChars & WT ref (supports Richardson et al. Nat Biotechnol 2016 36/91 nt asymmetric ssODN)
+        // 4. Arm bounds on editedChars & WT ref
+        // Richardson et al. (Nat Biotechnol 2016) 36/91 nt asymmetric ssODN is anchored to the Cas9 DSB cut site
+        // (PAM-distal 36 nt / PAM-proximal 91 nt) unless the user explicitly specifies custom arm lengths.
+        let isCustomArmOverride = (request.leftArmLengthBp != nil || request.rightArmLengthBp != nil)
         let defaultLeftArm: Int
         let defaultRightArm: Int
         if request.donorFormat == .ssODN && request.asymmetricRichardsonSSODN {
@@ -834,13 +837,66 @@ public enum HDRDonorEngine {
         }
         let reqLeftArm = max(1, request.leftArmLengthBp ?? defaultLeftArm)
         let reqRightArm = max(1, request.rightArmLengthBp ?? defaultRightArm)
-        let leftArmStart0 = max(0, editStart0 - reqLeftArm)
-        let rightArmEnd0InEdited = min(editedChars.count, editStart0 + rep.count + reqRightArm)
-        let rightArmEnd0InWT = min(L, editEnd0 + (rightArmEnd0InEdited - (editStart0 + rep.count)))
+        let editEnd0InEdited = editStart0 + rep.count
 
-        if editStart0 - leftArmStart0 < reqLeftArm || rightArmEnd0InEdited - (editStart0 + rep.count) < reqRightArm {
-            warnings.append(L10n.t("参考序列在编辑位点侧翼长度不足，同源臂已按边界自动截断。"))
+        let leftArmStart0: Int
+        let rightArmEnd0InEdited: Int
+        if request.donorFormat == .ssODN && request.asymmetricRichardsonSSODN && !isCustomArmOverride {
+            // Anchor 36/91 nt arms directly to the Cas9 DSB cut site in edited coordinates
+            let cutAnchorLeft: Int
+            let cutAnchorRight: Int
+            if wtCutIndex0 < editStart0 {
+                cutAnchorLeft = wtCutIndex0
+                cutAnchorRight = wtCutIndex0
+            } else if wtCutIndex0 >= editEnd0 {
+                cutAnchorLeft = wtCutIndex0 + delta
+                cutAnchorRight = wtCutIndex0 + delta
+            } else {
+                // DSB falls inside the replaced/inserted span (e.g. knock-in directly at cut)
+                cutAnchorLeft = editStart0
+                cutAnchorRight = editEnd0InEdited
+            }
+            let rawLeftStart = cutAnchorLeft - defaultLeftArm
+            let rawRightEnd = cutAnchorRight + defaultRightArm
+            var clampedLeft = max(0, rawLeftStart)
+            var clampedRight = min(editedChars.count, rawRightEnd)
+            var extendedForEdit = false
+            if rawLeftStart > editStart0 - 15 {
+                let targetLeft = max(0, editStart0 - 15)
+                if targetLeft < clampedLeft {
+                    clampedLeft = targetLeft
+                    extendedForEdit = true
+                }
+            }
+            if rawRightEnd < editEnd0InEdited + 15 {
+                let targetRight = min(editedChars.count, editEnd0InEdited + 15)
+                if targetRight > clampedRight {
+                    clampedRight = targetRight
+                    extendedForEdit = true
+                }
+            }
+            leftArmStart0 = clampedLeft
+            rightArmEnd0InEdited = clampedRight
+            if extendedForEdit {
+                warnings.append(L10n.tr(
+                    "编辑位点临近或超出 Richardson (2016) 切点锚定 36/91 nt 窗口边界，已自动扩展同源臂以确保编辑区两侧至少保留 15 bp 侧翼。",
+                    "Edit lies near or outside the Richardson (2016) cut-anchored 36/91 nt window; homology arm extended to guarantee >=15 bp flank on both sides of the edit."
+                ))
+            }
+            if rawLeftStart < 0 || rawRightEnd > editedChars.count {
+                warnings.append(L10n.tr(
+                    "参考序列在 DSB 切点侧翼长度不足，Richardson 36/91 同源臂已按边界自动截断。",
+                    "Reference flank around the DSB cut site is insufficient; Richardson 36/91 homology arm was truncated to sequence bounds."
+                ))
+            }
+        } else {
+            leftArmStart0 = max(0, editStart0 - reqLeftArm)
+            rightArmEnd0InEdited = min(editedChars.count, editEnd0InEdited + reqRightArm)
+            if editStart0 - leftArmStart0 < reqLeftArm || rightArmEnd0InEdited - editEnd0InEdited < reqRightArm {
+                warnings.append(L10n.t("参考序列在编辑位点侧翼长度不足，同源臂已按边界自动截断。"))
+            }
         }
+        let rightArmEnd0InWT = min(L, editEnd0 + (rightArmEnd0InEdited - editEnd0InEdited))
 
         // 5. Optional RFLP design (destroy existing or create new silent enzyme site)
         var rflpSelectedSpec: RFLPEnzymeSpec?
@@ -1160,16 +1216,31 @@ public enum HDRDonorEngine {
         let donorSequence: String
         let donorStrandOrientation: String
         if request.donorFormat == .ssODN && request.asymmetricRichardsonSSODN {
+            let usesExactRichardson = !isCustomArmOverride
             if strand == "+" {
                 donorSequence = BioSequence.reverseComplement(rawDonorForward)
-                donorStrandOrientation = "target_strand_antisense_richardson_36_91"
+                if usesExactRichardson {
+                    donorStrandOrientation = "target_strand_antisense_richardson_36_91"
+                } else if reqLeftArm == reqRightArm {
+                    donorStrandOrientation = "target_strand_antisense_custom_symmetric"
+                } else {
+                    donorStrandOrientation = "target_strand_antisense_custom_asymmetric"
+                }
             } else {
                 donorSequence = rawDonorForward
-                donorStrandOrientation = "target_strand_sense_richardson_91_36"
+                if usesExactRichardson {
+                    donorStrandOrientation = "target_strand_sense_richardson_91_36"
+                } else if reqLeftArm == reqRightArm {
+                    donorStrandOrientation = "target_strand_sense_custom_symmetric"
+                } else {
+                    donorStrandOrientation = "target_strand_sense_custom_asymmetric"
+                }
             }
         } else {
             donorSequence = rawDonorForward
-            donorStrandOrientation = "forward_reference"
+            donorStrandOrientation = (isCustomArmOverride && reqLeftArm != reqRightArm)
+                ? "forward_reference_custom_asymmetric"
+                : "forward_reference"
         }
 
         // 8. Out-Out PCR genotyping primers strictly outside homology arms
@@ -1269,8 +1340,10 @@ public enum HDRDonorEngine {
                 ))
             }
             let methSensitiveRFLP: [String: String] = [
-                "ClaI": "Dam / CpG", "XbaI": "Dam", "StuI": "Dcm",
-                "AgeI": "CpG", "SmaI": "CpG", "XhoI": "CpG", "SalI": "CpG", "NotI": "CpG"
+                "ClaI": "Dam / CpG (blocked)", "XbaI": "Dam (blocked)", "StuI": "Dcm (blocked)",
+                "AgeI": "CpG (blocked)", "SmaI": "CpG (blocked)", "SalI": "CpG (blocked)",
+                "NotI": "CpG (blocked)", "EcoRI": "CpG (overlapping blocked)", "NheI": "CpG (overlapping blocked)",
+                "XhoI": "CpG (impaired)", "EcoRV": "CpG (overlapping impaired)"
             ]
             if let methType = methSensitiveRFLP[spec.name] {
                 warnings.append(L10n.tr(

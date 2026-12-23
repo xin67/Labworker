@@ -5,8 +5,8 @@ import Foundation
 /// 1. SantaLucia & Hicks (2004) Annu Rev Biophys Biomol Struct 33:415-40 (Nearest-Neighbor 核心参数、起始自由能、末端 A·T 罚分、自互补对称校正、单价阳离子熵校正)
 /// 2. Owczarzy et al. (2004) Biochemistry 43:3537-3554 & Owczarzy et al. (2008) Biochemistry 47:5336-5353 (完整 dNTP 螯合游离 Mg2+ 二次平衡 + R = sqrt([Mg2+]_free)/[Mon+] 三区段单价/混合/二价盐校正)
 /// 3. Bommarito, Peyret & SantaLucia (2000) Nucleic Acids Res 28:1929-34 (5' 与 3' 悬垂端自由能增量，共 32 项)
-/// 4. Allawi & SantaLucia (1997-1998) / Peyret et al. (1999) (内部错配与末端错配参数)
-/// 5. Watkins & SantaLucia (2005) Nucleic Acids Res 33:6258-67 (次黄嘌呤 Deoxyinosine 'I' 配对参数，U 等同于 T，简并碱基取均值)
+/// 4. Allawi & SantaLucia (1997-1998) / Peyret et al. (1999) / SantaLucia & Peyret (2001) (内部错配与末端错配参数，含 Primer3 tstack2.dh GG/CG 修正)
+/// 5. Watkins & SantaLucia (2005) Nucleic Acids Res 33:6258-67 (次黄嘌呤 Deoxyinosine 'I' 内部配对参数；末端肌苷属外推并附显式告警，U 等同于 T，简并碱基取均值)
 /// 6. 聚合酶专属退火温度 Ta 推荐 (NEB Q5 / Phusion / Taq / SnapGene)
 public struct TmCalculator {
 
@@ -45,19 +45,35 @@ public struct TmCalculator {
         /// SnapGene 图谱整数四舍五入显示的 Tm (℃)
         public let snapGeneIntegerTm: Int
         public let recommendedTa: Double
+        /// 本次计算实际采用的盐校正模型（供 UI / API 透明展示）
+        public let saltCorrectionMode: SaltCorrectionMode
+        /// 本次计算实际采用的寡核苷酸有效浓度口径（默认 SnapGene / PCR 过量 `.asymmetricExcess`，可选 Primer3 `.equimolar`）
+        public let concentrationMode: ConcentrationMode
+        /// 是否包含位于双链 5'/3' 末端的脱氧肌苷 'I'（Watkins 2005 仅标定内部位点，末端属外推）
+        public let hasTerminalInosine: Bool
+        /// 非阻断性热力学适用边界提示
+        public let warnings: [String]
 
         public init(
             length: Int,
             gcPercent: Double,
             tm: Double,
             snapGeneIntegerTm: Int? = nil,
-            recommendedTa: Double? = nil
+            recommendedTa: Double? = nil,
+            saltCorrectionMode: SaltCorrectionMode = .santaLucia2004,
+            concentrationMode: ConcentrationMode = .asymmetricExcess,
+            hasTerminalInosine: Bool = false,
+            warnings: [String] = []
         ) {
             self.length = length
             self.gcPercent = gcPercent
             self.tm = tm
             self.snapGeneIntegerTm = snapGeneIntegerTm ?? Int(tm.rounded())
             self.recommendedTa = recommendedTa ?? tm
+            self.saltCorrectionMode = saltCorrectionMode
+            self.concentrationMode = concentrationMode
+            self.hasTerminalInosine = hasTerminalInosine
+            self.warnings = warnings
         }
     }
 
@@ -71,7 +87,7 @@ public struct TmCalculator {
         "GA": (-8.2, -22.2), "TC": (-8.2, -22.2),
         "CG": (-10.6, -27.2), "GC": (-9.8, -24.4),
         "GG": (-8.0, -19.9), "CC": (-8.0, -19.9),
-        // Watkins & SantaLucia (2005) Table 2 Deoxyinosine (I·C) 精确默认近邻参数（I·A/I·T/I·G/I·I 全 36 项上下文见 internalMismatchParams）
+        // Watkins & SantaLucia (2005) Table 2 Deoxyinosine (I·C) 内部近邻参数（仅针对内部位点标定，末端 I·X 属外推并附告警；全 36 项 I·A/I·T/I·G/I·I 上下文见 internalMismatchParams）
         "AI": (-8.9, -25.5), "IA": (-4.9, -13.9),
         "CI": (-5.4, -13.7), "IC": (-5.0, -12.6),
         "GI": (-6.8, -19.1), "IG": (-8.3, -23.8),
@@ -126,7 +142,8 @@ public struct TmCalculator {
     public static let terminalMismatchParams: [String: (dH: Double, dS: Double)] = [
         "AA/TA": (-3.1, -7.8),  "TA/AA": (-2.5, -6.3),  "CA/GA": (-4.3, -10.7), "GA/CA": (-8.0, -22.5),
         "AC/TC": (-0.1, 0.5),   "TC/AC": (-0.7, -1.3),  "CC/GC": (-2.1, -5.1),  "GC/CC": (-3.9, -10.6),
-        "AG/TG": (-1.1, -2.1),  "TG/AG": (-1.1, -2.7),  "CG/GG": (-3.8, -9.5),  "GG/CG": (-6.7, -19.2),
+        // GG/CG: Primer3 tstack2.dh / WO 01/94611 Table 1 校正值 (-6.9, -19.2)，修复专利 Table 2 印刷误值 -0.7（ΔG37 = -0.95 ≈ -0.96 kcal/mol）
+        "AG/TG": (-1.1, -2.1),  "TG/AG": (-1.1, -2.7),  "CG/GG": (-3.8, -9.5),  "GG/CG": (-6.9, -19.2),
         "AT/TT": (-2.4, -6.5),  "TT/AT": (-3.2, -8.9),  "CT/GT": (-6.1, -16.9), "GT/CT": (-7.4, -21.2),
         "AA/TC": (-1.6, -4.0),  "AC/TA": (-1.8, -3.8),  "CA/GC": (-2.6, -5.9),  "CC/GA": (-2.7, -6.0),
         "GA/CC": (-5.0, -13.8), "GC/CA": (-3.2, -7.1),  "TA/AC": (-2.3, -5.9),  "TC/AA": (-2.7, -7.0),
@@ -175,6 +192,18 @@ public struct TmCalculator {
             }
         }
         return out
+    }
+
+    /// von Ahsen et al. (2001) / Primer3 等效单价阳离子浓度（单位：M）
+    /// `[Na+]_eq = ([Mon+]_mM + 120 * sqrt(max(0, [Mg2+]_mM - [dNTP]_mM))) / 1000`
+    public static func equivalentMonovalentMolar(
+        monovalentMm: Double,
+        mgMm: Double = 0.0,
+        dntpMm: Double = 0.0
+    ) -> Double {
+        let freeMgMm = max(0.0, mgMm - dntpMm)
+        let eqMm = max(1.0, monovalentMm) + 120.0 * sqrt(freeMgMm)
+        return max(0.001, eqMm / 1000.0)
     }
 
     /// 计算 dNTP 螯合后的游离 Mg2+ 浓度（单位：M，Owczarzy et al. 2008 / Ka = 3e4 M^-1 精确二次平衡解）
@@ -266,7 +295,7 @@ public struct TmCalculator {
         return invTm > 0 ? (1.0 / invTm) : tm1MKelvin
     }
 
-    /// 计算引物 Tm 值（默认兼容 SnapGene SantaLucia 2004；支持显式启用 Owczarzy 2008 Mg2+/dNTP 盐校正与聚合酶 Ta）
+    /// 计算引物 Tm 值（默认兼容 SnapGene SantaLucia 2004 + asymmetricExcess；当 `.santaLucia2004` 含 Mg2+ 时按 von Ahsen/Primer3 等效单价换算，严格仅在请求 `.owczarzy2008` 时使用 Owczarzy 2008）
     public static func calculate(
         sequence: String,
         fivePrimeOverhang: String = "",
@@ -282,22 +311,44 @@ public struct TmCalculator {
         let cleanSeq = normalizeOligo(sequence)
         let n = cleanSeq.count
         guard n > 0 else {
-            return Result(length: 0, gcPercent: 0, tm: 0, snapGeneIntegerTm: 0, recommendedTa: 0)
+            return Result(
+                length: 0,
+                gcPercent: 0,
+                tm: 0,
+                snapGeneIntegerTm: 0,
+                recommendedTa: 0,
+                saltCorrectionMode: saltCorrection,
+                concentrationMode: concentrationMode
+            )
         }
 
         let gc = computeGCPercent(cleanSeq)
+        let hasTermI = (cleanSeq.first == "I" || cleanSeq.last == "I")
+        var warns: [String] = []
+        if hasTermI {
+            warns.append(L10n.tr(
+                "序列 5' 或 3' 末端含次黄嘌呤 (I)：Watkins & SantaLucia (2005) 仅标定内部肌苷配对，末端肌苷 Tm 属外推近似。",
+                "Terminal deoxyinosine ('I') detected at 5'/3' end: Watkins & SantaLucia (2005) parameters apply strictly to internal I·X pairs; terminal Tm is an unvalidated extrapolation."
+            ))
+        }
         guard n >= 2 else {
-            return Result(length: n, gcPercent: (gc * 10).rounded() / 10.0, tm: 0, snapGeneIntegerTm: 0, recommendedTa: 0)
+            return Result(
+                length: n,
+                gcPercent: (gc * 10).rounded() / 10.0,
+                tm: 0,
+                snapGeneIntegerTm: 0,
+                recommendedTa: 0,
+                saltCorrectionMode: saltCorrection,
+                concentrationMode: concentrationMode,
+                hasTerminalInosine: hasTermI,
+                warnings: warns
+            )
         }
 
         let naMolar = max(0.001, naConcentration / 1000.0)
         let mgMolar = max(0.0, mgConcentration / 1000.0)
         let dntpMolar = max(0.0, dntpConcentration / 1000.0)
         let primerMolar = max(1e-9, primerConcNanoMolar * 1e-9)
-
-        let effectiveMode: SaltCorrectionMode = (mgMolar > 0.0 && saltCorrection == .santaLucia2004)
-            ? .owczarzy2008
-            : saltCorrection
 
         let tm = calculateNearestNeighbor(
             cleanSeq,
@@ -307,7 +358,7 @@ public struct TmCalculator {
             primerConc: primerMolar,
             mgMolar: mgMolar,
             dntpMolar: dntpMolar,
-            saltCorrection: effectiveMode,
+            saltCorrection: saltCorrection,
             concentrationMode: concentrationMode
         )
 
@@ -320,7 +371,11 @@ public struct TmCalculator {
             gcPercent: (gc * 10).rounded() / 10.0,
             tm: roundedTm,
             snapGeneIntegerTm: intTm,
-            recommendedTa: ta
+            recommendedTa: ta,
+            saltCorrectionMode: saltCorrection,
+            concentrationMode: concentrationMode,
+            hasTerminalInosine: hasTermI,
+            warnings: warns
         )
     }
 
@@ -359,7 +414,8 @@ public struct TmCalculator {
         primerConcNanoMolar: Double = 250.0,
         mgConcentration: Double = 0.0,
         dntpConcentration: Double = 0.0,
-        saltCorrection: SaltCorrectionMode = .santaLucia2004
+        saltCorrection: SaltCorrectionMode = .santaLucia2004,
+        concentrationMode: ConcentrationMode = .asymmetricExcess
     ) -> Result {
         let pClean = normalizeOligo(primerSeq)
         let tClean = normalizeOligo(templateSenseSeq)
@@ -371,7 +427,8 @@ public struct TmCalculator {
                 primerConcNanoMolar: primerConcNanoMolar,
                 mgConcentration: mgConcentration,
                 dntpConcentration: dntpConcentration,
-                saltCorrection: saltCorrection
+                saltCorrection: saltCorrection,
+                concentrationMode: concentrationMode
             )
         }
 
@@ -470,6 +527,15 @@ public struct TmCalculator {
             }
         }
 
+        let hasTermI = (pChars[leftPaired] == "I" || pChars[rightPaired] == "I" || tChars[leftPaired] == "I" || tChars[rightPaired] == "I")
+        var warns: [String] = []
+        if hasTermI {
+            warns.append(L10n.tr(
+                "双链配对末端含次黄嘌呤 (I)：Watkins & SantaLucia (2005) 仅标定内部肌苷配对，末端肌苷 Tm 属外推近似。",
+                "Terminal deoxyinosine ('I') detected at duplex boundary: Watkins & SantaLucia (2005) parameters apply strictly to internal I·X pairs; terminal Tm is an unvalidated extrapolation."
+            ))
+        }
+
         let pairedLen = rightPaired - leftPaired + 1
         // 含 1-bp 末端错配时补计该错配磷酸二酯步的阳离子熵校正（与 Biopython Tm_NN 一致），不把多碱基悬垂尾纳入盐长
         let effectiveSaltLen = pairedLen + (leftPaired > 0 ? 1 : 0) + (rightPaired < n - 1 ? 1 : 0)
@@ -478,17 +544,17 @@ public struct TmCalculator {
         let dntpMolar = max(0.0, dntpConcentration / 1000.0)
         let primerMolar = max(1e-9, primerConcNanoMolar * 1e-9)
         let r = 1.9872
-
-        let effectiveMode: SaltCorrectionMode = (mgMolar > 0.0 && saltCorrection == .santaLucia2004)
-            ? .owczarzy2008
-            : saltCorrection
+        let cEff: Double = (concentrationMode == .equimolar) ? (primerMolar / 4.0) : primerMolar
 
         let tmC: Double
-        if effectiveMode == .santaLucia2004 {
-            let dsSalt = totalDS + 0.368 * Double(effectiveSaltLen - 1) * log(naMolar)
-            tmC = (1000.0 * totalDH) / (dsSalt + r * log(primerMolar)) - 273.15
+        if saltCorrection == .santaLucia2004 {
+            let effNaMolar = (mgMolar > 0.0)
+                ? equivalentMonovalentMolar(monovalentMm: naConcentration, mgMm: mgConcentration, dntpMm: dntpConcentration)
+                : naMolar
+            let dsSalt = totalDS + 0.368 * Double(effectiveSaltLen - 1) * log(effNaMolar)
+            tmC = (1000.0 * totalDH) / (dsSalt + r * log(cEff)) - 273.15
         } else {
-            let tm1MK = (1000.0 * totalDH) / (totalDS + r * log(primerMolar))
+            let tm1MK = (1000.0 * totalDH) / (totalDS + r * log(cEff))
             let fGC = computeGCPercent(String(pChars[leftPaired...rightPaired])) / 100.0
             let freeMg = freeMgMolar(mgMolar: mgMolar, dntpMolar: dntpMolar)
             let tmK = applyOwczarzySaltCorrection(
@@ -497,7 +563,7 @@ public struct TmCalculator {
                 gcFraction: fGC,
                 monovalentMolar: naMolar,
                 freeMgMolar: freeMg,
-                mode: effectiveMode
+                mode: saltCorrection
             )
             tmC = tmK - 273.15
         }
@@ -509,7 +575,11 @@ public struct TmCalculator {
             gcPercent: (gc * 10).rounded() / 10.0,
             tm: roundedTm,
             snapGeneIntegerTm: Int(tmC.rounded()),
-            recommendedTa: roundedTm
+            recommendedTa: roundedTm,
+            saltCorrectionMode: saltCorrection,
+            concentrationMode: concentrationMode,
+            hasTerminalInosine: hasTermI,
+            warnings: warns
         )
     }
 
@@ -578,22 +648,28 @@ public struct TmCalculator {
             cEff = isSelfComp ? primerConc : (primerConc / 4.0)
         }
 
-        if saltCorrection == .santaLucia2004 && mgMolar <= 0.0 {
-            let saltAdj = 0.368 * Double(n - 1) * log(naMolar)
+        if saltCorrection == .santaLucia2004 {
+            let effectiveNaMolar = (mgMolar > 0.0)
+                ? equivalentMonovalentMolar(
+                    monovalentMm: naMolar * 1000.0,
+                    mgMm: mgMolar * 1000.0,
+                    dntpMm: dntpMolar * 1000.0
+                )
+                : max(0.001, naMolar)
+            let saltAdj = 0.368 * Double(n - 1) * log(effectiveNaMolar)
             let tmKelvin = (1000.0 * totalDH) / ((totalDS + saltAdj) + r * log(cEff))
             return tmKelvin - 273.15
         } else {
             let tm1MK = (1000.0 * totalDH) / (totalDS + r * log(cEff))
             let fGC = computeGCPercent(clean) / 100.0
             let freeMg = freeMgMolar(mgMolar: mgMolar, dntpMolar: dntpMolar)
-            let mode: SaltCorrectionMode = (saltCorrection == .santaLucia2004) ? .owczarzy2008 : saltCorrection
             let tmKelvin = applyOwczarzySaltCorrection(
                 tm1MKelvin: tm1MK,
                 length: n,
                 gcFraction: fGC,
                 monovalentMolar: naMolar,
                 freeMgMolar: freeMg,
-                mode: mode
+                mode: saltCorrection
             )
             return tmKelvin - 273.15
         }

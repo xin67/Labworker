@@ -1,14 +1,15 @@
 import Foundation
 
 /// Oligonucleotide secondary-structure thermodynamic evaluator (hairpin, homodimer, heterodimer)
-/// upgraded to Zuker–Stiegler dynamic programming (UNAFold / Primer3 `thal` equivalent):
-/// - Unified SantaLucia & Hicks (2004) nearest-neighbor parameters (eliminating 1998/2004 mix)
+/// implemented as a self-contained SantaLucia & Hicks (2004) Zuker–Stiegler dynamic programming engine:
+/// - Unified SantaLucia & Hicks (2004) nearest-neighbor parameters (relative stability ranking aligns with Primer3 `thal`;
+///   not a drop-in Primer3 `thal` clone because Primer3 uses 1998 NN + full triloop/tetraloop tables)
 /// - Bidirectional internal mismatch lookup (5'-p1p2-3'/3'-q1q2-5' & 180-deg rotated revKey)
-/// - Exact strand-oriented dangling ends & terminal mismatches (no double-counting opposite dangles)
-/// - Continuous DNA hairpin loop entropy with DNA Jacobson–Stockmayer 2.44 coefficient & triloop/tetraloop bonuses
-/// - 1-bp and multi-base Bulge loops + Internal loops (>= 2 nt) via Zuker–Stiegler DP
+/// - Exact strand-oriented dangling ends & SantaLucia & Peyret (2001) terminal mismatches (including Primer3 GG/CG=-6.9 fix)
+/// - SantaLucia & Hicks (2004) Table 4 DNA hairpin loop entropies with DNA Jacobson–Stockmayer 2.44 extrapolation & compact special-loop bonuses
+/// - 1..8 nt Bulge loops + Internal loops up to 6x6 (k1 + k2 <= 10) via Zuker–Stiegler DP
 /// - Self-complementary homodimer symmetry penalty (+0.43 kcal/mol, dS = -1.4 cal/K/mol) & equimolar heterodimer C_T/4
-/// - 3'-pentamer dG stability screening (<= -9.0 kcal/mol non-specific priming alert) & extendable 3'-OH risk
+/// - 3'-pentamer dG stability screening on 25 °C / 1 M Na+ reference scale (distinct from reaction-condition Primer3 MAX_END_STABILITY) & extendable 3'-OH risk
 public struct PrimerQualityEngine {
 
     // MARK: - Reaction Conditions
@@ -107,6 +108,14 @@ public struct PrimerQualityEngine {
         /// ASCII base-pairing alignment diagram
         public let asciiStructure: String
         public let riskLevel: RiskLevel
+        /// True when cleaned sequence length exceeded the 60-nt DP window and was truncated to the 3'-terminal 60 nt
+        public let wasTruncated: Bool
+        /// Original cleaned sequence length (max of both strands for duplexes) prior to 60-nt windowing
+        public let originalLength: Int
+        /// Count of alphabetic non-ACGTU characters (e.g. IUPAC degenerate bases / inosine 'I') stripped prior to folding
+        public let strippedNonACGTCount: Int
+        /// Non-blocking input/model audit warnings (truncation, degenerate stripping)
+        public let warnings: [String]
 
         public init(
             kind: StructureKind,
@@ -119,7 +128,11 @@ public struct PrimerQualityEngine {
             threePrimeExtendableRisk: Bool = false,
             pairedBaseCount: Int,
             asciiStructure: String,
-            riskLevel: RiskLevel
+            riskLevel: RiskLevel,
+            wasTruncated: Bool = false,
+            originalLength: Int = 0,
+            strippedNonACGTCount: Int = 0,
+            warnings: [String] = []
         ) {
             self.kind = kind
             self.structureFound = structureFound
@@ -132,9 +145,19 @@ public struct PrimerQualityEngine {
             self.pairedBaseCount = pairedBaseCount
             self.asciiStructure = asciiStructure
             self.riskLevel = riskLevel
+            self.wasTruncated = wasTruncated
+            self.originalLength = originalLength
+            self.strippedNonACGTCount = strippedNonACGTCount
+            self.warnings = warnings
         }
 
-        public static func none(kind: StructureKind) -> StructureResult {
+        public static func none(
+            kind: StructureKind,
+            wasTruncated: Bool = false,
+            originalLength: Int = 0,
+            strippedNonACGTCount: Int = 0,
+            warnings: [String] = []
+        ) -> StructureResult {
             StructureResult(
                 kind: kind,
                 structureFound: false,
@@ -146,7 +169,11 @@ public struct PrimerQualityEngine {
                 threePrimeExtendableRisk: false,
                 pairedBaseCount: 0,
                 asciiStructure: "",
-                riskLevel: .safe
+                riskLevel: .safe,
+                wasTruncated: wasTruncated,
+                originalLength: originalLength,
+                strippedNonACGTCount: strippedNonACGTCount,
+                warnings: warnings
             )
         }
     }
@@ -217,21 +244,23 @@ public struct PrimerQualityEngine {
         "GG": (-8.0, -19.9), "CC": (-8.0, -19.9)
     ]
 
-    /// SantaLucia & Hicks (2004) Table 3 DNA hairpin loop entropy penalties (cal/(K*mol)) at 1M Na+ for sizes 3...12
+    /// SantaLucia & Hicks (2004) Table 4 DNA hairpin loop initiation penalties at 1 M Na+
+    /// Converted from Table 4 dG37 (3:3.5, 4:3.5, 5:3.3, 6:4.0, 7:4.2, 8:4.3, 9:4.5, 10:4.6, 11:4.8 [linear interp], 12:5.0 kcal/mol)
+    /// via pure entropic dS = -dG37 * 1000 / 310.15 (cal/(K*mol))
     private static let hairpinLoopDS: [Int: Double] = [
-        3: -10.18,
-        4: -10.80,
-        5: -10.16,
-        6: -12.41,
-        7: -13.06,
-        8: -13.38,
-        9: -14.02,
-        10: -14.35,
-        11: -14.81,
-        12: -15.10
+        3: -11.28,
+        4: -11.28,
+        5: -10.64,
+        6: -12.90,
+        7: -13.54,
+        8: -13.86,
+        9: -14.51,
+        10: -14.83,
+        11: -15.48,
+        12: -16.12
     ]
 
-    /// SantaLucia & Hicks (2004) DNA triloop & tetraloop stabilizing bonuses (dH kcal/mol, dS cal/(K*mol))
+    /// Compact curated DNA triloop & tetraloop stabilizing bonuses (dH kcal/mol, dS cal/(K*mol); subset heuristic, not full Primer3 triloop/tetraloop table)
     /// Key = closing 5' base + loop bases + closing 3' base
     private static let specialHairpinLoops: [String: (dH: Double, dS: Double)] = [
         "CGAAG": (-2.0, -3.5), "CGAAA": (-2.0, -3.5),
@@ -240,21 +269,21 @@ public struct PrimerQualityEngine {
         "CGAATG": (-2.0, -4.0), "CGTTAG": (-2.0, -4.0), "TGGAAA": (-1.5, -2.5)
     ]
 
-    /// SantaLucia & Hicks (2004) Table 3 DNA bulge loop initiation dG37 (kcal/mol) converted to pure entropic dS = -dG37*1000/310.15
+    /// SantaLucia & Hicks (2004) Table 4 DNA bulge loop initiation dG37 (kcal/mol) converted to pure entropic dS = -dG37*1000/310.15
     private static let bulgeInitDG37: [Int: Double] = [
         1: 4.0, 2: 2.9, 3: 3.1, 4: 3.2, 5: 3.3, 6: 3.5
     ]
 
-    /// SantaLucia & Hicks (2004) Table 3 DNA internal loop initiation dG37 (kcal/mol) for total unpaired size n >= 3
+    /// SantaLucia & Hicks (2004) Table 4 DNA internal loop initiation dG37 (kcal/mol) for total unpaired size n >= 3
     private static let internalLoopInitDG37: [Int: Double] = [
         3: 3.2, 4: 3.6, 5: 4.0, 6: 4.4, 7: 4.6, 8: 4.8
     ]
 
-    /// Continuous DNA hairpin loop entropy (SantaLucia 2004 DNA Jacobson-Stockmayer coeff = 2.44, zero jump at n=12->13)
+    /// Continuous DNA hairpin loop entropy (SantaLucia & Hicks 2004 Table 4 + DNA Jacobson-Stockmayer coeff = 2.44, zero jump at n=12->13)
     public static func hairpinLoopEntropy(length loopLen: Int) -> Double {
         if let v = hairpinLoopDS[loopLen] { return v }
         let n = max(12, loopLen)
-        return -15.10 - 2.44 * rGas * log(Double(n) / 12.0)
+        return -16.12 - 2.44 * rGas * log(Double(n) / 12.0)
     }
 
     private static func bulgeInitiation(size k: Int) -> (dH: Double, dS: Double) {
@@ -280,10 +309,12 @@ public struct PrimerQualityEngine {
         return (0.0, -(baseDG + asymDG) * 1000.0 / 310.15)
     }
 
-    // MARK: - 3'-Pentamer Stability (Primer3 MAX_END_STABILITY)
+    // MARK: - 3'-Pentamer Stability (25 °C / 1 M Na+ Reference Scale)
 
-    /// Computes exact SantaLucia & Hicks (2004) Gibbs free energy dG (kcal/mol) of the 3'-terminal 5 bases
-    /// Values <= -9.0 kcal/mol indicate excessive 3' stability (risk of non-specific priming / mispriming).
+    /// Computes SantaLucia & Hicks (2004) Gibbs free energy dG (kcal/mol) of the 3'-terminal 5 bases
+    /// evaluated on the 25 °C (298.15 K) / 1 M Na+ Rychlik-style reference scale (distinct from reaction-condition
+    /// Primer3 `MAX_END_STABILITY`, which evaluates at assay temperature/salt).
+    /// Values <= -9.0 kcal/mol on this reference scale indicate high 3' stability / non-specific priming risk.
     public static func threePrimePentamerDG(
         _ rawSeq: String,
         conditions: Conditions = .standard
@@ -291,8 +322,8 @@ public struct PrimerQualityEngine {
         let clean = cleanACGT(rawSeq)
         guard clean.count >= 5 else { return 0.0 }
         let pent = Array(clean.suffix(5))
-        // Rychlik (1995) / Primer3 MAX_END_STABILITY standard reference: 25 °C (298.15 K), 1 M Na+
-        // (At 37 °C + 50 mM Na+, even CGCGC is only -7.97 kcal/mol; at 25 °C / 1 M Na+, CGCGC = -10.03 <= -9.0 threshold)
+        // Fixed 25 °C (298.15 K), 1 M Na+ reference scale (Rychlik 1995 convention with SantaLucia 2004 NN;
+        // intentionally independent of `conditions`, distinct from Primer3 reaction-condition MAX_END_STABILITY).
         _ = conditions
         let tempK = 298.15
 
@@ -310,17 +341,41 @@ public struct PrimerQualityEngine {
 
     // MARK: - Public API (Zuker–Stiegler DP)
 
-    /// Evaluate single-strand hairpin stability via Zuker–Stiegler DP (supports stacks, 1x1 mismatches, bulges 1..6, internal loops >= 2 nt)
+    /// Evaluate single-strand hairpin stability via self-contained SantaLucia 2004 Zuker–Stiegler DP
+    /// (supports stacks, 1x1 mismatches, bulges 1..8, internal loops 1..6 x 1..6 with k1+k2 <= 10)
     public static func calcHairpin(
         _ rawSeq: String,
         conditions: Conditions = .standard,
         dgAlertThreshold: Double = -3.0
     ) -> StructureResult {
-        let clean = cleanACGT(rawSeq)
-        let seq = clean.count > 60 ? String(clean.suffix(60)) : clean
+        let (clean, strippedCount) = cleanACGTWithAudit(rawSeq)
+        let origLen = clean.count
+        let wasTruncated = origLen > 60
+        let seq = wasTruncated ? String(clean.suffix(60)) : clean
+        var warnings: [String] = []
+        if wasTruncated {
+            warnings.append(L10n.tr(
+                "序列长度为 \(origLen) nt (>60 nt)，二级结构 DP 仅评估 3' 端最后 60 nt 窗口。",
+                "Sequence length \(origLen) nt exceeds 60 nt; secondary-structure DP evaluated only the 3'-terminal 60-nt window."
+            ))
+        }
+        if strippedCount > 0 {
+            warnings.append(L10n.tr(
+                "折叠前移除了 \(strippedCount) 个非 ACGT 简并碱基/肌苷字母，可能改变局部配对坐标。",
+                "Stripped \(strippedCount) non-ACGT degenerate/inosine character(s) before DP folding, which may shift local pairing register."
+            ))
+        }
         let chars = Array(seq)
         let n = chars.count
-        guard n >= 7 else { return .none(kind: .hairpin) }
+        guard n >= 7 else {
+            return .none(
+                kind: .hairpin,
+                wasTruncated: wasTruncated,
+                originalLength: origLen,
+                strippedNonACGTCount: strippedCount,
+                warnings: warnings
+            )
+        }
 
         let tempK = conditions.tempKelvin
         let naEq = conditions.equivalentMonovalentMolar
@@ -390,8 +445,8 @@ public struct PrimerQualityEngine {
                     }
                 }
 
-                // 3. Bulge loops (1..6 nt on left or right strand)
-                for bSize in 1...6 {
+                // 3. Bulge loops (1..8 nt on left or right strand)
+                for bSize in 1...8 {
                     // Left bulge: (i, j) encloses (i + 1 + bSize, j - 1)
                     let niL = i + 1 + bSize
                     let njL = j - 1
@@ -439,9 +494,10 @@ public struct PrimerQualityEngine {
                     }
                 }
 
-                // 4. Internal loops (1x1 mismatch via bidirectional lookup, plus k1 x k2 internal loops up to 4x4)
-                for k1 in 1...4 {
-                    for k2 in 1...4 {
+                // 4. Internal loops (1x1 mismatch via bidirectional lookup, plus k1 x k2 internal loops up to 6x6 with k1+k2 <= 10)
+                for k1 in 1...6 {
+                    for k2 in 1...6 {
+                        if k1 + k2 > 10 { continue }
                         let ni = i + 1 + k1
                         let nj = j - 1 - k2
                         if nj - ni < 4 { continue }
@@ -512,7 +568,13 @@ public struct PrimerQualityEngine {
         }
 
         guard let outer = bestOuter, bestDG < -0.2, bestDS < 0 else {
-            return .none(kind: .hairpin)
+            return .none(
+                kind: .hairpin,
+                wasTruncated: wasTruncated,
+                originalLength: origLen,
+                strippedNonACGTCount: strippedCount,
+                warnings: warnings
+            )
         }
 
         // Backtrack pairs
@@ -548,11 +610,15 @@ public struct PrimerQualityEngine {
             threePrimeExtendableRisk: extendable3,
             pairedBaseCount: bestPairs.count,
             asciiStructure: ascii,
-            riskLevel: risk
+            riskLevel: risk,
+            wasTruncated: wasTruncated,
+            originalLength: origLen,
+            strippedNonACGTCount: strippedCount,
+            warnings: warnings
         )
     }
 
-    /// Evaluate self-dimer stability (`primer3.calc_homodimer`)
+    /// Evaluate self-dimer stability via self-contained SantaLucia 2004 Zuker–Stiegler duplex DP
     public static func calcHomodimer(
         _ rawSeq: String,
         conditions: Conditions = .standard,
@@ -567,7 +633,7 @@ public struct PrimerQualityEngine {
         )
     }
 
-    /// Evaluate cross-dimer stability (`primer3.calc_dimer` / `primer3.calc_heterodimer`)
+    /// Evaluate cross-dimer stability via self-contained SantaLucia 2004 Zuker–Stiegler duplex DP
     public static func calcDimer(
         _ rawSeq1: String,
         _ rawSeq2: String,
@@ -600,8 +666,8 @@ public struct PrimerQualityEngine {
         dimerAlertDg: Double = -6.0
     ) -> SinglePrimerReport {
         let clean = cleanACGT(rawSeq)
-        let hp = calcHairpin(clean, conditions: conditions, dgAlertThreshold: hairpinAlertDg)
-        let hd = calcHomodimer(clean, conditions: conditions, dgAlertThreshold: dimerAlertDg)
+        let hp = calcHairpin(rawSeq, conditions: conditions, dgAlertThreshold: hairpinAlertDg)
+        let hd = calcHomodimer(rawSeq, conditions: conditions, dgAlertThreshold: dimerAlertDg)
         let pentDG = threePrimePentamerDG(clean, conditions: conditions)
         let risk = max(hp.riskLevel, hd.riskLevel)
         return SinglePrimerReport(
@@ -643,15 +709,39 @@ public struct PrimerQualityEngine {
         conditions: Conditions,
         dgAlertThreshold: Double
     ) -> StructureResult {
-        let s1Full = cleanACGT(rawSeq1)
-        let s2Full = cleanACGT(rawSeq2)
+        let (s1Full, stripped1) = cleanACGTWithAudit(rawSeq1)
+        let (s2Full, stripped2) = cleanACGTWithAudit(rawSeq2)
+        let origLen = max(s1Full.count, s2Full.count)
+        let wasTruncated = (s1Full.count > 60) || (s2Full.count > 60)
+        let strippedCount = (kind == .homodimer) ? stripped1 : (stripped1 + stripped2)
+        var warnings: [String] = []
+        if wasTruncated {
+            warnings.append(L10n.tr(
+                "引物长度 (\(origLen) nt) 超过 60 nt，二聚体 DP 仅评估 3' 端最后 60 nt 窗口。",
+                "Primer length (\(origLen) nt) exceeds 60 nt; duplex DP evaluated only the 3'-terminal 60-nt window."
+            ))
+        }
+        if strippedCount > 0 {
+            warnings.append(L10n.tr(
+                "折叠前移除了 \(strippedCount) 个非 ACGT 简并碱基/肌苷字母，可能改变局部配对坐标。",
+                "Stripped \(strippedCount) non-ACGT degenerate/inosine character(s) before duplex DP, which may shift pairing register."
+            ))
+        }
         let s1 = Array(s1Full.count > 60 ? String(s1Full.suffix(60)) : s1Full)
         let s2Orig = Array(s2Full.count > 60 ? String(s2Full.suffix(60)) : s2Full)
         // Antiparallel strand 2 (3' -> 5' left-to-right)
         let s2Rev = Array(s2Orig.reversed())
         let n1 = s1.count
         let n2 = s2Rev.count
-        guard n1 >= 4, n2 >= 4 else { return .none(kind: kind) }
+        guard n1 >= 4, n2 >= 4 else {
+            return .none(
+                kind: kind,
+                wasTruncated: wasTruncated,
+                originalLength: origLen,
+                strippedNonACGTCount: strippedCount,
+                warnings: warnings
+            )
+        }
 
         let tempK = conditions.tempKelvin
         let naEq = conditions.equivalentMonovalentMolar
@@ -719,8 +809,8 @@ public struct PrimerQualityEngine {
                     }
                 }
 
-                // 3. Extend by 1..4 bp Bulge on strand 1 or strand 2
-                for bSize in 1...4 {
+                // 3. Extend by 1..8 bp Bulge on strand 1 or strand 2
+                for bSize in 1...8 {
                     if i - 1 - bSize >= 0 && j - 1 >= 0 {
                         let pi = i - 1 - bSize
                         let pj = j - 1
@@ -765,9 +855,10 @@ public struct PrimerQualityEngine {
                     }
                 }
 
-                // 4. Extend by Internal Loop (1x1 exact bidirectional mismatch + k1 x k2 internal loops up to 3x3)
-                for k1 in 1...3 {
-                    for k2 in 1...3 {
+                // 4. Extend by Internal Loop (1x1 exact bidirectional mismatch + k1 x k2 internal loops up to 6x6 with k1+k2 <= 10)
+                for k1 in 1...6 {
+                    for k2 in 1...6 {
+                        if k1 + k2 > 10 { continue }
                         let pi = i - 1 - k1
                         let pj = j - 1 - k2
                         if pi < 0 || pj < 0 { continue }
@@ -854,7 +945,13 @@ public struct PrimerQualityEngine {
         }
 
         guard let end = bestEnd, bestDG < -0.5, bestDS < 0 else {
-            return .none(kind: kind)
+            return .none(
+                kind: kind,
+                wasTruncated: wasTruncated,
+                originalLength: origLen,
+                strippedNonACGTCount: strippedCount,
+                warnings: warnings
+            )
         }
 
         // Backtrack pairs
@@ -902,7 +999,11 @@ public struct PrimerQualityEngine {
             threePrimeExtendableRisk: extendable3,
             pairedBaseCount: bestPairs.count,
             asciiStructure: ascii,
-            riskLevel: risk
+            riskLevel: risk,
+            wasTruncated: wasTruncated,
+            originalLength: origLen,
+            strippedNonACGTCount: strippedCount,
+            warnings: warnings
         )
     }
 
@@ -1033,8 +1134,13 @@ public struct PrimerQualityEngine {
     // MARK: - Helpers
 
     private static func cleanACGT(_ raw: String) -> String {
+        cleanACGTWithAudit(raw).cleaned
+    }
+
+    private static func cleanACGTWithAudit(_ raw: String) -> (cleaned: String, strippedNonACGTCount: Int) {
         var out = ""
         out.reserveCapacity(raw.count)
+        var stripped = 0
         for ch in raw.uppercased() {
             switch ch {
             case "A", "C", "G", "T":
@@ -1042,10 +1148,12 @@ public struct PrimerQualityEngine {
             case "U":
                 out.append("T")
             default:
-                break
+                if ch.isLetter {
+                    stripped += 1
+                }
             }
         }
-        return out
+        return (out, stripped)
     }
 
     private static func isComplementary(_ a: Character, _ b: Character) -> Bool {

@@ -31,10 +31,80 @@ public enum CodonHostOrganism: String, CaseIterable, Identifiable, Codable, Send
         }
     }
 
-    /// Kazusa 标准密码子使用频率表 (per 1,000 codons)
+    /// 宿主密码子使用表溯源元数据（NCBI TaxID / 数据库版本 / 发布日期）
+    public struct CodonTableMetadata: Sendable, Equatable, Codable {
+        public let ncbiTaxID: Int
+        public let scientificName: String
+        public let sourceDatabase: String
+        public let releaseDate: String
+        public let note: String
+
+        public init(
+            ncbiTaxID: Int,
+            scientificName: String,
+            sourceDatabase: String,
+            releaseDate: String,
+            note: String
+        ) {
+            self.ncbiTaxID = ncbiTaxID
+            self.scientificName = scientificName
+            self.sourceDatabase = sourceDatabase
+            self.releaseDate = releaseDate
+            self.note = note
+        }
+    }
+
+    /// 各宿主密码子使用表的 NCBI TaxID 与 Kazusa CUTG 溯源信息
+    public var tableMetadata: CodonTableMetadata {
+        switch self {
+        case .human:
+            return CodonTableMetadata(
+                ncbiTaxID: 9606,
+                scientificName: "Homo sapiens",
+                sourceDatabase: "Kazusa CUTG (GenBank Rel. 160.0)",
+                releaseDate: "2007-06-15",
+                note: "Genome-wide codon usage table (93,487 CDSs; sum=1000.2/1000)"
+            )
+        case .mouse:
+            return CodonTableMetadata(
+                ncbiTaxID: 10090,
+                scientificName: "Mus musculus",
+                sourceDatabase: "Kazusa CUTG (GenBank Rel. 160.0)",
+                releaseDate: "2007-06-15",
+                note: "Genome-wide codon usage table (77,764 CDSs; sum=1000.1/1000)"
+            )
+        case .eColi:
+            return CodonTableMetadata(
+                ncbiTaxID: 562,
+                scientificName: "Escherichia coli",
+                sourceDatabase: "Kazusa CUTG (GenBank Rel. 160.0)",
+                releaseDate: "2007-06-15",
+                note: "Species-level genome-wide codon usage table (E. coli aggregate; sum=999.4/1000)"
+            )
+        case .yeast:
+            return CodonTableMetadata(
+                ncbiTaxID: 4932,
+                scientificName: "Saccharomyces cerevisiae",
+                sourceDatabase: "Kazusa CUTG (GenBank Rel. 160.0)",
+                releaseDate: "2007-06-15",
+                note: "Genome-wide codon usage table (14,411 CDSs; sum=1000.5/1000)"
+            )
+        case .insect:
+            return CodonTableMetadata(
+                ncbiTaxID: 7108,
+                scientificName: "Spodoptera frugiperda",
+                sourceDatabase: "Kazusa CUTG (GenBank Rel. 160.0)",
+                releaseDate: "2007-06-15",
+                note: "Genome-wide codon usage table (142 CDSs, 38,777 codons; sum=999.9/1000)"
+            )
+        }
+    }
+
+    /// Kazusa CUTG (GenBank Rel. 160.0, 2007-06-15) 全基因组标准密码子使用频率表 (per 1,000 codons; 溯源见 `tableMetadata`)
     public var codonFrequenciesPerThousand: [String: Double] {
         switch self {
         case .human:
+            // Homo sapiens (NCBI taxid: 9606, Kazusa CUTG GenBank Rel. 160.0, 2007-06-15)
             return [
                 "TTT": 17.6, "TTC": 20.3, "TTA": 7.7,  "TTG": 12.9, "CTT": 13.2, "CTC": 19.6, "CTA": 7.2,  "CTG": 39.6,
                 "ATT": 16.0, "ATC": 20.8, "ATA": 7.5,  "ATG": 22.0, "GTT": 11.0, "GTC": 14.5, "GTA": 7.1,  "GTG": 28.1,
@@ -51,6 +121,7 @@ public enum CodonHostOrganism: String, CaseIterable, Identifiable, Codable, Send
                 "GGT": 10.8, "GGC": 22.2, "GGA": 16.5, "GGG": 16.5
             ]
         case .mouse:
+            // Mus musculus (NCBI taxid: 10090, Kazusa CUTG GenBank Rel. 160.0, 2007-06-15)
             return [
                 "TTT": 17.2, "TTC": 21.8, "TTA": 6.7,  "TTG": 13.4, "CTT": 13.4, "CTC": 20.2, "CTA": 8.1,  "CTG": 39.5,
                 "ATT": 15.4, "ATC": 22.5, "ATA": 7.4,  "ATG": 22.8, "GTT": 10.7, "GTC": 15.4, "GTA": 7.4,  "GTG": 28.4,
@@ -67,6 +138,7 @@ public enum CodonHostOrganism: String, CaseIterable, Identifiable, Codable, Send
                 "GGT": 11.4, "GGC": 21.2, "GGA": 16.8, "GGG": 15.2
             ]
         case .eColi:
+            // Escherichia coli (NCBI taxid: 562, Kazusa CUTG GenBank Rel. 160.0, 2007-06-15)
             return [
                 "TTT": 22.1, "TTC": 16.6, "TTA": 13.8, "TTG": 13.7, "CTT": 11.0, "CTC": 11.0, "CTA": 3.9,  "CTG": 52.6,
                 "ATT": 30.3, "ATC": 25.1, "ATA": 4.4,  "ATG": 27.8, "GTT": 18.3, "GTC": 15.3, "GTA": 10.9, "GTG": 26.4,
@@ -83,6 +155,7 @@ public enum CodonHostOrganism: String, CaseIterable, Identifiable, Codable, Send
                 "GGT": 24.7, "GGC": 29.6, "GGA": 8.0,  "GGG": 11.1
             ]
         case .yeast:
+            // Saccharomyces cerevisiae (NCBI taxid: 4932, Kazusa CUTG GenBank Rel. 160.0, 2007-06-15)
             return [
                 "TTT": 26.1, "TTC": 18.4, "TTA": 26.2, "TTG": 27.2, "CTT": 12.3, "CTC": 5.4,  "CTA": 13.4, "CTG": 10.5,
                 "ATT": 30.1, "ATC": 17.2, "ATA": 17.8, "ATG": 20.9, "GTT": 22.1, "GTC": 11.8, "GTA": 11.8, "GTG": 10.8,
@@ -99,25 +172,28 @@ public enum CodonHostOrganism: String, CaseIterable, Identifiable, Codable, Send
                 "GGT": 23.9, "GGC": 9.8,  "GGA": 10.9, "GGG": 6.0
             ]
         case .insect:
+            // Spodoptera frugiperda (NCBI taxid: 7108, Kazusa CUTG GenBank Rel. 160.0, 2007-06-15, 142 CDSs / 38,777 codons; sum = 999.9/1000)
             return [
-                "TTT": 16.3, "TTC": 25.0, "TTA": 10.1, "TTG": 19.3, "CTT": 12.6, "CTC": 20.4, "CTA": 9.0,  "CTG": 32.7,
-                "ATT": 20.0, "ATC": 26.8, "ATA": 10.6, "ATG": 23.5, "GTT": 15.1, "GTC": 18.2, "GTA": 11.0, "GTG": 27.0,
-                "TCT": 13.0, "TCC": 19.8, "TCA": 12.3, "TCG": 10.2, "AGT": 11.4, "AGC": 16.7,
-                "CCT": 14.5, "CCC": 18.8, "CCA": 14.9, "CCG": 11.1,
-                "ACT": 14.3, "ACC": 23.3, "ACA": 14.0, "ACG": 10.1,
-                "GCT": 20.6, "GCC": 30.7, "GCA": 15.5, "GCG": 12.0,
-                "TAT": 13.2, "TAC": 21.2, "TAA": 1.3,  "TAG": 0.8,  "TGA": 0.9,
-                "CAT": 10.3, "CAC": 15.8, "CAA": 16.1, "CAG": 29.0,
-                "AAT": 18.2, "AAC": 25.5, "AAA": 25.2, "AAG": 36.1,
-                "GAT": 24.4, "GAC": 27.7, "GAA": 27.4, "GAG": 35.8,
-                "TGT": 10.2, "TGC": 12.8, "TGG": 13.0,
-                "CGT": 10.0, "CGC": 15.5, "CGA": 6.9,  "CGG": 7.5,  "AGA": 10.9, "AGG": 8.9,
-                "GGT": 21.3, "GGC": 25.5, "GGA": 15.9, "GGG": 7.9
+                "TTT": 10.1, "TTC": 27.5, "TTA": 7.7,  "TTG": 15.9, "CTT": 9.6,  "CTC": 17.0, "CTA": 7.0,  "CTG": 24.1,
+                "ATT": 15.5, "ATC": 28.3, "ATA": 8.3,  "ATG": 27.0, "GTT": 14.1, "GTC": 20.1, "GTA": 12.0, "GTG": 24.1,
+                "TCT": 10.7, "TCC": 12.6, "TCA": 10.6, "TCG": 7.7,  "AGT": 8.4,  "AGC": 11.1,
+                "CCT": 14.1, "CCC": 13.7, "CCA": 13.6, "CCG": 7.8,
+                "ACT": 14.3, "ACC": 17.2, "ACA": 12.3, "ACG": 9.4,
+                "GCT": 24.6, "GCC": 20.8, "GCA": 12.8, "GCG": 12.4,
+                "TAT": 10.0, "TAC": 24.4, "TAA": 2.3,  "TAG": 0.7,  "TGA": 0.7,
+                "CAT": 8.7,  "CAC": 15.6, "CAA": 16.1, "CAG": 21.6,
+                "AAT": 13.4, "AAC": 28.8, "AAA": 26.8, "AAG": 49.2,
+                "GAT": 21.9, "GAC": 33.4, "GAA": 27.6, "GAG": 33.1,
+                "TGT": 8.5,  "TGC": 13.2, "TGG": 13.3,
+                "CGT": 15.3, "CGC": 15.6, "CGA": 5.4,  "CGG": 3.7,  "AGA": 12.1, "AGG": 12.6,
+                "GGT": 21.5, "GGC": 19.6, "GGA": 17.8, "GGG": 4.6
             ]
         }
     }
 
-    /// 相对适应度表 w_i = f_i / max(f_synonymous) ∈ (0, 1]
+    /// 基于 Kazusa 全基因组使用频率表的相对适应度 w_i = f_i / max(f_synonymous) ∈ [0.01, 1.0]
+    /// 注：此默认表来源于 Kazusa 全基因组平均密码子频率，而非 Sharp & Li (1987) 高表达核糖体参考集；
+    /// 若需偏向高表达基因（HEG）经验权重，请将 `OptimizationConfig.useHighExpressionWeights` 设为 `true`。
     public var relativeAdaptivenessTable: [String: Double] {
         let freq = codonFrequenciesPerThousand
         var maxByAA: [Character: Double] = [:]
@@ -327,6 +403,10 @@ public enum CodonOptimizationEngine {
         return out
     }
 
+    /// 计算密码子适应指数 (CAI = exp(mean(ln w_i)))
+    /// - 默认 (`useHighExpressionWeights == false`) 基于 Kazusa 全基因组平均频率表计算的相对适应度 w_i（非 Sharp & Li 1987 核糖体高表达参考集）
+    /// - 启用 `useHighExpressionWeights == true` 时使用 Kazusa 基础表 + 策展高表达偏好覆盖权重 (HEG heuristic overrides)
+    /// - 按 Sharp & Li (1987) 排除单密码子 Met (ATG)、Trp (TGG) 与终止密码子；若输入仅含 M/W/终止密码子，保底返回 1.0（单密码子 w_i = 1.0）
     public static func calculateCAI(_ dna: String, host: CodonHostOrganism, useHighExpressionWeights: Bool = false) -> Double {
         let wTable = useHighExpressionWeights ? highExpressionCodonWeights(for: host) : host.relativeAdaptivenessTable
         let chars = Array(BioSequence.clean(dna))
@@ -808,62 +888,300 @@ public enum CodonOptimizationEngine {
         return Array(dirty)
     }
 
-    /// RNA Turner 2004 (Mathews et al., PNAS 2004) 5' mRNA 局部发夹自由能 ΔG37 (kcal/mol)
-    /// 支持 Watson–Crick (AU/UA/CG/GC) 与 RNA 专属 G:U / U:G 摇摆配对，并自动拼接上游 Kozak/RBS 5'-UTR 上下文
+    /// RNA Turner 2004 (Mathews et al., PNAS 2004 / NNDB) Zuker–Stiegler 最小自由能 (MFE) 动态规划
+    /// 计算 5' mRNA（含上游 Kozak/RBS 5'-UTR 上下文，典型长度 ~51–53 nt）的完整二级结构 ΔG37 (kcal/mol)：
+    /// - 完整支持 Watson–Crick (AU/UA/CG/GC) 与 G:U / U:G 摇摆配对 (Turner 2004 36 项堆叠表)
+    /// - 支持发夹环 (loop >= 3, 终端错配与经典 GNRA/UNCG 四环奖励)、凸环 (bulge 1..6 nt，含 1-nt 跨越堆叠)、
+    ///   内环 (internal loop 1..6 x 1..6, k1+k2 <= 10，含不对称与 AU/GU 闭口罚分及 GA/UU/GG 首错配奖励)、
+    ///   多分支环 (multibranch loop: a=3.4, b=0.0, c=0.4 kcal/mol) 与多茎环外环 (external loop W[j])
+    /// - 使用扁平 1D 数组存储，~51 nt 耗时 < 1 ms 且 100% 确定性
     public static func calcRNA5PrimeHairpinDG(dnaSeq: String, upstreamUTR: String = "GCCACC") -> Double {
         let combined = (upstreamUTR + dnaSeq).uppercased().replacingOccurrences(of: "T", with: "U")
-        let rna = Array(combined.filter { $0 == "A" || $0 == "U" || $0 == "C" || $0 == "G" })
+        let fullRNA = Array(combined.filter { $0 == "A" || $0 == "U" || $0 == "C" || $0 == "G" })
+        // 对超长输入截断前 70 nt 以保持 O(n^3) 实时响应（正常 5'-UTR + 45 bp CDS 为 51–53 nt）
+        let rna = fullRNA.count > 70 ? Array(fullRNA.prefix(70)) : fullRNA
         let n = rna.count
-        guard n >= 10 else { return 0.0 }
+        guard n >= 7 else { return 0.0 }
 
-        func canPair(_ a: Character, _ b: Character) -> Bool {
-            (a == "A" && b == "U") || (a == "U" && b == "A") ||
-            (a == "C" && b == "G") || (a == "G" && b == "C") ||
-            (a == "G" && b == "U") || (a == "U" && b == "G")
-        }
-        // Turner 2004 (Mathews et al., PNAS 2004 Table 1) RNA 37°C 最近邻堆叠 ΔG (kcal/mol)，含全部 G:U 摇摆配对参数
-        let rnaStackDG: [String: Double] = [
-            "AA/UU": -0.93, "UU/AA": -0.93, "AU/UA": -1.10, "UA/AU": -1.33,
-            "CA/GU": -2.11, "UG/AC": -2.11, "CU/GA": -2.08, "AG/UC": -2.08,
-            "GA/CU": -2.35, "UC/AG": -2.35, "GU/CA": -2.24, "AC/UG": -2.24,
-            "CG/GC": -2.36, "GC/CG": -3.42, "GG/CC": -3.26, "CC/GG": -3.26,
-            // G:U 摇摆堆叠 (Turner 2004)
-            "AG/UU": -0.55, "UU/GA": -0.55, "AU/UG": -1.36, "GU/UA": -1.36,
-            "CG/GU": -1.41, "UG/GC": -1.41, "CU/GG": -2.11, "GG/UC": -2.11,
-            "GA/UU": -1.27, "UU/AG": -1.27, "GG/CU": -1.53, "UC/GG": -1.53,
-            "GU/CG": -2.51, "GC/UG": -2.51,
-            "GG/UU": -0.50, "UU/GG": -0.50, "GU/UG": +1.29, "UG/GU": +0.30,
-            "UA/GU": -1.00, "UG/AU": -1.00
-        ]
-        // Turner 2004 发夹环起始 ΔG37 (环长 3..9 nt；>9 nt 按 Jacobson-Stockmayer 对数项外推)
-        let loopInit: [Int: Double] = [3: 5.4, 4: 5.6, 5: 5.7, 6: 5.4, 7: 6.0, 8: 5.5, 9: 6.4]
-        func hairpinLoopPenalty(_ loopLen: Int) -> Double {
-            if let exact = loopInit[loopLen] { return exact }
-            return 6.4 + 1.08 * log(Double(max(9, loopLen)) / 9.0)
-        }
-
-        var bestDG = 0.0
-        for i in 0..<(n - 6) {
-            for j in (i + 5)..<n {
-                if !canPair(rna[i], rna[j]) { continue }
-                var stem = 0
-                var stackSum = 0.0
-                while (i + stem) < (j - stem - 3) && canPair(rna[i + stem], rna[j - stem]) {
-                    if stem > 0 {
-                        let k = "\(rna[i + stem - 1])\(rna[i + stem])/\(rna[j - stem + 1])\(rna[j - stem])"
-                        stackSum += rnaStackDG[k] ?? -1.0
-                    }
-                    stem += 1
-                }
-                guard stem >= 3 else { continue }
-                let loopLen = (j - stem) - (i + stem) + 1
-                guard loopLen >= 3 else { continue }
-                let terminalAU = ((rna[i] == "A" && rna[j] == "U") || (rna[i] == "U" && rna[j] == "A") || (rna[i] == "G" && rna[j] == "U") || (rna[i] == "U" && rna[j] == "G")) ? 0.45 : 0.0
-                let dg = stackSum + hairpinLoopPenalty(loopLen) + terminalAU
-                if dg < bestDG { bestDG = dg }
+        // 碱基整数编码: A=0, C=1, G=2, U=3
+        var b = [Int](repeating: 0, count: n)
+        for i in 0..<n {
+            switch rna[i] {
+            case "A": b[i] = 0
+            case "C": b[i] = 1
+            case "G": b[i] = 2
+            default:  b[i] = 3 // U
             }
         }
-        return (bestDG * 100.0).rounded() / 100.0
+
+        // 配对类型编码: 0=不可配对, 1=AU, 2=UA, 3=CG, 4=GC, 5=GU, 6=UG
+        @inline(__always)
+        func pairType(_ x: Int, _ y: Int) -> Int {
+            switch (x, y) {
+            case (0, 3): return 1 // A-U
+            case (3, 0): return 2 // U-A
+            case (1, 2): return 3 // C-G
+            case (2, 1): return 4 // G-C
+            case (2, 3): return 5 // G-U
+            case (3, 2): return 6 // U-G
+            default:     return 0
+            }
+        }
+
+        @inline(__always)
+        func isAUGU(_ pt: Int) -> Bool {
+            pt == 1 || pt == 2 || pt == 5 || pt == 6
+        }
+
+        // Turner 2004 (Mathews et al., PNAS 2004 Table 1) 6x6 RNA 37°C 最近邻堆叠 ΔG37 (kcal/mol)
+        // 行 = 外对 pairType (1..6), 列 = 内对 pairType (1..6): 5'-outer5 inner5-3' / 3'-outer3 inner3-5'
+        // 顺序: 1=AU, 2=UA, 3=CG, 4=GC, 5=GU, 6=UG
+        let stackTable: [[Double]] = [
+            [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            // Outer 1: A-U (5'-A X / 3'-U Y)
+            [0.0, -0.93, -1.10, -2.24, -2.08, -0.55, -1.36],
+            // Outer 2: U-A (5'-U X / 3'-A Y)
+            [0.0, -1.33, -0.93, -2.35, -2.11, -1.00, -1.27],
+            // Outer 3: C-G (5'-C X / 3'-G Y)
+            [0.0, -2.11, -2.08, -3.26, -2.36, -1.41, -2.11],
+            // Outer 4: G-C (5'-G X / 3'-C Y)
+            [0.0, -2.35, -2.24, -3.42, -3.26, -1.53, -2.51],
+            // Outer 5: G-U (5'-G X / 3'-U Y)
+            [0.0, -1.27, -1.36, -2.51, -2.11, -0.50, +1.29],
+            // Outer 6: U-G (5'-U X / 3'-G Y)
+            [0.0, -1.00, -0.55, -1.53, -1.41, +0.30, -0.50]
+        ]
+
+        // Turner 2004 发夹环起始 ΔG37 (3..9 nt，>9 nt 按 1.75*RT*ln(n/9) 外推; 1.75*0.0019872*310.15 = 1.07855)
+        let rt175 = 1.75 * 0.0019872 * 310.15
+        let hpInitTable: [Double] = [0.0, 0.0, 0.0, 5.4, 5.6, 5.7, 5.4, 6.0, 5.5, 6.4]
+        @inline(__always)
+        func hairpinInit(_ len: Int) -> Double {
+            if len <= 9 { return hpInitTable[len] }
+            return 6.4 + rt175 * log(Double(len) / 9.0)
+        }
+
+        // Turner 2004 凸环起始 ΔG37 (1..6 nt; NNDB turner04)
+        let bulgeInitTable: [Double] = [0.0, 3.8, 2.8, 3.2, 3.6, 4.0, 4.4]
+        // Turner 2004 内环起始 ΔG37 (总未配对长度 2..6 nt; >6 nt 按 1.75*RT*ln(n/6) 外推)
+        let ilInitTable: [Double] = [0.0, 0.0, 0.5, 1.6, 1.7, 1.8, 2.0]
+        @inline(__always)
+        func internalLoopInit(_ total: Int) -> Double {
+            if total <= 6 { return ilInitTable[total] }
+            return 2.0 + rt175 * log(Double(total) / 6.0)
+        }
+
+        // Turner 2004 经典稳定四环额外奖励 (GNRA / UNCG / CUYG)
+        let specialTetraloops: [String: Double] = [
+            "CGAAAG": -3.0, "CGAGAG": -3.0, "CGCAAG": -3.0, "CGUGAG": -3.0, "CUUCGG": -3.0,
+            "GGAAAC": -3.0, "GGAGAC": -3.0, "GGCAAC": -3.0, "GGUGAC": -3.0, "GUUCGC": -2.5,
+            "AGAAAU": -3.0, "UGAAAA": -3.0, "GCUUGC": -2.0, "CCUUGG": -2.0
+        ]
+
+        @inline(__always)
+        func hairpinTerminalMismatch(_ pt: Int, _ m5: Int, _ m3: Int) -> Double {
+            // Turner 2004 发夹末端错配叠加（含 GC vs AU/GU 闭口堆叠差 + GA/UU/GG 首错配奖励）
+            var dg = isAUGU(pt) ? -0.20 : -0.70
+            if (m5 == 2 && m3 == 0) || (m5 == 0 && m3 == 2) {
+                dg -= 0.90 // G·A / A·G first mismatch bonus
+            } else if m5 == 3 && m3 == 3 {
+                dg -= 0.90 // U·U first mismatch bonus
+            } else if m5 == 2 && m3 == 2 {
+                dg -= 0.80 // G·G first mismatch bonus
+            }
+            return dg
+        }
+
+        @inline(__always)
+        func internalFirstMismatchBonus(_ m5: Int, _ m3: Int) -> Double {
+            if (m5 == 2 && m3 == 0) || (m5 == 0 && m3 == 2) { return -1.10 }
+            if m5 == 3 && m3 == 3 { return -0.70 }
+            if m5 == 2 && m3 == 2 { return -0.40 }
+            return 0.0
+        }
+
+        // Turner 2004 / ViennaRNA rna_turner2004.par 多分支环线性参数 (无同轴堆叠)
+        let mlClosing = 3.4
+        let mlIntern = 0.4
+        let termAUGUPenalty = 0.50
+
+        let inf = 1e9
+        let totalCells = n * n
+        var V = [Double](repeating: inf, count: totalCells)
+        var WM = [Double](repeating: inf, count: totalCells)
+        var WM2 = [Double](repeating: inf, count: totalCells)
+
+        // 自底向上按跨度 span = j - i 填充 V, WM2, WM
+        for span in 4..<n {
+            for i in 0..<(n - span) {
+                let j = i + span
+                let idx = i * n + j
+                let pt = pairType(b[i], b[j])
+
+                // 先计算多分支两支分解 WM2[i][j]（至少包含两个内部螺旋，跨度 >= 10）
+                if span >= 10 {
+                    var bestWM2 = inf
+                    let kStart = i + 4
+                    let kEnd = j - 5
+                    if kStart <= kEnd {
+                        for k in kStart...kEnd {
+                            let vLeft = WM[i * n + k]
+                            let vRight = WM[(k + 1) * n + j]
+                            if vLeft < inf * 0.5 && vRight < inf * 0.5 {
+                                let cand = vLeft + vRight
+                                if cand < bestWM2 { bestWM2 = cand }
+                            }
+                        }
+                    }
+                    WM2[idx] = bestWM2
+                }
+
+                if pt != 0 {
+                    var bestV = inf
+                    let loopLen = j - i - 1
+
+                    // 1. Hairpin loop closed by (i, j)
+                    var hpDG = hairpinInit(loopLen)
+                    if loopLen == 3 {
+                        if isAUGU(pt) { hpDG += termAUGUPenalty }
+                    } else {
+                        hpDG += hairpinTerminalMismatch(pt, b[i + 1], b[j - 1])
+                        if loopLen == 4 {
+                            let key = String(rna[i...j])
+                            if let bonus = specialTetraloops[key] {
+                                hpDG += bonus
+                            }
+                        }
+                        // Turner 2004 GGG-U 特殊发夹闭口奖励 (-2.2 kcal/mol)
+                        if pt == 5 && i >= 2 && b[i - 1] == 2 && b[i - 2] == 2 {
+                            hpDG -= 2.2
+                        }
+                    }
+                    if hpDG < bestV { bestV = hpDG }
+
+                    // 2. Stacked pair (i, j) enclosing (i+1, j-1)
+                    if span >= 6 {
+                        let subV = V[(i + 1) * n + (j - 1)]
+                        if subV < inf * 0.5 {
+                            let innerPT = pairType(b[i + 1], b[j - 1])
+                            let cand = stackTable[pt][innerPT] + subV
+                            if cand < bestV { bestV = cand }
+                        }
+                    }
+
+                    // 3. Bulge loops (1..6 nt on 5' or 3' side)
+                    let maxBulge = min(6, span - 5)
+                    if maxBulge >= 1 {
+                        for bSize in 1...maxBulge {
+                            let bInit = bulgeInitTable[bSize]
+                            // 5' bulge: (i, j) encloses (i + 1 + bSize, j - 1)
+                            let niL = i + 1 + bSize
+                            let njL = j - 1
+                            if njL - niL >= 4 {
+                                let subV = V[niL * n + njL]
+                                if subV < inf * 0.5 {
+                                    let innerPT = pairType(b[niL], b[njL])
+                                    var cand = subV + bInit
+                                    if bSize == 1 {
+                                        cand += stackTable[pt][innerPT]
+                                    } else {
+                                        if isAUGU(pt) { cand += termAUGUPenalty }
+                                        if isAUGU(innerPT) { cand += termAUGUPenalty }
+                                    }
+                                    if cand < bestV { bestV = cand }
+                                }
+                            }
+                            // 3' bulge: (i, j) encloses (i + 1, j - 1 - bSize)
+                            let niR = i + 1
+                            let njR = j - 1 - bSize
+                            if njR - niR >= 4 {
+                                let subV = V[niR * n + njR]
+                                if subV < inf * 0.5 {
+                                    let innerPT = pairType(b[niR], b[njR])
+                                    var cand = subV + bInit
+                                    if bSize == 1 {
+                                        cand += stackTable[pt][innerPT]
+                                    } else {
+                                        if isAUGU(pt) { cand += termAUGUPenalty }
+                                        if isAUGU(innerPT) { cand += termAUGUPenalty }
+                                    }
+                                    if cand < bestV { bestV = cand }
+                                }
+                            }
+                        }
+                    }
+
+                    // 4. Internal loops (1..6 x 1..6 with k1 + k2 <= 10)
+                    if span >= 8 {
+                        for k1 in 1...6 {
+                            let ni = i + 1 + k1
+                            if ni + 4 >= j - 1 { break }
+                            let maxK2 = min(6, 10 - k1)
+                            for k2 in 1...maxK2 {
+                                let nj = j - 1 - k2
+                                if nj - ni < 4 { break }
+                                let subV = V[ni * n + nj]
+                                if subV >= inf * 0.5 { continue }
+                                let innerPT = pairType(b[ni], b[nj])
+                                let tot = k1 + k2
+                                var cand = subV + internalLoopInit(tot) + min(3.0, 0.6 * Double(abs(k1 - k2)))
+                                if isAUGU(pt) { cand += 0.70 }
+                                if isAUGU(innerPT) { cand += 0.70 }
+                                if k1 == 1 && k2 == 1 {
+                                    cand += internalFirstMismatchBonus(b[i + 1], b[j - 1])
+                                } else if k1 >= 2 && k2 >= 2 {
+                                    cand += internalFirstMismatchBonus(b[i + 1], b[j - 1])
+                                    cand += internalFirstMismatchBonus(b[nj + 1], b[ni - 1])
+                                }
+                                if cand < bestV { bestV = cand }
+                            }
+                        }
+                    }
+
+                    // 5. Multibranch loop closed by (i, j)
+                    if span >= 12 {
+                        let innerM2 = WM2[(i + 1) * n + (j - 1)]
+                        if innerM2 < inf * 0.5 {
+                            let cand = mlClosing + mlIntern + (isAUGU(pt) ? termAUGUPenalty : 0.0) + innerM2
+                            if cand < bestV { bestV = cand }
+                        }
+                    }
+
+                    V[idx] = bestV
+                }
+
+                // 更新单/多分支片段 WM[i][j]
+                var bestWM = WM2[idx]
+                if V[idx] < inf * 0.5 {
+                    let branchDG = V[idx] + mlIntern + (isAUGU(pt) ? termAUGUPenalty : 0.0)
+                    if branchDG < bestWM { bestWM = branchDG }
+                }
+                let skipLeft = WM[(i + 1) * n + j]
+                if skipLeft < bestWM { bestWM = skipLeft }
+                let skipRight = WM[i * n + (j - 1)]
+                if skipRight < bestWM { bestWM = skipRight }
+                WM[idx] = bestWM
+            }
+        }
+
+        // 外环 1D MFE 递推 W[0..<n]（自动汇总非嵌套多茎环结构）
+        var W = [Double](repeating: 0.0, count: n)
+        for j in 4..<n {
+            var bestW = W[j - 1]
+            for i in 0...(j - 4) {
+                let vij = V[i * n + j]
+                if vij < inf * 0.5 {
+                    let pt = pairType(b[i], b[j])
+                    let leftW = (i > 0) ? W[i - 1] : 0.0
+                    let cand = leftW + vij + (isAUGU(pt) ? termAUGUPenalty : 0.0)
+                    if cand < bestW { bestW = cand }
+                }
+            }
+            W[j] = bestW
+        }
+
+        let mfe = min(0.0, W[n - 1])
+        return (mfe * 100.0).rounded() / 100.0
     }
 
     /// 扫描生物调控隐患基序：隐匿剪接供体/受体、提前 Poly(A)、原核伪 SD、CpG/UpA 免疫二核苷酸密度与长反向重复
@@ -933,7 +1251,8 @@ public enum CodonOptimizationEngine {
         return findings
     }
 
-    /// CoCoPUTs / 高表达基因参考集 (HEG) 完整 64 密码子相对适应度权重（全 5 宿主覆盖，缺失密码子按宿主基础表补全）
+    /// Kazusa 全基因组基础表 + 策展高表达偏好覆盖权重 (Curated HEG Heuristic Overrides)
+    /// 注：非直接导入 CoCoPUTs 原始数据库，而是在各宿主 Kazusa 相对适应度表上叠加策展高表达偏好覆盖（区分大肠杆菌、酵母与后生动物）
     public static func highExpressionCodonWeights(for host: CodonHostOrganism) -> [String: Double] {
         var base = host.relativeAdaptivenessTable
         let overrides: [String: Double]
