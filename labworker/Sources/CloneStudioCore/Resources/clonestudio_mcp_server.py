@@ -2959,12 +2959,14 @@ def score_shrna_heuristic(sequence: str, loop: str = "CTCGAG") -> dict:
     if len(clean) >= 10:
         cleavage_base = clean[len(clean) - 10]
         raw_score += 8.0 if cleavage_base in ("A", "T") else -4.0
-    gc = gc_percent(clean)
-    if 35.0 <= gc <= 50.0:
+    # Use exact unrounded GC% (matching Swift BioSequence.gcContent) to avoid boundary drift (e.g. 11/20 = 55.0%)
+    gc_raw = (sum(1 for b in clean if b in ("G", "C")) / len(clean)) * 100.0
+    gc = round(gc_raw, 1)
+    if 35.0 <= gc_raw <= 50.0:
         raw_score += 12.0
-    elif 50.0 < gc <= 55.0:
+    elif 50.0 < gc_raw <= 55.0:
         raw_score += 6.0
-    elif (30.0 <= gc < 35.0) or (55.0 < gc <= 65.0):
+    elif (30.0 <= gc_raw < 35.0) or (55.0 < gc_raw <= 65.0):
         pass
     else:
         raw_score -= 25.0
@@ -3059,6 +3061,9 @@ def tool_design_shrna_primers(args: dict) -> dict:
         "geneName": gene_name,
         "vectorBackbone": "pLKO.1 (AgeI / EcoRI)",
         "loopSequence": loop,
+        "score_type": "sequence_heuristic",
+        "off_target_checked": False,
+        "scoring_note": "基于序列热力学不对称性与 Pol III 终止规则的启发式初筛（未执行全基因组脱靶比对，建议结合 RNAi 脱靶工具复核）。",
         "selectedTargets": selected,
         "primers": primers
     }
@@ -4442,7 +4447,8 @@ def tool_analyze_qpcr_ddct(args: dict) -> dict:
                     ss_res = sum((p[1] - (slope * p[0] + intercept)) ** 2 for p in pts)
                     r2 = max(0.0, min(1.0, 1.0 - (ss_res / ss_tot))) if ss_tot > 1e-14 else 0.0
                     eff_s = ((10.0 ** (-1.0 / slope)) - 1.0) if slope < -1e-12 else float("nan")
-                    if n_pts >= 3 and slope < 0.0 and math.isfinite(eff_s) and math.isfinite(r2) and 0.50 <= eff_s <= 1.50 and r2 >= 0.90:
+                    distinct_x = len({round(p[0], 6) for p in pts})
+                    if n_pts >= 3 and distinct_x >= 3 and slope < 0.0 and math.isfinite(eff_s) and math.isfinite(r2) and 0.50 <= eff_s <= 1.50 and r2 >= 0.90:
                         std_eff_by_target[gk] = eff_s
                         if r2 < 0.98:
                             warnings.append(
@@ -4455,7 +4461,7 @@ def tool_analyze_qpcr_ddct(args: dict) -> dict:
                     else:
                         eff_txt = f"{eff_s * 100.0:.1f}%" if math.isfinite(eff_s) else "N/A"
                         warnings.append(
-                            f"标准曲线 ({g_disp}) 未通过有效性门禁 (n={n_pts}, slope={slope:.3f}, R²={r2:.4f}, E={eff_txt})，已拒绝注入 Pfaffl 效率校正（要求 n≥3, slope<0, R²≥0.90, 50%≤E≤150%）"
+                            f"标准曲线 ({g_disp}) 未通过有效性门禁 (n={int(n_pts)}, distinct_levels={distinct_x}, slope={slope:.3f}, R²={r2:.4f}, E={eff_txt})，已拒绝注入 Pfaffl 效率校正（要求独立浓度梯度≥3, slope<0, R²≥0.90, 50%≤E≤150%）"
                         )
 
     def _resolve_eff(gk: str) -> float:
@@ -5745,7 +5751,7 @@ def _align_and_scale_hdr_window(wt_seq: str, hdr_seq: str, wt_cut0: int, req_win
 
 _CRISPR_DECONV_MODEL_ASSUMPTIONS = [
     "采用 TIDE/ICE 风格的 Lawson-Hanson 非负最小二乘（NNLS）+ <1% 稀疏剪枝无偏重拟合（非 Synthego ICE 原版 LASSO 回归），基于理想 one-hot 线性峰高叠加假设。",
-    "对毛细管电泳次峰压缩敏感（例如次峰压缩约 30% 时 KO Score 可能系统性高估约 7–8 个百分点），定量解释需结合原始峰图质量。",
+    "对毛细管电泳染料终止次峰压缩与信号衰减敏感，可能引入绝对编辑率/KO Score 偏差，定量解释需结合原始峰图质量。",
     "默认假定输入峰矩阵已完成通道基线扣除与 Mott 质量修剪；当拟合优度 R² < 0.75 时定量结果不可靠，请参考 R² 缩放版指标（r_squared_scaled_indel_percent / r_squared_scaled_ko_score）。",
 ]
 

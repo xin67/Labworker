@@ -6414,10 +6414,11 @@ func runTest70AuditRepairsRegression() throws {
     let ggBspQI = GoldenGateEngine.allocateHighFidelityOverhangs(fragmentCount: 4, enzymeName: "BspQI", isCircular: true)
     assert(ggBspQI.warnings.contains { $0.contains("BspQI") && $0.contains("SapI") }, "GoldenGate BspQI must emit SapI approximation warning")
 
-    // (3) qPCR 2-point standard curve rejection (<3 points) and efficiency-fallback warning propagation
+    // (3) qPCR 2-point & 3-point-2-level standard curve rejection (<3 distinct levels), MIQE item 4 gate, and efficiency-fallback warning propagation
     let twoPtStdWells: [QPCRWellRecord] = [
         QPCRWellRecord(well: "A1", sample: "Std1", target: "GOI", group: "Std", wellType: .standard, ct: 20.0, quantity: 1000.0),
-        QPCRWellRecord(well: "A2", sample: "Std2", target: "GOI", group: "Std", wellType: .standard, ct: 23.32, quantity: 100.0),
+        QPCRWellRecord(well: "A2", sample: "Std1_rep", target: "GOI", group: "Std", wellType: .standard, ct: 20.05, quantity: 1000.0),
+        QPCRWellRecord(well: "A3", sample: "Std2", target: "GOI", group: "Std", wellType: .standard, ct: 23.32, quantity: 100.0),
         QPCRWellRecord(well: "B1", sample: "Ctrl1", target: "ACTB", group: "Ctrl", ct: 18.0),
         QPCRWellRecord(well: "B2", sample: "Ctrl1", target: "GOI", group: "Ctrl", ct: 22.0),
         QPCRWellRecord(well: "C1", sample: "Trt1", target: "ACTB", group: "Trt", ct: 18.0),
@@ -6429,11 +6430,14 @@ func runTest70AuditRepairsRegression() throws {
     qSettings9f.efficiencyCorrection = true
     let qc9f: [String: QPCRWellQCResult] = [:]
     let stdOut9f = QPCRAnalysisEngine.computeStandardCurve(wells: twoPtStdWells, settings: qSettings9f, qc: qc9f)
-    assert(stdOut9f.fits.count == 1 && !stdOut9f.fits[0].valid, "2-point qPCR standard curve (<3 pts) must be rejected as invalid")
+    assert(stdOut9f.fits.count == 1 && !stdOut9f.fits[0].valid, "3-point 2-level qPCR standard curve (<3 distinct levels) must be rejected as invalid")
     let ddct9f = QPCRAnalysisEngine.computeDdct(wells: twoPtStdWells, settings: qSettings9f, qc: qc9f)
     assert(ddct9f.warnings.contains { $0.contains("GOI") }, "Invalid qPCR standard curve fallback must propagate warning to ddct.warnings")
+    let miqe9f = QPCRInstrumentAndRDMLEngine.evaluateMIQECompliance(wells: twoPtStdWells, settings: qSettings9f, qc: qc9f, ddctOut: ddct9f, stdOut: stdOut9f, detectedFormat: .genericCSV)
+    let miqeEffItem = miqe9f.items.first { $0.id == "efficiency" }
+    assert(miqeEffItem != nil && miqeEffItem!.status != .pass, "MIQE item 4 must NOT pass when standard curve failed quality gate")
 
-    // (4) CRISPR Deconvolution rSquaredScaledTotalEditedPercent
+    // (4) CRISPR Deconvolution rSquaredScaledTotalEditedPercent & rSquaredScaledHDRPercent
     let deconvMock = CRISPRDeconvolutionEngine.DeconvolutionResult(
         cutIndex0Based: 50, isReverseStrandSgRNA: false, requestedWindowBp: 100, effectiveWindowBp: 100,
         shiftMinBp: -10, shiftMaxBp: 10, wtPercent: 20.0, indelPercent: 50.0, koScore: 40.0,
@@ -6441,6 +6445,7 @@ func runTest70AuditRepairsRegression() throws {
         contributions: [], dominantIndels: [], warnings: []
     )
     assert(abs(deconvMock.rSquaredScaledTotalEditedPercent - 48.0) < 1e-9, "rSquaredScaledTotalEditedPercent must equal totalEditedPercent * rSquared (48.0)")
+    assert(abs(deconvMock.rSquaredScaledHDRPercent - 18.0) < 1e-9, "rSquaredScaledHDRPercent must equal hdrPercent * rSquared (18.0)")
 
     // (5) HDR Richardson ssODN modified label when truncated by reference bounds
     let shortHdrRef = "ACGTACGTACGTACGTACGT" + "GCTAGCGCTACCGGTCGCCA" + "TGG" + "ACGTACGTACGTACGTACGT"

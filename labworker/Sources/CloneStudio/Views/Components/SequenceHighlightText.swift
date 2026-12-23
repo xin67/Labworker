@@ -501,10 +501,14 @@ public struct PrimerCardView: View {
             
             SequenceHighlightText(primer: primer)
             
+            let tmWarnings: [String] = {
+                let targetSeq = primer.specificSequence.isEmpty ? primer.fullSequence : primer.specificSequence
+                return TmCalculator.calculate(sequence: targetSeq).warnings
+            }()
             let structureWarnings: [String] = {
                 var seen = Set<String>()
                 var out: [String] = []
-                for w in qc.hairpin.warnings + qc.homodimer.warnings + (het?.warnings ?? []) {
+                for w in tmWarnings + qc.hairpin.warnings + qc.homodimer.warnings + (het?.warnings ?? []) {
                     if seen.insert(w).inserted {
                         out.append(w)
                     }

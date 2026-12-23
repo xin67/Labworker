@@ -941,7 +941,7 @@ public struct QPCRAnalysisView: View {
     @ViewBuilder
     private var miqeComplianceCard: some View {
         let rep = miqeReport
-        StudioCard(title: L10n.tr("MIQE 指南合规性自检清单 (\(rep.detectedFormat))", "MIQE Compliance Checklist (\(L10n.t(rep.detectedFormat)))")) {
+        StudioCard(title: L10n.tr("MIQE 2.0 核心 8 项自检子集 (\(rep.detectedFormat))", "MIQE 2.0 Core 8-Item Subset (\(L10n.t(rep.detectedFormat)))")) {
             StudioFlowLayout(horizontalSpacing: 6, verticalSpacing: 4) {
                 StudioMetricBadge(label: L10n.t("合规"), value: "\(rep.passCount)/\(rep.items.count)", color: rep.failCount == 0 ? .green : .orange)
                 if rep.failCount > 0 {

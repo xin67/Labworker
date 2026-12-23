@@ -3761,7 +3761,7 @@ public enum WesternBlotEngine {
                 ? "\(Int(bestSafe.exposureSeconds))s"
                 : String(format: "%.2fs", bestSafe.exposureSeconds)
             let snrDesc = String(format: "SNR %.1f (min %.1f)", bestSafe.meanSNR, bestSafe.minBandSNR)
-            if nonSaturatedFrames.count >= 3 && allLinear {
+            if nonSaturatedFrames.count >= 3 && !bandLinearities.isEmpty && allLinear {
                 reason = L10n.tr(
                     "推荐 \(expStr) 曝光：未过曝且实测信噪比最优 (\(snrDesc))，≥3 帧探测器曝光时间响应线性检验通过（注：此为探测器响应线性，非上样量线性）",
                     "Recommended \(expStr) exposure: unsaturated with best measured \(snrDesc); detector exposure-time linearity verified across >=3 unsaturated frames (distinct from protein loading linearity)"
@@ -3792,7 +3792,7 @@ public enum WesternBlotEngine {
             recommendedImagePath: recommendedFrame.imagePath,
             recommendedExposureSeconds: recommendedFrame.exposureSeconds,
             reason: reason,
-            allBandsLinear: allLinear,
+            allBandsLinear: !bandLinearities.isEmpty && allLinear,
             bandLinearities: bandLinearities,
             frames: frameSummaries
         )

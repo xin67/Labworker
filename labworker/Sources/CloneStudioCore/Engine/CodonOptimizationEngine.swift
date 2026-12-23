@@ -689,10 +689,11 @@ public enum CodonOptimizationEngine {
         let optCAI = calculateCAI(optimizedDNA, host: config.host, useHighExpressionWeights: config.useHighExpressionWeights)
         let origGC = originalDNA.map { BioSequence.gcContent($0) }
         let optGC = BioSequence.gcContent(optimizedDNA)
-        let origDG = originalDNA.map { calcRNA5PrimeHairpinDG(dnaSeq: String($0.prefix(45)), upstreamUTR: upstream5UTR) }
+        let origDGDetail = originalDNA.map { calcRNA5PrimeHairpinDetail(dnaSeq: String($0.prefix(45)), upstreamUTR: upstream5UTR) }
+        let origDG = origDGDetail?.dgKcalMol
         let optDGDetail = calcRNA5PrimeHairpinDetail(dnaSeq: String(optimizedDNA.prefix(45)), upstreamUTR: upstream5UTR)
         let optDG = optDGDetail.dgKcalMol
-        for w in optDGDetail.warnings where !notices.contains(w) {
+        for w in (origDGDetail?.warnings ?? []) + optDGDetail.warnings where !notices.contains(w) {
             notices.append(w)
         }
 

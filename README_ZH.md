@@ -52,7 +52,7 @@
 #### v20261129
 - **全局 macOS 默认字体与简体中文 / 学术英文双语界面**：全应用 UI、序列双链画布、Sanger 峰图对齐及离线 HTML 报告全面统一为 **macOS 默认系统字体（SF Pro）** 与固定步距等宽数字/字符网格，修复窄窗分栏重叠与文本截断；新增「系统设置 → 界面语言」实时热切换 **简体中文 / Academic English**。
 - **分子克隆与热力学底层科学严谨度全面升级（Batch 1–3）**：Pryor et al. (2020) 实测 4-bp/3-bp Golden Gate 保真度矩阵（`BsaI-HFv2`/`BsmBI-v2`/`BbsI-HF`/`SapI`，其中 `Esp3I` 近似借用 `BsmBI-v2`）与受 NEB DAD 启发的贪心 + 1-Swap + 确定性模拟退火接头优化启发式、Dam/Dcm/CpG 三档甲基化敏感酶切；补齐 SantaLucia & Peyret (2001) 48 项 `DNA_TMM1` 末端错配与 Watkins & SantaLucia (2005) 36 项肌苷 NN 参数；Richardson (2016) 36/91 nt 非对称 ssODN HDR 供体；六框蛋白同源质粒注释；Kazusa 宿主表 + 人工精选 HEG 覆盖密码子优化及 Turner 2004 5'-mRNA Zuker–Stiegler 发夹 DP；Fritsch–Carlson PCHIP 凝胶单调保形样条。
-- **定量分析、蛋白生物物理与基准门禁（Batch 2 & Batch 4）**：酶标仪 4PL/5PL/IC50/CCK-8 ANOVA 约束、16-bit WB 曝光线性度校验、qPCR 8 项自动化 MIQE 合规子集与多内参中心化 / Welch's *t*-test / Holm–Bonferroni、受 TIDE/ICE 启发的 Lawson-Hanson NNLS + 稀疏重拟合反卷积（双报原始与 $R^2$ 校正指标）、IUPAC 二面角与 DIWV 修正、`empirical_heuristic` 点突变 $\Delta\Delta G$ 初筛；Swift（**68 项测试**）与 Python MCP（**23 项工具**）全量通过 **10 组跨语言测试向量（67 条用例）** 及 **10/10 防篡改校验**。
+- **定量分析、蛋白生物物理与交叉验证门禁（Batch 2 & Batch 4）**：酶标仪 4PL/5PL/IC50/CCK-8 ANOVA 约束、16-bit WB 曝光线性度校验、qPCR 8 项自动化 MIQE 合规子集与多内参中心化 / Welch's *t*-test / Holm–Bonferroni、受 TIDE/ICE 启发的 Lawson-Hanson NNLS + 稀疏重拟合反卷积（双报原始与 $R^2$ 校正指标）、IUPAC 二面角与 DIWV 修正、`empirical_heuristic` 点突变 $\Delta\Delta G$ 初筛；Swift（**68 项测试**）与 Python MCP（**23 项工具**）全量通过 **10 组跨语言测试向量（67 条用例）** 及 **10/10 防篡改校验**。
 
 #### v20261120
 - **五大高阶引擎全量直连桌面 GUI & MCP 23 工具**：Golden Gate 组装、诊断性限制酶切推荐、离线质粒自动注释（1,415 条特征库）、HDR 同源修复供体设计、CRISPR 编辑池 Sanger NNLS 峰图反卷积。
@@ -327,7 +327,7 @@ Labworker 在研发与算法对齐过程中学习、参考并集成了以下优�
 ### 开源项目与架构参考
 - **[TeselaGen / OpenVectorEditor (`tg-oss`)](https://github.com/TeselaGen/tg-oss/tree/main/packages/ove)**（[原独立仓库](https://github.com/TeselaGen/openVectorEditor)）：启发了 Labworker 同心多轨环形质粒图谱（OVE）与双链碱基/氨基酸微观序列画布的极角防碰撞几何布局。
 - **[IBN-Spring / DockFlowLab](https://github.com/IBN-Spring/DockFlowLab)**：蛋白质工作台的多模型构象解析规范、LIGSITE 七方向 P-S-P 结合口袋探测、共晶配体共识 AutoDock Vina 对接盒推荐与单文件自包含离线 HTML 报告均深度参考并对齐该项目的工程实现。
-- **[libnano / primer3-py](https://github.com/libnano/primer3-py)**：引物二级结构动态规划思路（发夹 `calc_hairpin`、自二聚体 `calc_homodimer`、异二聚体 `calc_dimer`）的参考对象。Labworker 采用自包含 SantaLucia & Hicks (2004) Zuker–Stiegler DP 引擎，相对风险排序与 `primer3-py` 一致（注：环熵参数表与浓度口径——默认 SnapGene/PCR `asymmetricExcess` vs Primer3 `equimolar` $C_T/4$——存在已知约定差异并已透明标注）。
+- **[libnano / primer3-py](https://github.com/libnano/primer3-py)**：引物二级结构动态规划思路（发夹 `calc_hairpin`、自二聚体 `calc_homodimer`、异二聚体 `calc_dimer`）的参考对象。Labworker 采用自包含 SantaLucia & Hicks (2004) Zuker–Stiegler DP 引擎（独立实现，非 `primer3-py` 数值或排序逐一复刻；环熵参数表与浓度口径——默认 SnapGene/PCR `asymmetricExcess` vs Primer3 `equimolar` $C_T/4$——存在已知约定差异并已透明标注）。
 - **[mmcguffi / pLannotate](https://github.com/mmcguffi/pLannotate)**：本地离线未知质粒 FASTA 自动注释引擎（正反双链特征匹配、环形质粒跨零点 Origin 识别与历史残留 Fragment 贪心筛选）参考了 pLannotate 的注释过滤思路。
 - **[synthego-open / ice](https://github.com/synthego-open/ice)** & **Brinkman et al. (2014) TIDE**：CRISPR 编辑池 Sanger 四色峰图解卷积模块（`deconvolute_crispr_sanger`）采用受 TIDE/ICE 启发的 Lawson-Hanson NNLS + 稀疏重拟合策略（同时报告原始与 $R^2$ 校正编辑率，并非精确 ICE LASSO 实现）。
 - **[Edinburgh-Genome-Foundry / SnapGeneReader](https://github.com/Edinburgh-Genome-Foundry/SnapGeneReader)**：SnapGene `.dna` 二进制 TLV 区块解析格式参考了社区对 `.dna` 结构的逆向解析规范。

@@ -1629,15 +1629,15 @@ public struct ProteinWorkbenchView: View {
                                 .font(.system(size: 11.5, weight: .bold))
                                 .monospacedDigit()
                                 .frame(minWidth: 80, alignment: .leading)
-                            Text(m.isValidWildType ? String(format: "ΔΔG = %+.2f kcal/mol", m.ddgKcalMol) : L10n.t("校验失败"))
+                            Text(m.isValidWildType ? L10n.tr(String(format: "经验稳定分 %+.2f (代理)", m.empiricalDDGScore), String(format: "Empirical proxy %+.2f", m.empiricalDDGScore)) : L10n.t("校验失败"))
                                 .font(.system(size: 11))
                                 .monospacedDigit()
-                                .foregroundColor(!m.isValidWildType ? .red : (m.ddgKcalMol <= 0 ? .green : .orange))
+                                .foregroundColor(!m.isValidWildType ? .red : (m.empiricalDDGScore <= 0 ? .green : .orange))
                             Spacer()
                             StudioMetricBadge(
                                 label: "",
                                 value: m.stabilityVerdict,
-                                color: !m.isValidWildType ? .red : (m.ddgKcalMol <= -0.4 ? .green : (m.ddgKcalMol <= 0.5 ? .blue : .red))
+                                color: !m.isValidWildType ? .red : (m.empiricalDDGScore <= -0.4 ? .green : (m.empiricalDDGScore <= 0.5 ? .blue : .red))
                             )
                         }
                         VStack(alignment: .leading, spacing: 4) {
@@ -1646,15 +1646,15 @@ public struct ProteinWorkbenchView: View {
                                     .font(.system(size: 11.5, weight: .bold))
                                     .monospacedDigit()
                                 Spacer()
-                                Text(m.isValidWildType ? String(format: "ΔΔG = %+.2f kcal/mol", m.ddgKcalMol) : L10n.t("校验失败"))
+                                Text(m.isValidWildType ? L10n.tr(String(format: "经验稳定分 %+.2f (代理)", m.empiricalDDGScore), String(format: "Empirical proxy %+.2f", m.empiricalDDGScore)) : L10n.t("校验失败"))
                                     .font(.system(size: 11))
                                     .monospacedDigit()
-                                    .foregroundColor(!m.isValidWildType ? .red : (m.ddgKcalMol <= 0 ? .green : .orange))
+                                    .foregroundColor(!m.isValidWildType ? .red : (m.empiricalDDGScore <= 0 ? .green : .orange))
                             }
                             StudioMetricBadge(
                                 label: "",
                                 value: m.stabilityVerdict,
-                                color: !m.isValidWildType ? .red : (m.ddgKcalMol <= -0.4 ? .green : (m.ddgKcalMol <= 0.5 ? .blue : .red))
+                                color: !m.isValidWildType ? .red : (m.empiricalDDGScore <= -0.4 ? .green : (m.empiricalDDGScore <= 0.5 ? .blue : .red))
                             )
                         }
                     }
@@ -1764,11 +1764,11 @@ public struct ProteinWorkbenchView: View {
                 (L10n.t("口袋 LIGSITE 评分"), String(format: "%.2f", report.pockets.first?.druggabilityScore ?? 0)),
                 (L10n.t("Vina 盒子中心"), String(format: "(%.1f, %.1f, %.1f)", box.centerX, box.centerY, box.centerZ))
             ],
-            tableHeaders: [L10n.t("突变组合"), "ΔΔG (kcal/mol)", "ΔGRAVY", "ΔCharge", L10n.t("综合评分"), L10n.t("稳定性结论")],
+            tableHeaders: [L10n.t("突变组合"), L10n.t("经验稳定分 (代理)"), "ΔGRAVY", "ΔCharge", L10n.t("综合评分"), L10n.t("稳定性结论")],
             tableRows: mutantResults.map { m in
                 [
                     m.mutationSpec,
-                    String(format: "%+.2f", m.ddgKcalMol),
+                    String(format: "%+.2f", m.empiricalDDGScore),
                     String(format: "%+.3f", m.deltaGravy),
                     String(format: "%+.2f", m.deltaCharge),
                     String(format: "%.1f", m.compositeScore),

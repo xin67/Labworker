@@ -2639,5 +2639,7 @@
   "非对称过量 (SnapGene)": "Asymmetric Excess (SnapGene)",
   "等摩尔 (Primer3 C_T/4)": "Equimolar (Primer3 C_T/4)",
   "浓度口径说明：SnapGene 默认非对称过量 (C_eff = C_T) 较 Primer3 等摩尔 (C_T/4) 对非自互补引物偏高约 +1.6 ℃；Owczarzy 2008 默认按 50 mM Na⁺ / 1.5 mM Mg²⁺ / 0.6 mM dNTP 游离 Mg²⁺ 校正。": "Convention note: SnapGene asymmetric excess (C_eff = C_T) runs ~+1.6 °C higher than Primer3 equimolar (C_T/4) for non-self-complementary primers; Owczarzy 2008 uses 50 mM Na⁺, 1.5 mM Mg²⁺, and 0.6 mM dNTP (free Mg²⁺).",
-  "R² 校正总编辑率": "R²-Scaled Total Edited"
+  "R² 校正总编辑率": "R²-Scaled Total Edited",
+  "R² 校正 HDR%": "R²-Scaled HDR%",
+  "经验稳定分 (代理)": "Empirical Stability Proxy"
 }

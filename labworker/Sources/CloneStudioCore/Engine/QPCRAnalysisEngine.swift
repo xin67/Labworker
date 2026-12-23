@@ -1776,8 +1776,10 @@ public enum QPCRAnalysisEngine {
                 let effFrac = QPCRStatistics.efficiencyFromSlope(reg.slope)
                 let eff = effFrac * 100.0
                 let effSE = reg.slopeSE.flatMap { QPCRStatistics.efficiencySEFromSlope(slope: reg.slope, slopeSE: $0) }
-                // 严格标准曲线门禁：至少 3 个浓度梯度点、斜率必须为负、线性 R² >= 0.90 且扩增效率位于物理合理区间 [50%, 150%]，阻断退化/垃圾曲线注入 Pfaffl 定量
+                // 严格标准曲线门禁：至少 3 个独立浓度梯度、斜率必须为负、线性 R² >= 0.90 且扩增效率位于物理合理区间 [50%, 150%]，阻断退化/垃圾曲线注入 Pfaffl 定量
+                let distinctXCount = Set(pts.map { Int(($0.x * 1e6).rounded()) }).count
                 let valid = pts.count >= 3
+                    && distinctXCount >= 3
                     && reg.slope < 0
                     && effFrac.isFinite
                     && reg.r2.isFinite
@@ -1789,6 +1791,8 @@ public enum QPCRAnalysisEngine {
                         var reasons: [String] = []
                         if pts.count < 3 {
                             reasons.append(L10n.tr("标准品点数 \(pts.count) < 3（2 点回归 R² 恒为 1.0，无法检验线性度）", "standard points \(pts.count) < 3 (2-point regression trivially yields R²=1.0)"))
+                        } else if distinctXCount < 3 {
+                            reasons.append(L10n.tr("独立浓度梯度数 \(distinctXCount) < 3（仅 2 个浓度水平无法检验线性度）", "distinct dilution levels \(distinctXCount) < 3 (cannot validate linearity with <3 levels)"))
                         }
                         if reg.slope >= 0 {
                             reasons.append(L10n.tr("斜率 ≥ 0 (\(String(format: "%.3f", reg.slope)))", "slope >= 0 (\(String(format: "%.3f", reg.slope)))"))

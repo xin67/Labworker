@@ -524,10 +524,17 @@ public enum QPCRInstrumentAndRDMLEngine {
                 return "\(g.target)(M=\(String(format: "%.3f", g.geNormM))\(nfPart))"
             }.joined(separator: "; ")
             if refStability.isStable {
+                let advisorySuffix = refStability.warnings.isEmpty
+                    ? ""
+                    : L10n.tr(" 提示：\(refStability.warnings.joined(separator: " "))", " Advisory: \(refStability.warnings.joined(separator: " "))")
                 if hasNormFinder {
-                    return L10n.tr("已选用 \(refCount) 个内参通过 geNorm/NormFinder 稳定性验证：\(mDesc)。", "\(refCount) reference genes passed geNorm/NormFinder stability validation: \(mDesc).")
+                    if refStability.warnings.isEmpty {
+                        return L10n.tr("已选用 \(refCount) 个内参通过 geNorm/NormFinder 稳定性验证：\(mDesc)。", "\(refCount) reference genes passed geNorm/NormFinder stability validation: \(mDesc).")
+                    } else {
+                        return L10n.tr("已选用 \(refCount) 个内参通过 geNorm 稳定性验证（含 NormFinder/漂移经验提示）：\(mDesc)。\(advisorySuffix)", "\(refCount) reference genes passed geNorm stability validation (with NormFinder/shift advisory): \(mDesc).\(advisorySuffix)")
+                    }
                 } else {
-                    return L10n.tr("已选用 \(refCount) 个内参通过 geNorm 稳定性验证（未满足 NormFinder ≥3 基因且 ≥2 组条件，未执行 NormFinder 评估）：\(mDesc)。", "\(refCount) reference genes passed geNorm stability validation (NormFinder not computed: requires >=3 genes and >=2 groups): \(mDesc).")
+                    return L10n.tr("已选用 \(refCount) 个内参通过 geNorm 稳定性验证（未满足 NormFinder ≥3 基因且 ≥2 组条件，未执行 NormFinder 评估）：\(mDesc)。\(advisorySuffix)", "\(refCount) reference genes passed geNorm stability validation (NormFinder not computed: requires >=3 genes and >=2 groups): \(mDesc).\(advisorySuffix)")
                 }
             } else {
                 let warnText = refStability.warnings.joined(separator: " ")
@@ -555,12 +562,13 @@ public enum QPCRInstrumentAndRDMLEngine {
                 )
             }
             let good = stdFits.allSatisfy { f in
-                guard let eff = f.efficiencyPct, let r2 = f.r2 else { return false }
+                guard f.valid, f.n >= 3, let eff = f.efficiencyPct, let r2 = f.r2 else { return false }
                 return eff >= 90.0 && eff <= 110.0 && r2 >= 0.98
             }
             let summary = stdFits.compactMap { f -> String? in
                 guard let eff = f.efficiencyPct, let r2 = f.r2 else { return nil }
-                return "\(f.target): E=\(String(format: "%.1f%%", eff)), R²=\(String(format: "%.4f", r2))"
+                let gateTag = f.valid ? "" : L10n.tr(" [未过门禁/n=\(f.n)]", " [failed gate/n=\(f.n)]")
+                return "\(f.target): E=\(String(format: "%.1f%%", eff)), R²=\(String(format: "%.4f", r2))\(gateTag)"
             }.joined(separator: "; ")
             return MIQEChecklistItem(
                 id: "efficiency",

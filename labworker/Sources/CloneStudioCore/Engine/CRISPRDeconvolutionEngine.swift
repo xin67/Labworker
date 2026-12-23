@@ -13,7 +13,7 @@ public struct CRISPRDeconvolutionEngine: Sendable {
     /// 解卷积模型前提假设与局限说明（与 Python MCP `model_assumptions` 逐字对齐）
     public static let standardModelAssumptions: [String] = [
         "Linear superposition of ideal one-hot four-channel peak templates (TIDE/ICE-inspired Lawson-Hanson NNLS + <1% sparse refit, not exact Synthego ICE LASSO).",
-        "Sensitive to capillary electrophoresis secondary-peak compression (~30% compression can bias indel/KO estimates by ~7-8 percentage points).",
+        "Sensitive to capillary electrophoresis dye-terminator secondary-peak compression and signal decay, which can bias absolute indel/KO/HDR estimates; inspect trace quality alongside scores.",
         "Requires baseline-subtracted, Mott quality-trimmed trace peaks; low fit R^2 (<0.75) indicates unreliable absolute quantification (prefer R^2-scaled metrics)."
     ]
 
@@ -89,6 +89,8 @@ public struct CRISPRDeconvolutionEngine: Sendable {
         public let rSquaredScaledIndelPercent: Double
         /// 按模型拟合优度 R² 缩放后的保守敲除得分（koScore * rSquared）
         public let rSquaredScaledKOScore: Double
+        /// 按模型拟合优度 R² 缩放后的保守 HDR 效率（hdrPercent * rSquared）
+        public let rSquaredScaledHDRPercent: Double
         /// 按模型拟合优度 R² 缩放后的保守总编辑率（totalEditedPercent * rSquared，含 HDR + Indel）
         public let rSquaredScaledTotalEditedPercent: Double
         /// 模型前提假设与边界局限声明（线性 one-hot 叠加、次峰压缩敏感性、基线扣除前置条件）
@@ -115,6 +117,7 @@ public struct CRISPRDeconvolutionEngine: Sendable {
             hdrWTCosineSimilarity: Double? = nil,
             rSquaredScaledIndelPercent: Double? = nil,
             rSquaredScaledKOScore: Double? = nil,
+            rSquaredScaledHDRPercent: Double? = nil,
             rSquaredScaledTotalEditedPercent: Double? = nil,
             modelAssumptions: [String] = CRISPRDeconvolutionEngine.standardModelAssumptions
         ) {
@@ -138,6 +141,7 @@ public struct CRISPRDeconvolutionEngine: Sendable {
             self.hdrWTCosineSimilarity = hdrWTCosineSimilarity
             self.rSquaredScaledIndelPercent = rSquaredScaledIndelPercent ?? (indelPercent * rSquared)
             self.rSquaredScaledKOScore = rSquaredScaledKOScore ?? (koScore * rSquared)
+            self.rSquaredScaledHDRPercent = rSquaredScaledHDRPercent ?? (hdrPercent * rSquared)
             self.rSquaredScaledTotalEditedPercent = rSquaredScaledTotalEditedPercent ?? (totalEditedPercent * rSquared)
             self.modelAssumptions = modelAssumptions
         }
@@ -147,7 +151,7 @@ public struct CRISPRDeconvolutionEngine: Sendable {
             case shiftMinBp, shiftMaxBp, wtPercent, indelPercent, koScore, hdrPercent
             case totalEditedPercent, rSquared, residualNorm, contributions, dominantIndels
             case warnings, alignmentOffsetBp, hdrWTCosineSimilarity
-            case rSquaredScaledIndelPercent, rSquaredScaledKOScore, rSquaredScaledTotalEditedPercent, modelAssumptions
+            case rSquaredScaledIndelPercent, rSquaredScaledKOScore, rSquaredScaledHDRPercent, rSquaredScaledTotalEditedPercent, modelAssumptions
         }
 
         public init(from decoder: Decoder) throws {
@@ -172,6 +176,7 @@ public struct CRISPRDeconvolutionEngine: Sendable {
             self.hdrWTCosineSimilarity = try c.decodeIfPresent(Double.self, forKey: .hdrWTCosineSimilarity)
             self.rSquaredScaledIndelPercent = try c.decodeIfPresent(Double.self, forKey: .rSquaredScaledIndelPercent) ?? (self.indelPercent * self.rSquared)
             self.rSquaredScaledKOScore = try c.decodeIfPresent(Double.self, forKey: .rSquaredScaledKOScore) ?? (self.koScore * self.rSquared)
+            self.rSquaredScaledHDRPercent = try c.decodeIfPresent(Double.self, forKey: .rSquaredScaledHDRPercent) ?? (self.hdrPercent * self.rSquared)
             self.rSquaredScaledTotalEditedPercent = try c.decodeIfPresent(Double.self, forKey: .rSquaredScaledTotalEditedPercent) ?? (self.totalEditedPercent * self.rSquared)
             self.modelAssumptions = try c.decodeIfPresent([String].self, forKey: .modelAssumptions) ?? CRISPRDeconvolutionEngine.standardModelAssumptions
         }
@@ -1089,6 +1094,7 @@ public struct CRISPRDeconvolutionEngine: Sendable {
             hdrWTCosineSimilarity: hdrCosSim,
             rSquaredScaledIndelPercent: indelPct * rSquared,
             rSquaredScaledKOScore: koPct * rSquared,
+            rSquaredScaledHDRPercent: hdrPct * rSquared,
             rSquaredScaledTotalEditedPercent: (indelPct + hdrPct) * rSquared,
             modelAssumptions: CRISPRDeconvolutionEngine.standardModelAssumptions
         )
@@ -1313,6 +1319,7 @@ public struct CRISPRDeconvolutionEngine: Sendable {
                 hdrWTCosineSimilarity: res.hdrWTCosineSimilarity,
                 rSquaredScaledIndelPercent: res.rSquaredScaledIndelPercent,
                 rSquaredScaledKOScore: res.rSquaredScaledKOScore,
+                rSquaredScaledHDRPercent: res.rSquaredScaledHDRPercent,
                 rSquaredScaledTotalEditedPercent: res.rSquaredScaledTotalEditedPercent,
                 modelAssumptions: res.modelAssumptions
             )
