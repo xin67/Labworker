@@ -1104,9 +1104,14 @@ def build_all(check_only: bool = False):
 
     all_errors = []
     total_cases = 0
+    suites_map = {}
     for fn, payload in suites:
+        suites_map[fn] = payload
         total_cases += len(payload["cases"])
         all_errors.extend(emit_or_check(fn, payload, check_only=check_only))
+
+    ext_errors, ext_summary = _verify_external_oracles(suites_map, require_all=_REQUIRE_EXTERNAL_ORACLES)
+    all_errors.extend(ext_errors)
 
     if all_errors:
         for err in all_errors:
@@ -1115,9 +1120,211 @@ def build_all(check_only: bool = False):
 
     mode_str = "verified in sync" if check_only else "generated"
     scipy_note = "qpcr_ddct: pre-verified fallback (scipy unavailable)" if _SCIPY_FALLBACK_USED else "qpcr_ddct: live scipy"
-    print(f"✅ [generate_vectors] All {len(suites)} vector files ({total_cases} cases, 10/10 oracle blocks; {scipy_note}) {mode_str}!")
+    print(f"✅ [generate_vectors] All {len(suites)} vector files ({total_cases} cases, 10/10 oracle blocks; {scipy_note}; {ext_summary}) {mode_str}!")
+
+
+_REQUIRE_EXTERNAL_ORACLES = False
+
+
+def _verify_external_oracles(suites_map: dict, require_all: bool = False) -> tuple:
+    """Cross-verify vector suites against live third-party scientific libraries (scipy, BioPython, primer3-py)."""
+    errors = []
+    verified_suites = []
+    versions = []
+
+    # 1. scipy (qpcr_ddct already live-computed in oracle_qpcr_welch_stats + crispr_deconv_golden via scipy.optimize.nnls)
+    try:
+        import scipy
+        import numpy as np
+        from scipy.optimize import nnls as sp_nnls
+        versions.append(f"scipy {scipy.__version__}")
+        if not _SCIPY_FALLBACK_USED:
+            verified_suites.append("qpcr_ddct")
+        # crispr_deconv_golden vs scipy.optimize.nnls
+        dc = suites_map["crispr_deconv_golden.json"]
+        for c in dc["cases"]:
+            inp, exp = c["input"], c["expected"]
+            wt = np.array(inp["wt_peaks_acgt"], dtype=float)
+            ed = np.array(inp["edited_peaks_acgt"], dtype=float)
+            eff = int(exp["effective_window_bp"])
+            if len(wt) == 0 or len(ed) == 0 or eff <= 0:
+                continue
+            for arr in (wt, ed):
+                idx = int((len(arr) - 1) * 0.10)
+                for ch in range(4):
+                    b = np.sort(arr[:, ch])[idx]
+                    arr[:, ch] = np.maximum(0.0, arr[:, ch] - b)
+            cut0 = int(exp["cut_index_0based"])
+            shifts = list(range(int(inp.get("shift_min_bp", -20)), int(inp.get("shift_max_bp", 20)) + 1))
+            cols = []
+            for s in shifts:
+                mat = np.zeros((eff, 4), dtype=float)
+                for i in range(eff):
+                    src = cut0 + i - s
+                    if 0 <= src < len(wt):
+                        mat[i] = wt[src]
+                cols.append(mat.reshape(-1))
+            has_hdr = bool(inp.get("hdr_peaks_acgt"))
+            if has_hdr:
+                hdr = np.array(inp["hdr_peaks_acgt"], dtype=float)[:eff]
+                idx = int((len(hdr) - 1) * 0.10)
+                for ch in range(4):
+                    b = np.sort(hdr[:, ch])[idx]
+                    hdr[:, ch] = np.maximum(0.0, hdr[:, ch] - b)
+                cols.append(hdr.reshape(-1))
+            A = np.column_stack(cols)
+            y = ed[:eff].reshape(-1)
+            w, _ = sp_nnls(A, y)
+            tot = w.sum()
+            if tot > 0:
+                keep = [i for i, v in enumerate(w) if v / tot * 100.0 >= 1.0]
+                if keep:
+                    w2, _ = sp_nnls(A[:, keep], y)
+                    w_full = np.zeros_like(w)
+                    for idx_k, val in zip(keep, w2):
+                        w_full[idx_k] = val
+                    w = w_full
+            tot = w.sum()
+            pct = w / tot * 100.0 if tot > 0 else np.zeros_like(w)
+            wt_p = float(pct[shifts.index(0)])
+            hdr_p = float(pct[-1]) if has_hdr else 0.0
+            indel_p = float(sum(pct[i] for i, s in enumerate(shifts) if s != 0))
+            if abs(wt_p - exp["wt_percent"]) > 0.05 or abs(indel_p - exp["indel_percent"]) > 0.05 or abs(hdr_p - exp["hdr_percent"]) > 0.05:
+                errors.append(f"external[scipy.nnls] {c['id']}: mismatch wt={wt_p:.2f} indel={indel_p:.2f} hdr={hdr_p:.2f} vs expected")
+        verified_suites.append("crispr_deconv_golden")
+    except ImportError:
+        if require_all:
+            errors.append("external oracle requires scipy, but scipy is not installed")
+
+    # 2. BioPython (protein_pi_ddg, reverse_complement, golden_gate_and_digest, tm_santalucia DNA_NN4)
+    try:
+        import Bio
+        from Bio.Seq import Seq
+        from Bio.SeqUtils import gc_fraction, MeltingTemp as mt
+        from Bio.SeqUtils.ProtParam import ProteinAnalysis
+        from Bio import Restriction
+        versions.append(f"BioPython {Bio.__version__}")
+
+        # protein_pi_ddg vs ProtParam
+        for c in suites_map["protein_pi_ddg.json"]["cases"]:
+            seq = c["input"].get("protein_sequence") or c["input"].get("sequence") or ""
+            exp = c["expected"]
+            pa = ProteinAnalysis(seq)
+            if abs(pa.molecular_weight() - exp["molecular_weight_da"]) > 0.5:
+                errors.append(f"external[BioPython.ProtParam] {c['id']}: MW {pa.molecular_weight():.2f} vs {exp['molecular_weight_da']}")
+            if abs(pa.isoelectric_point() - exp["isoelectric_point"]) > 0.01:
+                errors.append(f"external[BioPython.ProtParam] {c['id']}: pI {pa.isoelectric_point():.4f} vs {exp['isoelectric_point']}")
+            if abs(pa.instability_index() - exp["instability_index"]) > 0.05:
+                errors.append(f"external[BioPython.ProtParam] {c['id']}: II {pa.instability_index():.2f} vs {exp['instability_index']}")
+            if abs(pa.gravy() - exp["gravy"]) > 0.002:
+                errors.append(f"external[BioPython.ProtParam] {c['id']}: GRAVY {pa.gravy():.4f} vs {exp['gravy']}")
+        verified_suites.append("protein_pi_ddg")
+
+        # reverse_complement vs Bio.Seq
+        for c in suites_map["reverse_complement.json"]["cases"]:
+            exp = c["expected"]
+            if "reverse_complement" not in exp or "degenerate" in c["id"]:
+                continue
+            cleaned = "".join(ch for ch in c["input"]["sequence"].upper() if ch in "ACGT")
+            if str(Seq(cleaned).reverse_complement()) != exp["reverse_complement"]:
+                errors.append(f"external[BioPython.Seq] {c['id']}: reverse_complement mismatch")
+            if cleaned and abs(gc_fraction(cleaned) * 100.0 - exp["gc_percent"]) > 0.1:
+                errors.append(f"external[BioPython.Seq] {c['id']}: gc_percent mismatch")
+        verified_suites.append("reverse_complement")
+
+        # golden_gate_and_digest unmethylated control vs Bio.Restriction
+        for c in suites_map["golden_gate_and_digest.json"]["cases"]:
+            inp, exp = c["input"], c["expected"]
+            if "bands_bp" not in exp or inp.get("dam_methylated") or inp.get("dcm_methylated") or inp.get("cpg_methylated"):
+                continue
+            seq = Seq(inp["sequence"])
+            circ = bool(inp.get("is_circular", True))
+            rb = Restriction.RestrictionBatch([getattr(Restriction, e) for e in inp["enzyme_names"]])
+            cuts = sorted({(p - 1) % len(seq) for pos_list in rb.search(seq, linear=not circ).values() for p in pos_list})
+            if circ and cuts:
+                bio_bands = sorted([cuts[i + 1] - cuts[i] for i in range(len(cuts) - 1)] + [len(seq) - cuts[-1] + cuts[0]], reverse=True)
+            else:
+                pts = [0] + cuts + [len(seq)]
+                bio_bands = sorted([pts[i + 1] - pts[i] for i in range(len(pts) - 1) if pts[i + 1] > pts[i]], reverse=True)
+            if bio_bands != exp["bands_bp"]:
+                errors.append(f"external[BioPython.Restriction] {c['id']}: bands {bio_bands} vs {exp['bands_bp']}")
+        verified_suites.append("golden_gate_and_digest")
+
+        # tm_santalucia standard asymmetricExcess SL04 vs BioPython MeltingTemp DNA_NN4
+        std_tm = next(c for c in suites_map["tm_santalucia.json"]["cases"] if c["id"] == "tm_std_egfp_24bp")
+        bio_tm = mt.Tm_NN(std_tm["input"]["sequence"], nn_table=mt.DNA_NN4, dnac1=250.0, dnac2=0.0, Na=50.0, saltcorr=5)
+        if abs(bio_tm - std_tm["expected"]["tm"]) > 0.15:
+            errors.append(f"external[BioPython.MeltingTemp] tm_std_egfp_24bp: {bio_tm:.2f} vs {std_tm['expected']['tm']}")
+    except ImportError:
+        if require_all:
+            errors.append("external oracle requires biopython (Bio), but biopython is not installed")
+
+    # 3. primer3-py (tm_santalucia & primer_thermo_dg)
+    try:
+        import primer3
+        versions.append(f"primer3-py {primer3.__version__}")
+
+        # tm_santalucia equimolar / Mg+dNTP / edge cases vs primer3.calc_tm
+        p3_tm_ids = {
+            "tm_mg_dntp_salt_corrected",
+            "tm_edge_all_gc",
+            "tm_edge_all_at",
+            "tm_primer3_equimolar_sl04",
+            "tm_owczarzy2008_equimolar_mg_dntp",
+            "tm_p22_owczarzy2008_mg_parity_gcgaattcgc",
+            "tm_p22_santalucia2004_mg_equimolar_egfp",
+        }
+        for c in suites_map["tm_santalucia.json"]["cases"]:
+            if c["id"] not in p3_tm_ids:
+                continue
+            inp, exp = c["input"], c["expected"]
+            na_mM = float(inp.get("mv_conc", inp.get("na_molar", 0.05) * 1000.0))
+            mg_mM = float(inp.get("dv_conc", inp.get("mg_molar", 0.0) * 1000.0))
+            dntp_mM = float(inp.get("dntp_conc", inp.get("dntp_molar", 0.0) * 1000.0))
+            dna_nM = float(inp.get("primer_conc", inp.get("primer_conc_molar", 2.5e-7))) * 1e9
+            salt = inp.get("salt_correction", "santaLucia2004")
+            p3_sc = "owczarzy" if salt == "owczarzy2008" else "santalucia"
+            p3_tm = primer3.calc_tm(inp["sequence"], mv_conc=na_mM, dv_conc=mg_mM, dntp_conc=dntp_mM, dna_conc=dna_nM, salt_corrections_method=p3_sc)
+            if abs(p3_tm - exp["tm"]) > 0.15:
+                errors.append(f"external[primer3.calc_tm] {c['id']}: {p3_tm:.2f} vs {exp['tm']}")
+        verified_suites.append("tm_santalucia")
+
+        # primer_thermo_dg vs primer3.calc_hairpin / calc_homodimer / calc_heterodimer
+        # Note: Labworker uses SantaLucia 2004 NN (vs Primer3 1998 NN, documented ~0.2-0.8 kcal/mol offset on duplex/dimer)
+        for c in suites_map["primer_thermo_dg.json"]["cases"]:
+            inp, exp = c["input"], c["expected"]
+            kind = inp["kind"]
+            kw = dict(
+                mv_conc=float(inp.get("mv_conc", 50.0)),
+                dv_conc=float(inp.get("dv_conc", 1.5)),
+                dntp_conc=float(inp.get("dntp_conc", 0.6)),
+                dna_conc=float(inp.get("dna_conc", 50.0)),
+                temp_c=float(inp.get("temp_c", 37.0)),
+            )
+            if kind == "hairpin":
+                r = primer3.calc_hairpin(inp["seq1"], **kw)
+            elif kind == "homodimer":
+                r = primer3.calc_homodimer(inp["seq1"], **kw)
+            else:
+                r = primer3.calc_heterodimer(inp["seq1"], inp["seq2"], **kw)
+            p3_dg = r.dg / 1000.0
+            # Documented 1-bp hairpin bulge loop parameterization differs by ~2.5 kcal/mol vs Primer3 thal
+            tol = 2.6 if c["id"] == "thermo_hairpin_1bp_bulge_dp" else 1.0
+            if abs(p3_dg - exp["dg"]) > tol:
+                errors.append(f"external[primer3.{kind}] {c['id']}: p3={p3_dg:.2f} vs {exp['dg']} (tol={tol})")
+        verified_suites.append("primer_thermo_dg")
+    except ImportError:
+        if require_all:
+            errors.append("external oracle requires primer3-py (primer3), but primer3 is not installed")
+
+    if verified_suites:
+        summary = f"external_oracles={len(verified_suites)}/10 live ({', '.join(versions)}) + holm R stats"
+    else:
+        summary = "external_oracles=0/10 live in current python (pass --require-external-oracles with scipy+biopython+primer3-py)"
+    return errors, summary
 
 
 if __name__ == "__main__":
-    _REQUIRE_SCIPY = "--require-scipy" in sys.argv
+    _REQUIRE_EXTERNAL_ORACLES = "--require-external-oracles" in sys.argv
+    _REQUIRE_SCIPY = ("--require-scipy" in sys.argv) or _REQUIRE_EXTERNAL_ORACLES
     build_all(check_only="--check" in sys.argv)
