@@ -190,7 +190,7 @@ INTERNAL_MISMATCH_PARAMS = {
 TERMINAL_MISMATCH_PARAMS = {
     "AA/TA": (-3.1, -7.8),  "TA/AA": (-2.5, -6.3),  "CA/GA": (-4.3, -10.7), "GA/CA": (-8.0, -22.5),
     "AC/TC": (-0.1, 0.5),   "TC/AC": (-0.7, -1.3),  "CC/GC": (-2.1, -5.1),  "GC/CC": (-3.9, -10.6),
-    "AG/TG": (-1.1, -2.1),  "TG/AG": (-1.1, -2.7),  "CG/GG": (-3.8, -9.5),  "GG/CG": (-6.7, -19.2),
+    "AG/TG": (-1.1, -2.1),  "TG/AG": (-1.1, -2.7),  "CG/GG": (-3.8, -9.5),  "GG/CG": (-6.9, -19.2),
     "AT/TT": (-2.4, -6.5),  "TT/AT": (-3.2, -8.9),  "CT/GT": (-6.1, -16.9), "GT/CT": (-7.4, -21.2),
     "AA/TC": (-1.6, -4.0),  "AC/TA": (-1.8, -3.8),  "CA/GC": (-2.6, -5.9),  "CC/GA": (-2.7, -6.0),
     "GA/CC": (-5.0, -13.8), "GC/CA": (-3.2, -7.1),  "TA/AC": (-2.3, -5.9),  "TC/AA": (-2.7, -7.0),
@@ -406,6 +406,51 @@ def calc_snapgene_tm(
     return round(tm_c, 1)
 
 
+def calc_snapgene_tm_detailed(
+    seq: str,
+    five_prime_overhang: str = "",
+    three_prime_overhang: str = "",
+    na_molar: float = 0.05,
+    primer_conc: float = 250e-9,
+    mv_conc: float = None,
+    dv_conc: float = 0.0,
+    dntp_conc: float = 0.0,
+    salt_correction: str = "santaLucia2004",
+    concentration_mode: str = "asymmetricExcess",
+) -> dict:
+    """100% aligned with TmCalculator.calculate in TmCalculator.swift (exposes active salt/concentration modes & terminal inosine warning)"""
+    s = normalize_oligo(seq)
+    ov5 = normalize_oligo(five_prime_overhang)
+    ov3 = normalize_oligo(three_prime_overhang)
+    n = len(s)
+    has_terminal_inosine = bool(n > 0 and (s[0] == "I" or s[-1] == "I"))
+    warnings = []
+    if has_terminal_inosine:
+        warnings.append(
+            "检测到双链 5'/3' 末端肌苷 (I)：Watkins & SantaLucia (2005) 参数仅针对内部肌苷碱基对标定，末端肌苷热力学外推结果仅供参考。"
+        )
+    effective_mode = "santaLucia2004" if salt_correction == "santaLucia2004" else salt_correction
+    tm_val = calc_snapgene_tm(
+        seq=seq,
+        five_prime_overhang=five_prime_overhang,
+        three_prime_overhang=three_prime_overhang,
+        na_molar=na_molar,
+        primer_conc=primer_conc,
+        mv_conc=mv_conc,
+        dv_conc=dv_conc,
+        dntp_conc=dntp_conc,
+        salt_correction=salt_correction,
+        concentration_mode=concentration_mode,
+    )
+    return {
+        "tm": tm_val,
+        "salt_correction": effective_mode,
+        "concentration_mode": concentration_mode,
+        "has_terminal_inosine": has_terminal_inosine,
+        "warnings": warnings,
+    }
+
+
 def calc_tm_owczarzy2008(
     seq: str,
     monovalent_mm: float = 50.0,
@@ -438,9 +483,10 @@ NN_2004 = {
 }
 NN_1998 = NN_2004
 
+# SantaLucia & Hicks (2004) Table 4 DNA hairpin loop entropy (dS = -dG37*1000/310.15; dG37 = 3.5, 3.5, 3.3, 4.0, 4.2, 4.3, 4.5, 4.6, 4.8[interp], 5.0 kcal/mol)
 HAIRPIN_LOOP_DS = {
-    3: -10.18, 4: -10.80, 5: -10.16, 6: -12.41, 7: -13.06,
-    8: -13.38, 9: -14.02, 10: -14.35, 11: -14.81, 12: -15.10,
+    3: -11.28, 4: -11.28, 5: -10.64, 6: -12.90, 7: -13.54,
+    8: -13.86, 9: -14.51, 10: -14.83, 11: -15.48, 12: -16.12,
 }
 
 SPECIAL_HAIRPIN_LOOPS = {
@@ -454,14 +500,21 @@ BULGE_INIT_DG37 = {1: 4.0, 2: 2.9, 3: 3.1, 4: 3.2, 5: 3.3, 6: 3.5}
 INTERNAL_LOOP_INIT_DG37 = {3: 3.2, 4: 3.6, 5: 4.0, 6: 4.4, 7: 4.6, 8: 4.8}
 
 
-def _clean_acgt_rna(raw: str) -> str:
+def _clean_acgt_rna_with_audit(raw: str) -> tuple:
     out = []
+    stripped_non_acgt = 0
     for ch in (raw or "").upper():
         if ch in "ACGT":
             out.append(ch)
         elif ch == "U":
             out.append("T")
-    return "".join(out)
+        elif ch.isalpha():
+            stripped_non_acgt += 1
+    return ("".join(out), stripped_non_acgt)
+
+
+def _clean_acgt_rna(raw: str) -> str:
+    return _clean_acgt_rna_with_audit(raw)[0]
 
 
 def _is_comp(a: str, b: str) -> bool:
@@ -492,7 +545,7 @@ def _hairpin_loop_entropy(loop_len: int) -> float:
     if loop_len in HAIRPIN_LOOP_DS:
         return HAIRPIN_LOOP_DS[loop_len]
     n = max(12, int(loop_len))
-    return -15.10 - 2.44 * 1.9872 * math.log(n / 12.0)
+    return -16.12 - 2.44 * 1.9872 * math.log(n / 12.0)
 
 
 def _bulge_init(k: int):
@@ -512,7 +565,7 @@ def _internal_loop_init(n1: int, n2: int):
 
 
 def three_prime_pentamer_dg(raw_seq: str, mv_conc: float = 50.0, dv_conc: float = 1.5, dntp_conc: float = 0.6, temp_c: float = 37.0) -> float:
-    """Rychlik (1995) / Primer3 MAX_END_STABILITY standard 3'-terminal pentamer dG at 25 C, 1 M Na+ (kcal/mol)"""
+    """3'-terminal pentamer ΔG at 25 °C, 1 M Na+ reference scale (SantaLucia 2004 NN; distinct from reaction-condition Primer3 MAX_END_STABILITY)"""
     clean = _clean_acgt_rna(raw_seq)
     if len(clean) < 5:
         return 0.0
@@ -531,12 +584,24 @@ def three_prime_pentamer_dg(raw_seq: str, mv_conc: float = 50.0, dv_conc: float 
 
 
 def calc_hairpin(raw_seq: str, mv_conc: float = 50.0, dv_conc: float = 1.5, dntp_conc: float = 0.6, dna_conc: float = 50.0, temp_c: float = 37.0) -> dict:
-    """Zuker-Stiegler DP hairpin evaluator (100% aligned with PrimerQualityEngine.calcHairpin in Swift)"""
-    clean = _clean_acgt_rna(raw_seq)
-    seq = clean[-60:] if len(clean) > 60 else clean
+    """Self-contained SantaLucia (2004) Zuker-Stiegler DP hairpin evaluator (100% aligned with PrimerQualityEngine.calcHairpin in Swift)"""
+    clean, stripped_cnt = _clean_acgt_rna_with_audit(raw_seq)
+    orig_len = len(clean)
+    was_truncated = orig_len > 60
+    seq = clean[-60:] if was_truncated else clean
+    audit_warnings = []
+    if was_truncated:
+        audit_warnings.append(f"序列长度 {orig_len} nt 超过 60 nt，已截取 3' 端 60 nt 进行发夹 DP 折叠评估。")
+    if stripped_cnt > 0:
+        audit_warnings.append(f"折叠前已剔除 {stripped_cnt} 个非 ACGTU 字母字符（简并碱基/肌苷），DP 仅评估剩余标准碱基。")
     n = len(seq)
     if n < 7:
-        return {"structure_found": False, "dg": 0.0, "dh": 0.0, "ds": 0.0, "tm": 0.0, "three_prime_anchored": False, "risk_level": "safe"}
+        return {
+            "structure_found": False, "dg": 0.0, "dh": 0.0, "ds": 0.0, "tm": 0.0,
+            "three_prime_anchored": False, "risk_level": "safe",
+            "was_truncated": was_truncated, "original_length": orig_len,
+            "stripped_non_acgt_count": stripped_cnt, "warnings": audit_warnings,
+        }
 
     temp_k = temp_c + 273.15
     na_eq = equivalent_monovalent_molar(mv_conc, dv_conc, dntp_conc)
@@ -588,7 +653,7 @@ def calc_hairpin(raw_seq: str, mv_conc: float = 50.0, dv_conc: float = 1.5, dntp
                         if c_dg < best[0]:
                             best = (c_dg, c_dh, c_ds, i + 1, j - 1, sub[5] + 1)
 
-            for b_size in range(1, 7):
+            for b_size in range(1, 9):
                 ni_l, nj_l = i + 1 + b_size, j - 1
                 if nj_l - ni_l >= 4:
                     sub = dp[ni_l][nj_l]
@@ -633,8 +698,10 @@ def calc_hairpin(raw_seq: str, mv_conc: float = 50.0, dv_conc: float = 1.5, dntp
                         if c_dg < best[0]:
                             best = (c_dg, c_dh, c_ds, ni_r, nj_r, sub[5] + 1)
 
-            for k1 in range(1, 5):
-                for k2 in range(1, 5):
+            for k1 in range(1, 7):
+                for k2 in range(1, 7):
+                    if k1 + k2 > 10:
+                        continue
                     ni, nj = i + 1 + k1, j - 1 - k2
                     if nj - ni < 4:
                         continue
@@ -689,7 +756,12 @@ def calc_hairpin(raw_seq: str, mv_conc: float = 50.0, dv_conc: float = 1.5, dntp
                 best_outer = (i, j)
 
     if best_outer is None or best_dg >= -0.2 or best_ds >= 0:
-        return {"structure_found": False, "dg": 0.0, "dh": 0.0, "ds": 0.0, "tm": 0.0, "three_prime_anchored": False, "risk_level": "safe"}
+        return {
+            "structure_found": False, "dg": 0.0, "dh": 0.0, "ds": 0.0, "tm": 0.0,
+            "three_prime_anchored": False, "risk_level": "safe",
+            "was_truncated": was_truncated, "original_length": orig_len,
+            "stripped_non_acgt_count": stripped_cnt, "warnings": audit_warnings,
+        }
 
     best_pairs = []
     ci, cj = best_outer
@@ -714,19 +786,36 @@ def calc_hairpin(raw_seq: str, mv_conc: float = 50.0, dv_conc: float = 1.5, dntp
         "tm": round(tm, 1),
         "three_prime_anchored": anchored3,
         "risk_level": risk_level,
+        "was_truncated": was_truncated,
+        "original_length": orig_len,
+        "stripped_non_acgt_count": stripped_cnt,
+        "warnings": audit_warnings,
     }
 
 
 def _calc_duplex_dp(raw_seq1: str, raw_seq2: str, is_homodimer: bool, mv_conc: float = 50.0, dv_conc: float = 1.5, dntp_conc: float = 0.6, dna_conc: float = 50.0, temp_c: float = 37.0) -> dict:
-    """Zuker-Stiegler bimolecular duplex DP (100% aligned with PrimerQualityEngine.calcDuplexDimer in Swift)"""
-    s1_full = _clean_acgt_rna(raw_seq1)
-    s2_full = _clean_acgt_rna(raw_seq2)
+    """Self-contained SantaLucia (2004) Zuker-Stiegler bimolecular duplex DP (100% aligned with PrimerQualityEngine.calcDuplexDimer in Swift)"""
+    s1_full, stripped1 = _clean_acgt_rna_with_audit(raw_seq1)
+    s2_full, stripped2 = _clean_acgt_rna_with_audit(raw_seq2)
+    orig_len = max(len(s1_full), len(s2_full))
+    was_truncated = (len(s1_full) > 60) or (len(s2_full) > 60)
+    stripped_cnt = stripped1 if is_homodimer else (stripped1 + stripped2)
+    audit_warnings = []
+    if was_truncated:
+        audit_warnings.append(f"输入引物长度超过 60 nt（最长 {orig_len} nt），已截取 3' 端 60 nt 进行二聚体 DP 折叠评估。")
+    if stripped_cnt > 0:
+        audit_warnings.append(f"折叠前已剔除 {stripped_cnt} 个非 ACGTU 字母字符（简并碱基/肌苷），DP 仅评估剩余标准碱基。")
     s1 = s1_full[-60:] if len(s1_full) > 60 else s1_full
     s2_orig = s2_full[-60:] if len(s2_full) > 60 else s2_full
     s2_rev = s2_orig[::-1]
     n1, n2 = len(s1), len(s2_rev)
     if n1 < 4 or n2 < 4:
-        return {"structure_found": False, "dg": 0.0, "dh": 0.0, "ds": 0.0, "tm": 0.0, "three_prime_anchored": False, "risk_level": "safe"}
+        return {
+            "structure_found": False, "dg": 0.0, "dh": 0.0, "ds": 0.0, "tm": 0.0,
+            "three_prime_anchored": False, "risk_level": "safe",
+            "was_truncated": was_truncated, "original_length": orig_len,
+            "stripped_non_acgt_count": stripped_cnt, "warnings": audit_warnings,
+        }
 
     temp_k = temp_c + 273.15
     na_eq = equivalent_monovalent_molar(mv_conc, dv_conc, dntp_conc)
@@ -769,7 +858,7 @@ def _calc_duplex_dp(raw_seq1: str, raw_seq2: str, is_homodimer: bool, mv_conc: f
                         if c_dg < best[0]:
                             best = (c_dg, c_dh, c_ds, i - 1, j - 1, prev[5], prev[6], prev[7] + 1)
 
-            for b_size in range(1, 5):
+            for b_size in range(1, 9):
                 pi, pj = i - 1 - b_size, j - 1
                 if pi >= 0 and pj >= 0:
                     prev = dp[pi][pj]
@@ -814,8 +903,10 @@ def _calc_duplex_dp(raw_seq1: str, raw_seq2: str, is_homodimer: bool, mv_conc: f
                         if c_dg < best[0]:
                             best = (c_dg, c_dh, c_ds, pi, pj, prev[5], prev[6], prev[7] + 1)
 
-            for k1 in range(1, 4):
-                for k2 in range(1, 4):
+            for k1 in range(1, 7):
+                for k2 in range(1, 7):
+                    if k1 + k2 > 10:
+                        continue
                     pi, pj = i - 1 - k1, j - 1 - k2
                     if pi < 0 or pj < 0:
                         continue
@@ -876,7 +967,12 @@ def _calc_duplex_dp(raw_seq1: str, raw_seq2: str, is_homodimer: bool, mv_conc: f
                 best_is_self_sym = is_self_sym
 
     if best_end is None or best_dg >= -0.5 or best_ds >= 0:
-        return {"structure_found": False, "dg": 0.0, "dh": 0.0, "ds": 0.0, "tm": 0.0, "three_prime_anchored": False, "risk_level": "safe"}
+        return {
+            "structure_found": False, "dg": 0.0, "dh": 0.0, "ds": 0.0, "tm": 0.0,
+            "three_prime_anchored": False, "risk_level": "safe",
+            "was_truncated": was_truncated, "original_length": orig_len,
+            "stripped_non_acgt_count": stripped_cnt, "warnings": audit_warnings,
+        }
 
     best_pairs = []
     ci, cj = best_end
@@ -904,6 +1000,10 @@ def _calc_duplex_dp(raw_seq1: str, raw_seq2: str, is_homodimer: bool, mv_conc: f
         "tm": round(tm, 1),
         "three_prime_anchored": anchored3,
         "risk_level": risk_level,
+        "was_truncated": was_truncated,
+        "original_length": orig_len,
+        "stripped_non_acgt_count": stripped_cnt,
+        "warnings": audit_warnings,
     }
 
 
@@ -1015,7 +1115,15 @@ def _evaluate_homology_overlap(overlap_seq: str, label: str = "同源臂") -> li
     if not clean:
         return []
     warnings = []
-    tm = calc_snapgene_tm(clean, dv_conc=1.5, dntp_conc=0.6, salt_correction="owczarzy2008")
+    tm = calc_snapgene_tm(
+        clean,
+        mv_conc=50.0,
+        dv_conc=1.5,
+        dntp_conc=0.6,
+        primer_conc=250e-9,
+        salt_correction="owczarzy2008",
+        concentration_mode="asymmetricExcess",
+    )
     if tm < 48.0:
         warnings.append(f"{label} Tm 偏低 ({tm:.1f}℃ < 48℃)，重组退火效率可能下降")
     elif tm > 68.0:
@@ -1529,14 +1637,24 @@ def notify_gui_and_sync_primers(
     return rid
 
 
-def make_primer_dict(name: str, homology_arm: str, specific_seq: str, purpose: str, extra_bases: str = "", source_tool: str = "MCP AI 助手", custom_notes: str = None) -> dict:
+def make_primer_dict(
+    name: str,
+    homology_arm: str,
+    specific_seq: str,
+    purpose: str,
+    extra_bases: str = "",
+    source_tool: str = "MCP AI 助手",
+    custom_notes: str = None,
+    salt_correction: str = "santaLucia2004",
+    concentration_mode: str = "asymmetricExcess",
+) -> dict:
     h = clean_seq(homology_arm).lower()
     ex = clean_seq(extra_bases).lower()
     sp = clean_seq(specific_seq).upper()
     full_clean = (h + ex + sp).upper()
     formatted = h + ex + sp
-    full_tm = calc_snapgene_tm(full_clean)
-    spec_tm = calc_snapgene_tm(sp, five_prime_overhang=h + ex) if sp else full_tm
+    full_tm = calc_snapgene_tm(full_clean, salt_correction=salt_correction, concentration_mode=concentration_mode)
+    spec_tm = calc_snapgene_tm(sp, five_prime_overhang=h + ex, salt_correction=salt_correction, concentration_mode=concentration_mode) if sp else full_tm
     return {
         "id": str(uuid.uuid4()),
         "name": name,
@@ -1548,13 +1666,15 @@ def make_primer_dict(name: str, homology_arm: str, specific_seq: str, purpose: s
         "tm": spec_tm,
         "fullLengthTm": full_tm,
         "specificTm": spec_tm,
+        "salt_correction": salt_correction,
+        "concentration_mode": concentration_mode,
         "gc": gc_percent(full_clean),
         "length": len(full_clean),
         "purity": "PAGE" if len(full_clean) > 40 else "HAP",
         "od": 2.0,
         "targetPurpose": purpose,
         "sourceTool": source_tool,
-        "notes": custom_notes or f"退火区Tm:{spec_tm}℃ (全长Tm:{full_tm}℃, 同源臂:{len(h)}bp)"
+        "notes": custom_notes or f"退火区Tm:{spec_tm}℃ (全长Tm:{full_tm}℃, 同源臂:{len(h)}bp, {salt_correction}/{concentration_mode})"
     }
 
 
@@ -2632,9 +2752,77 @@ def resolve_sequence_for_target_design(target_source: str) -> tuple:
         seq = clean_seq(item["dnaInfo"]["sequence"])[s - 1:e]
         return (rev_comp(seq) if strand == "-" else seq, target_feat)
 
+def score_sgrna_heuristic(spacer: str) -> dict:
+    """透明序列启发式 sgRNA 预筛评分（与 Swift SgRNAScoringEngine.evaluate 100% 逐项对齐；非 Doench RS2/Hsu/CRISPRscan ML）"""
+    s = clean_seq(spacer)
+    if len(s) < 15:
+        return {
+            "score": 20.0,
+            "tier": "poor",
+            "gc": 0.0,
+            "has_poly_t": ("TTTT" in s),
+            "score_type": "sequence_heuristic",
+        }
+    raw_score = 70.0
+    has_poly_t = ("TTTT" in s)
+    if has_poly_t:
+        raw_score -= 40.0
+    gc = gc_percent(s)
+    if 40.0 <= gc <= 60.0:
+        raw_score += 15.0
+    elif (30.0 <= gc < 40.0) or (60.0 < gc <= 70.0):
+        pass
+    else:
+        raw_score -= 25.0
+
+    pos20 = s[-1]
+    if pos20 == "G":
+        raw_score += 10.0
+    elif pos20 == "A":
+        raw_score += 6.0
+    elif pos20 == "C":
+        raw_score -= 10.0
+    elif pos20 == "T":
+        raw_score -= 20.0
+
+    if len(s) >= 2:
+        pos19 = s[-2]
+        if pos19 in ("G", "C"):
+            raw_score += 5.0
+        elif pos19 == "T":
+            raw_score -= 8.0
+
+    if s[0] == "G":
+        raw_score += 5.0
+
+    if ("AAAA" in s) or ("CCCC" in s) or ("GGGG" in s):
+        raw_score -= 15.0
+
+    if has_poly_t:
+        raw_score = min(raw_score, 35.0)
+    final_score = round(min(100.0, max(0.0, raw_score)), 1)
+    if has_poly_t:
+        tier = "poor"
+    elif final_score >= 85.0:
+        tier = "excellent"
+    elif final_score >= 70.0:
+        tier = "good"
+    elif final_score >= 55.0:
+        tier = "fair"
+    else:
+        tier = "poor"
+    return {
+        "score": final_score,
+        "tier": tier,
+        "gc": gc,
+        "has_poly_t": has_poly_t,
+        "score_type": "sequence_heuristic",
+    }
+
+
 def tool_design_sgrna_primers(args: dict) -> dict:
     """
-    增强 4A：CRISPR/Cas9 sgRNA 靶点扫描、打分与退火引物对生成 (适配 lentiCRISPRv2 / pX459)
+    增强 4A：CRISPR/Cas9 sgRNA 靶点扫描、透明序列启发式预筛打分（与 Swift SgRNAScoringEngine 对齐）与退火引物对生成 (适配 lentiCRISPRv2 / pX459)
     """
     seq, gene_name = resolve_sequence_for_target_design(args.get("target_source", ""))
     if args.get("gene_name"):
@@ -2647,38 +2835,51 @@ def tool_design_sgrna_primers(args: dict) -> dict:
     candidates = []
     if len(seq) <= 23:
         spacer = seq[:20]
-        candidates.append({"spacer": spacer, "pam": "NGG", "position": 1, "strand": "+", "gc": gc_percent(spacer), "score": 85})
+        sc = score_sgrna_heuristic(spacer)
+        candidates.append({
+            "spacer": spacer,
+            "pam": "NGG",
+            "position": 1,
+            "strand": "+",
+            "gc": sc["gc"],
+            "score": sc["score"],
+            "tier": sc["tier"],
+        })
     else:
-        # 扫描正链 20nt + NGG 与负链 CCN + 20nt
-        for i in range(0, len(seq) - 23):
+        # 扫描正链 20nt + NGG 与负链 CCN + 20nt，采用与 Swift SgRNAScoringEngine 100% 一致的透明序列启发式权重
+        for i in range(0, len(seq) - 22):
             window = seq[i:i + 23]
             if window[21:23] == "GG":
                 spacer = window[:20]
                 pam = window[20:23]
                 if "TTTT" in spacer:
                     continue
-                gc = gc_percent(spacer)
-                score = 70.0
-                if 40.0 <= gc <= 65.0:
-                    score += 18.0
-                elif 35.0 <= gc <= 70.0:
-                    score += 8.0
-                if spacer[-1] in "GC":
-                    score += 6.0
-                if spacer[0] == "G":
-                    score += 4.0
-                rel_pos = i / max(1, len(seq))
-                if 0.05 <= rel_pos <= 0.65:
-                    score += 5.0
+                sc = score_sgrna_heuristic(spacer)
                 candidates.append({
                     "spacer": spacer,
                     "pam": pam,
                     "position": i + 1,
                     "strand": "+",
-                    "gc": gc,
-                    "score": round(min(99.0, score), 1)
+                    "gc": sc["gc"],
+                    "score": sc["score"],
+                    "tier": sc["tier"],
                 })
-        candidates.sort(key=lambda x: (-x["score"], x["position"]))
+            if window[0:2] == "CC":
+                spacer = rev_comp(window[3:23])
+                pam = rev_comp(window[0:3])
+                if "TTTT" in spacer:
+                    continue
+                sc = score_sgrna_heuristic(spacer)
+                candidates.append({
+                    "spacer": spacer,
+                    "pam": pam,
+                    "position": i + 1,
+                    "strand": "-",
+                    "gc": sc["gc"],
+                    "score": sc["score"],
+                    "tier": sc["tier"],
+                })
+        candidates.sort(key=lambda x: (-x["score"], x["position"], 0 if x["strand"] == "+" else 1))
 
     selected = candidates[:top_n]
     if not selected:
@@ -3342,11 +3543,117 @@ def _run_ligsite_3d_bfs(heavy_atoms: list) -> list:
     return pockets[:8]
 
 
+_THREE_TO_ONE_AA = {
+    'ALA': 'A', 'ARG': 'R', 'ASN': 'N', 'ASP': 'D', 'CYS': 'C',
+    'GLN': 'Q', 'GLU': 'E', 'GLY': 'G', 'HIS': 'H', 'ILE': 'I',
+    'LEU': 'L', 'LYS': 'K', 'MET': 'M', 'PHE': 'F', 'PRO': 'P',
+    'SER': 'S', 'THR': 'T', 'TRP': 'W', 'TYR': 'Y', 'VAL': 'V',
+    'MSE': 'M', 'SEC': 'C', 'PYL': 'K',
+}
+
+
+def _extract_protein_chains_from_structure(text: str) -> list:
+    """从 PDB 或 mmCIF 文本中按链提取 CA 骨架残基对应的单字母氨基酸序列。"""
+    if not text:
+        return []
+    is_cif = ('_atom_site.' in text) or any(ln.lstrip().startswith('data_') for ln in text.splitlines()[:20])
+    chains_map = {}
+    chain_order = []
+    seen_res = set()
+    if is_cif:
+        lines = text.splitlines()
+        idx = 0
+        n_lines = len(lines)
+        while idx < n_lines:
+            if lines[idx].strip() == 'loop_':
+                idx += 1
+                cols = []
+                while idx < n_lines and lines[idx].strip().startswith('_'):
+                    cols.append(lines[idx].strip())
+                    idx += 1
+                if any(c.startswith('_atom_site.') for c in cols):
+                    col_map = {c: i for i, c in enumerate(cols)}
+                    c_grp = col_map.get('_atom_site.group_PDB')
+                    c_atom = col_map.get('_atom_site.label_atom_id', col_map.get('_atom_site.auth_atom_id'))
+                    c_alt = col_map.get('_atom_site.label_alt_id')
+                    c_res = col_map.get('_atom_site.label_comp_id', col_map.get('_atom_site.auth_comp_id'))
+                    c_ch = col_map.get('_atom_site.auth_asym_id', col_map.get('_atom_site.label_asym_id'))
+                    c_seq = col_map.get('_atom_site.auth_seq_id', col_map.get('_atom_site.label_seq_id'))
+                    c_ic = col_map.get('_atom_site.pdbx_PDB_ins_code')
+                    c_mdl = col_map.get('_atom_site.pdbx_PDB_model_num')
+                    first_model = None
+                    while idx < n_lines:
+                        row = lines[idx].strip()
+                        if not row or row.startswith('#') or row.startswith('loop_') or row.startswith('_'):
+                            break
+                        toks = row.split()
+                        idx += 1
+                        if len(toks) < len(cols):
+                            continue
+                        if c_mdl is not None:
+                            mdl = toks[c_mdl]
+                            if first_model is None:
+                                first_model = mdl
+                            elif mdl != first_model:
+                                continue
+                        alt = toks[c_alt] if c_alt is not None else '.'
+                        if alt not in ('.', '?', 'A', '1'):
+                            continue
+                        grp = toks[c_grp].upper() if c_grp is not None else 'ATOM'
+                        atom_name = toks[c_atom].strip('"\'').upper() if c_atom is not None else ''
+                        if grp != 'ATOM' or atom_name != 'CA':
+                            continue
+                        res_name = toks[c_res].upper() if c_res is not None else ''
+                        aa = _THREE_TO_ONE_AA.get(res_name)
+                        if not aa:
+                            continue
+                        ch = toks[c_ch] if (c_ch is not None and toks[c_ch] not in ('.', '?')) else 'A'
+                        sq = toks[c_seq] if c_seq is not None else '0'
+                        ic = toks[c_ic] if (c_ic is not None and toks[c_ic] not in ('.', '?')) else ''
+                        rkey = (ch, sq, ic)
+                        if rkey in seen_res:
+                            continue
+                        seen_res.add(rkey)
+                        if ch not in chains_map:
+                            chain_order.append(ch)
+                            chains_map[ch] = []
+                        chains_map[ch].append(aa)
+            else:
+                idx += 1
+    else:
+        for line in text.splitlines():
+            if line.startswith('ENDMDL'):
+                break
+            if line.startswith('ATOM  ') and len(line) >= 27:
+                alt_loc = line[16]
+                if alt_loc not in (' ', 'A', '1'):
+                    continue
+                if line[12:16].strip().upper() != 'CA':
+                    continue
+                res_name = line[17:20].strip().upper()
+                aa = _THREE_TO_ONE_AA.get(res_name)
+                if not aa:
+                    continue
+                ch = line[21].strip() or 'A'
+                sq = line[22:26].strip()
+                ic = line[26].strip()
+                rkey = (ch, sq, ic)
+                if rkey in seen_res:
+                    continue
+                seen_res.add(rkey)
+                if ch not in chains_map:
+                    chain_order.append(ch)
+                    chains_map[ch] = []
+                chains_map[ch].append(aa)
+    return [''.join(chains_map[ch]) for ch in chain_order if chains_map[ch]]
+
+
 def tool_analyze_protein_and_docking_box(args: dict) -> dict:
     """计算蛋白质理化性质（Guruprasad 20×20 DIWV、Bjellqvist/EMBOSS/Lehninger pI、TOP-IDP、Debye 屏蔽）、分实例配体 / LIGSITE 3D BFS 口袋、Vina 对接盒及 WT 校验点突变 ΔΔG"""
     raw_seq = (args.get('sequence') or '').strip()
     pdb_path = (args.get('pdb_path') or '').strip()
     pdb_text_inline = (args.get('pdb_text') or '').strip()
+    use_demo = (args.get('use_demo') is True)
     ph = float(args.get('ph', 7.0))
     temp_k = float(args.get('temperature_k', 310.0))
     ionic_strength_m = float(args.get('ionic_strength_m', 0.15))
@@ -3356,17 +3663,35 @@ def tool_analyze_protein_and_docking_box(args: dict) -> dict:
     mutations = args.get('mutations') or []
 
     struct_text = pdb_text_inline
-    if not struct_text and pdb_path and os.path.exists(pdb_path):
-        with open(pdb_path, 'r', encoding='utf-8', errors='ignore') as f:
+    if not struct_text and pdb_path:
+        expanded_pdb = os.path.expanduser(pdb_path)
+        if not os.path.exists(expanded_pdb):
+            raise FileNotFoundError(f"找不到指定的 PDB/mmCIF 结构文件: {pdb_path}")
+        with open(expanded_pdb, 'r', encoding='utf-8', errors='ignore') as f:
             struct_text = f.read()
 
     heavy_atoms, coords, site_coords, ligand_instances, ligand_order = ([], [], [], {}, [])
     if struct_text:
         heavy_atoms, coords, site_coords, ligand_instances, ligand_order = _parse_structure_atoms_for_ligsite(struct_text)
 
-    chains = _split_protein_chains(raw_seq)
-    if not chains:
+    used_demo = False
+    if raw_seq:
+        chains = _split_protein_chains(raw_seq)
+        if not chains:
+            raise ValueError("传入的 sequence 未包含有效的标准 20 种氨基酸残基，请检查输入格式")
+    elif struct_text:
+        chains = _extract_protein_chains_from_structure(struct_text)
+        if not chains:
+            if use_demo:
+                chains = ['MKVLLFAAVVGGLAAAGVSAKELRKIYEDGKVTYTLDNGKPVVLVFYPADFTFVCPTEIIAFSENAAKKFEEQGAQVLFASTDSEYSLLAWTNIPRKEGGLGPINIPLLADTN']
+                used_demo = True
+            else:
+                raise ValueError("传入的结构文件未解析出标准蛋白多肽链，且未提供 sequence（如需演示蛋白请显式传入 use_demo=true）")
+    elif use_demo:
         chains = ['MKVLLFAAVVGGLAAAGVSAKELRKIYEDGKVTYTLDNGKPVVLVFYPADFTFVCPTEIIAFSENAAKKFEEQGAQVLFASTDSEYSLLAWTNIPRKEGGLGPINIPLLADTN']
+        used_demo = True
+    else:
+        raise ValueError("必须提供 sequence、pdb_path 或 pdb_text 之一（仅当显式传入 use_demo=true 时才使用内置演示蛋白）")
     clean_seq = ''.join(chains)
 
     length = len(clean_seq)
@@ -3527,6 +3852,7 @@ def tool_analyze_protein_and_docking_box(args: dict) -> dict:
         "top_idp_mean": round(top_idp_mean, 3),
         "uversky_distance": round(uversky_dist, 4),
         "debye_length_a": debye_length_a,
+        "is_demo_protein": used_demo,
         "ddg_model_type": "empirical_heuristic",
         "ligand_instances": lig_summary_list,
         "pockets": pockets_out,
@@ -3892,6 +4218,14 @@ def tool_analyze_qpcr_ddct(args: dict) -> dict:
     melt_tolerance = float(args.get("melt_tolerance", 1.0))
     mult_comp = (args.get("multiple_comparison") or "holm").strip().lower()
 
+    def _norm_qpcr_key(val: str) -> str:
+        return " ".join(str(val or "").strip().split()).lower()
+
+    def _composite_sample_key(grp_str: str, sample_str: str) -> str:
+        gk_s = _norm_qpcr_key(grp_str)
+        sk_s = _norm_qpcr_key(sample_str)
+        return f"{gk_s}::{sk_s}" if gk_s else sk_s
+
     parsed_wells = []
     target_sample_tms = {}
     target_sample_cts = {}
@@ -3926,10 +4260,11 @@ def tool_analyze_qpcr_ddct(args: dict) -> dict:
         eff_val = _norm_eff(rec.get("efficiency"))
         w_type = _infer_qpcr_well_type(s, grp, task_raw, qty_val)
         if w_type == "sample":
+            gk_norm = _norm_qpcr_key(g)
             if ct_val is not None:
-                target_sample_cts.setdefault(g.lower(), []).append(ct_val)
+                target_sample_cts.setdefault(gk_norm, []).append(ct_val)
             if tm_val is not None:
-                target_sample_tms.setdefault(g.lower(), []).append(tm_val)
+                target_sample_tms.setdefault(gk_norm, []).append(tm_val)
         parsed_wells.append({
             "index": idx,
             "sample": s,
@@ -3953,16 +4288,20 @@ def tool_analyze_qpcr_ddct(args: dict) -> dict:
     qc_flags = []
     contaminated_targets = set()
     grouped = {}
-    sample_group_map = {}
-    sample_order = []
+    bucket_sample_name = {}
+    bucket_group_name = {}
+    bucket_raw_group = {}
+    bucket_order = []
     target_case_map = {}
     well_effs_by_target = {}
     std_pts_by_target = {}
+    sample_groups_seen = {}
+    sample_display_by_norm = {}
 
     for w in parsed_wells:
         s = w["sample"]
         g = w["gene"]
-        gk = g.lower()
+        gk = _norm_qpcr_key(g)
         grp = w["group"]
         w_type = w["well_type"]
         ct_val = w["ct"]
@@ -3983,6 +4322,11 @@ def tool_analyze_qpcr_ddct(args: dict) -> dict:
                     contaminated_targets.add(g)
                     warnings.append(f"no-RT 孔 ({s} / {g}) 检出扩增 Ct={ct_val:.2f} (ΔCt < {nort_dct_threshold:.1f})")
         elif w_type == "sample":
+            if grp:
+                s_norm = _norm_qpcr_key(s)
+                sample_display_by_norm.setdefault(s_norm, s)
+                g_map = sample_groups_seen.setdefault(s_norm, {})
+                g_map.setdefault(_norm_qpcr_key(grp), grp)
             if ct_val is None:
                 w_flags.append("undetermined")
                 warnings.append(f"样品孔 ({s} / {g}) 未检出 Ct (Undetermined)，已从计算中排除")
@@ -3998,21 +4342,43 @@ def tool_analyze_qpcr_ddct(args: dict) -> dict:
                     std_pts_by_target.setdefault(gk, []).append((math.log10(w["quantity"]), ct_val))
 
         if w_flags:
-            qc_flags.append({"sample": s, "gene": g, "well_type": w_type, "flags": w_flags})
+            qc_flags.append({"sample": s, "group": grp, "gene": g, "well_type": w_type, "flags": w_flags})
 
-        # 仅无 meltOutlier 且非空的 sample 孔进入 ΔΔCt 统计
+        # 仅无 meltOutlier 且非空的 sample 孔进入 ΔΔCt 统计；按 (group_key, sample_key) 复合键分桶，严禁跨组静默合并
         if w_type == "sample" and ct_val is not None and "meltOutlier" not in w_flags:
             target_case_map.setdefault(gk, g)
             if w["efficiency"] is not None:
                 well_effs_by_target.setdefault(gk, []).append(w["efficiency"])
-            if s not in sample_group_map:
-                sample_group_map[s] = grp if grp else s
-                sample_order.append(s)
-            grouped.setdefault((s, gk), []).append(ct_val)
+            bk = _composite_sample_key(grp, s)
+            if bk not in bucket_sample_name:
+                bucket_sample_name[bk] = s
+                bucket_group_name[bk] = grp if grp else s
+                bucket_raw_group[bk] = grp
+                bucket_order.append(bk)
+            grouped.setdefault((bk, gk), []).append(ct_val)
+
+    duplicated_sample_norms = set()
+    for s_norm in sorted(sample_groups_seen.keys()):
+        g_map = sample_groups_seen[s_norm]
+        if len(g_map) >= 2:
+            duplicated_sample_norms.add(s_norm)
+            disp_s = sample_display_by_norm.get(s_norm, s_norm)
+            grp_list = [g_map[k] for k in sorted(g_map.keys())]
+            warnings.append(
+                f"检测到跨组同名样本 '{disp_s}' 出现在多个分组 ({', '.join(grp_list)})，已按 (group, sample) 复合键独立分桶以防止跨组合并"
+            )
+            qc_flags.append({
+                "sample": disp_s,
+                "gene": "*",
+                "well_type": "sample",
+                "groups": grp_list,
+                "flags": ["duplicateSampleAcrossGroups"],
+            })
 
     std_eff_by_target = {}
     if eff_correction and std_pts_by_target:
         for gk, pts in std_pts_by_target.items():
+            g_disp = target_case_map.get(gk, gk)
             if len(pts) >= 2:
                 n_pts = float(len(pts))
                 sx = sum(p[0] for p in pts)
@@ -4022,10 +4388,27 @@ def tool_analyze_qpcr_ddct(args: dict) -> dict:
                 denom = n_pts * sxx - sx * sx
                 if abs(denom) > 1e-14:
                     slope = (n_pts * sxy - sx * sy) / denom
-                    if slope < 0:
-                        eff_s = (10.0 ** (-1.0 / slope)) - 1.0
-                        if math.isfinite(eff_s) and eff_s > 0.0:
-                            std_eff_by_target[gk] = max(0.10, min(1.50, eff_s))
+                    intercept = (sy - slope * sx) / n_pts
+                    mean_y = sy / n_pts
+                    ss_tot = sum((p[1] - mean_y) ** 2 for p in pts)
+                    ss_res = sum((p[1] - (slope * p[0] + intercept)) ** 2 for p in pts)
+                    r2 = max(0.0, min(1.0, 1.0 - (ss_res / ss_tot))) if ss_tot > 1e-14 else 0.0
+                    eff_s = ((10.0 ** (-1.0 / slope)) - 1.0) if slope < -1e-12 else float("nan")
+                    if slope < 0.0 and math.isfinite(eff_s) and math.isfinite(r2) and 0.50 <= eff_s <= 1.50 and r2 >= 0.90:
+                        std_eff_by_target[gk] = eff_s
+                        if r2 < 0.98:
+                            warnings.append(
+                                f"标准曲线 ({g_disp}) 拟合优度偏低 (R²={r2:.4f} < 0.98，E={eff_s * 100.0:.1f}%)，建议复核稀释梯度"
+                            )
+                        if eff_s < 0.90 or eff_s > 1.10:
+                            warnings.append(
+                                f"标准曲线 ({g_disp}) 扩增效率超出 MIQE 理想范围 90%–110% (E={eff_s * 100.0:.1f}%)，建议优化引物或退火条件"
+                            )
+                    else:
+                        eff_txt = f"{eff_s * 100.0:.1f}%" if math.isfinite(eff_s) else "N/A"
+                        warnings.append(
+                            f"标准曲线 ({g_disp}) 未通过有效性门禁 (slope={slope:.3f}, R²={r2:.4f}, E={eff_txt})，已拒绝注入 Pfaffl 效率校正（要求 slope<0, R²≥0.90, 50%≤E≤150%）"
+                        )
 
     def _resolve_eff(gk: str) -> float:
         if not eff_correction:
@@ -4037,26 +4420,42 @@ def tool_analyze_qpcr_ddct(args: dict) -> dict:
             return sum(we) / len(we)
         return max(0.10, min(1.50, default_eff_pct / 100.0)) if (math.isfinite(default_eff_pct) and default_eff_pct > 0.0) else 1.0
 
+    def _bucket_label(bk: str) -> str:
+        s_disp = bucket_sample_name.get(bk, bk)
+        raw_g = bucket_raw_group.get(bk, "")
+        if raw_g and _norm_qpcr_key(s_disp) in duplicated_sample_norms:
+            return f"{raw_g}/{s_disp}"
+        return s_disp
+
     means = {}
-    for (s, gk), cts in grouped.items():
+    for (bk, gk), cts in grouped.items():
         m = sum(cts) / len(cts)
         sd = math.sqrt(sum((v - m) ** 2 for v in cts) / max(1, len(cts) - 1)) if len(cts) > 1 else 0.0
-        means[(s, gk)] = (m, sd, len(cts))
+        means[(bk, gk)] = (m, sd, len(cts))
         if sd > sd_threshold:
-            warnings.append(f"{s} / {target_case_map.get(gk, gk)} 复孔 Ct SD={sd:.2f} 超过阈值 {sd_threshold:.2f}")
+            warnings.append(f"{_bucket_label(bk)} / {target_case_map.get(gk, gk)} 复孔 Ct SD={sd:.2f} 超过阈值 {sd_threshold:.2f}")
 
-    samples = sample_order if sample_order else sorted({k[0] for k in means.keys()})
-    active_ref_keys = [rk for rk in ref_keys_lower_list if rk in target_case_map]
+    samples = bucket_order if bucket_order else sorted({k[0] for k in means.keys()})
+    active_ref_keys = [_norm_qpcr_key(rk) for rk in req_ref_genes if _norm_qpcr_key(rk) in target_case_map]
     if not active_ref_keys and target_case_map:
         active_ref_keys = [sorted(target_case_map.keys())[0]]
     active_ref_set = set(active_ref_keys)
     genes_lower = sorted({k[1] for k in means.keys() if k[1] not in active_ref_set})
 
-    def is_ctrl_sample(s_name: str) -> bool:
-        grp_val = sample_group_map.get(s_name, s_name)
-        if ctrl_group and grp_val.lower() == ctrl_group.lower():
+    ctrl_group_norm = _norm_qpcr_key(ctrl_group)
+    ctrl_sample_norm = _norm_qpcr_key(ctrl_sample)
+    has_ctrl_group_match = bool(ctrl_group_norm) and any(
+        _norm_qpcr_key(bucket_group_name.get(bk, "")) == ctrl_group_norm for bk in samples
+    )
+
+    def is_ctrl_sample(bk: str) -> bool:
+        s_disp = bucket_sample_name.get(bk, "")
+        grp_val = bucket_group_name.get(bk, s_disp)
+        if has_ctrl_group_match:
+            return _norm_qpcr_key(grp_val) == ctrl_group_norm
+        if ctrl_group_norm and _norm_qpcr_key(grp_val) == ctrl_group_norm:
             return True
-        if s_name.lower() == ctrl_sample.lower() or grp_val.lower() == ctrl_sample.lower():
+        if _norm_qpcr_key(s_disp) == ctrl_sample_norm or _norm_qpcr_key(grp_val) == ctrl_sample_norm:
             return True
         return False
 
@@ -4065,8 +4464,8 @@ def tool_analyze_qpcr_ddct(args: dict) -> dict:
     ref_eff_baseline = {}
     for rk in active_ref_keys:
         scale_r = math.log2(1.0 + ref_eff_cache[rk])
-        ctrl_vals = [means[(s, rk)][0] for s in samples if is_ctrl_sample(s) and (s, rk) in means]
-        pool = ctrl_vals if ctrl_vals else [means[(s, rk)][0] for s in samples if (s, rk) in means]
+        ctrl_vals = [means[(bk, rk)][0] for bk in samples if is_ctrl_sample(bk) and (bk, rk) in means]
+        pool = ctrl_vals if ctrl_vals else [means[(bk, rk)][0] for bk in samples if (bk, rk) in means]
         if pool:
             mu_raw = sum(pool) / len(pool)
             ref_raw_baseline[rk] = mu_raw
@@ -4078,22 +4477,22 @@ def tool_analyze_qpcr_ddct(args: dict) -> dict:
 
     ref_ct_by_sample = {}
     ref_eff_ct_by_sample = {}
-    for s in samples:
+    for bk in samples:
         raw_deltas = []
         eff_deltas = []
         missing_refs = []
         for rk in valid_base_refs:
-            if (s, rk) in means:
-                m_ct = means[(s, rk)][0]
+            if (bk, rk) in means:
+                m_ct = means[(bk, rk)][0]
                 raw_deltas.append(m_ct - ref_raw_baseline[rk])
                 eff_deltas.append(m_ct * math.log2(1.0 + ref_eff_cache[rk]) - ref_eff_baseline[rk])
             else:
                 missing_refs.append(target_case_map.get(rk, rk))
         if raw_deltas:
             if len(valid_base_refs) >= 2 and missing_refs:
-                warnings.append(f"样品 {s} 缺失部分内参 ({', '.join(missing_refs)})，已按 qBase 逐内参基线中心化对齐")
-            ref_ct_by_sample[s] = global_raw_anchor + (sum(raw_deltas) / len(raw_deltas))
-            ref_eff_ct_by_sample[s] = global_eff_anchor + (sum(eff_deltas) / len(eff_deltas))
+                warnings.append(f"样品 {_bucket_label(bk)} 缺失部分内参 ({', '.join(missing_refs)})，已按 qBase 逐内参基线中心化对齐")
+            ref_ct_by_sample[bk] = global_raw_anchor + (sum(raw_deltas) / len(raw_deltas))
+            ref_eff_ct_by_sample[bk] = global_eff_anchor + (sum(eff_deltas) / len(eff_deltas))
 
     results = []
     group_summaries = []
@@ -4103,36 +4502,35 @@ def tool_analyze_qpcr_ddct(args: dict) -> dict:
         scale_t = math.log2(1.0 + eff_t)
 
         ctrl_dcts_for_cal = [
-            means[(s, gk)][0] * scale_t - ref_eff_ct_by_sample[s]
-            for s in samples
-            if is_ctrl_sample(s) and (s, gk) in means and s in ref_eff_ct_by_sample
+            means[(bk, gk)][0] * scale_t - ref_eff_ct_by_sample[bk]
+            for bk in samples
+            if is_ctrl_sample(bk) and (bk, gk) in means and bk in ref_eff_ct_by_sample
         ]
         if ctrl_dcts_for_cal:
             cal_dct = sum(ctrl_dcts_for_cal) / len(ctrl_dcts_for_cal)
-        elif (ctrl_sample, gk) in means and ctrl_sample in ref_eff_ct_by_sample:
-            cal_dct = means[(ctrl_sample, gk)][0] * scale_t - ref_eff_ct_by_sample[ctrl_sample]
         else:
             first_valid = next(
-                (means[(s, gk)][0] * scale_t - ref_eff_ct_by_sample[s] for s in samples if (s, gk) in means and s in ref_eff_ct_by_sample),
+                (means[(bk, gk)][0] * scale_t - ref_eff_ct_by_sample[bk] for bk in samples if (bk, gk) in means and bk in ref_eff_ct_by_sample),
                 0.0
             )
             cal_dct = first_valid
 
         sample_rows_for_gene = []
         cat_order = []
-        for s in samples:
-            if (s, gk) not in means or s not in ref_eff_ct_by_sample:
+        for bk in samples:
+            if (bk, gk) not in means or bk not in ref_eff_ct_by_sample:
                 continue
-            ref_eff_ct = ref_eff_ct_by_sample[s]
-            dct = means[(s, gk)][0] * scale_t - ref_eff_ct
+            ref_eff_ct = ref_eff_ct_by_sample[bk]
+            dct = means[(bk, gk)][0] * scale_t - ref_eff_ct
             ddct = dct - cal_dct
             fold = 2.0 ** (-ddct)
-            n_tech = means[(s, gk)][2]
-            cat = sample_group_map.get(s, s)
+            n_tech = means[(bk, gk)][2]
+            s_disp = bucket_sample_name.get(bk, bk)
+            cat = bucket_group_name.get(bk, s_disp)
             if cat not in cat_order:
                 cat_order.append(cat)
             row_obj = {
-                "sample": s,
+                "sample": s_disp,
                 "group": cat,
                 "gene": g_label,
                 "n_technical_wells": n_tech,
@@ -4141,17 +4539,17 @@ def tool_analyze_qpcr_ddct(args: dict) -> dict:
                 "relative_expression_2_neg_ddct": round(fold, 6),
                 "_raw_dct": dct,
                 "_raw_fold": fold,
-                "_is_control": is_ctrl_sample(s)
+                "_is_control": is_ctrl_sample(bk)
             }
             sample_rows_for_gene.append(row_obj)
             results.append({
-                "sample": s,
+                "sample": s_disp,
                 "group": cat,
                 "gene": g_label,
                 "n_technical_wells": n_tech,
-                "delta_ct": round(dct, 3),
-                "delta_delta_ct": round(ddct, 3),
-                "relative_expression_2_neg_ddct": round(fold, 4)
+                "delta_ct": round(dct, 6),
+                "delta_delta_ct": round(ddct, 6),
+                "relative_expression_2_neg_ddct": round(fold, 6)
             })
 
         ctrl_sample_dcts = [r["_raw_dct"] for r in sample_rows_for_gene if r["_is_control"]]
@@ -4289,6 +4687,57 @@ def tool_design_plate_layout(args: dict) -> dict:
     }
 
 
+def _decode_abif_numeric_array(raw_bytes: bytes, entries: dict, key: str, as_int: bool = False) -> list:
+    """按 ABIF 规范 elemType (1=int8, 2=uint8, 3=uint16, 4=int16, 5=uint16/int32, 7=float32, 8=float64) 解码数值数组。"""
+    import struct
+    if key not in entries:
+        return []
+    e_type, e_size, n_el, d_size, d_off = entries[key]
+    if d_size <= 0:
+        return []
+    if d_size <= 4:
+        b = struct.pack(">i", d_off)[:max(0, d_size)]
+    else:
+        b = raw_bytes[d_off:d_off + d_size] if (0 <= d_off and d_off + d_size <= len(raw_bytes)) else b""
+    if not b:
+        return []
+
+    def _unpack(fmt_char: str, item_bytes: int, clamp_zero: bool = False, is_float: bool = False) -> list:
+        max_cnt = len(b) // item_bytes
+        cnt = min(int(n_el), max_cnt) if (n_el and int(n_el) > 0) else max_cnt
+        if cnt <= 0:
+            return []
+        vals = struct.unpack(f">{cnt}{fmt_char}", b[:cnt * item_bytes])
+        if is_float:
+            cleaned = [max(0.0, float(v)) if math.isfinite(v) else 0.0 for v in vals]
+            return [int(round(v)) for v in cleaned] if as_int else cleaned
+        if clamp_zero:
+            return [max(0, int(v)) for v in vals]
+        return [int(v) for v in vals]
+
+    if e_type == 1:
+        return _unpack("b", 1, clamp_zero=True)
+    if e_type == 2:
+        return _unpack("B", 1, clamp_zero=False)
+    if e_type == 3:
+        return _unpack("H", 2, clamp_zero=False)
+    if e_type == 4:
+        return _unpack("h", 2, clamp_zero=True)
+    if e_type == 5:
+        if e_size == 4:
+            return _unpack("i", 4, clamp_zero=True)
+        return _unpack("H", 2, clamp_zero=False)
+    if e_type == 7:
+        return _unpack("f", 4, clamp_zero=True, is_float=True)
+    if e_type == 8:
+        return _unpack("d", 8, clamp_zero=True, is_float=True)
+    if e_size == 1:
+        return _unpack("B", 1, clamp_zero=False)
+    if e_size == 4:
+        return _unpack("i", 4, clamp_zero=True)
+    return _unpack("h", 2, clamp_zero=True)
+
+
 def _parse_ab1_bytes(raw_bytes: bytes) -> dict:
     """原生解析 Applied Biosystems ABIF (.ab1/.abi) 二进制文件的 PBAS、PCON、PLOC 与 DATA 9..12 四通道"""
     if len(raw_bytes) < 34 or raw_bytes[:4] != b"ABIF":
@@ -4317,28 +4766,34 @@ def _parse_ab1_bytes(raw_bytes: bytes) -> dict:
             return struct.pack(">i", d_off)[:max(0, d_size)]
         return raw_bytes[d_off:d_off + d_size] if d_off + d_size <= len(raw_bytes) else b""
 
-    def get_u16_array(key):
-        b = get_bytes(key)
-        cnt = len(b) // 2
-        return list(struct.unpack(f">{cnt}H", b[:cnt * 2])) if cnt > 0 else []
-
     fwo = get_bytes("FWO_#1").decode("ascii", errors="ignore").upper() or "GATC"
     d_nums = [9, 10, 11, 12] if "DATA#9" in entries else [1, 2, 3, 4]
     traces = {}
     for idx, ch in enumerate(fwo[:4]):
-        traces[ch] = get_u16_array(f"DATA#{d_nums[idx]}")
+        traces[ch] = _decode_abif_numeric_array(raw_bytes, entries, f"DATA#{d_nums[idx]}", as_int=False)
 
     pbas_bytes = get_bytes("PBAS#1") or get_bytes("PBAS#2")
     seq = "".join(ch for ch in pbas_bytes.decode("ascii", errors="ignore").upper() if ch in "ACGTNRYSWKMBDHV")
-    pcon_bytes = get_bytes("PCON#1") or get_bytes("PCON#2")
-    quals = list(pcon_bytes[:len(seq)]) if pcon_bytes else [40] * len(seq)
-    plocs = get_u16_array("PLOC#1") or get_u16_array("PLOC#2")
+    pcon_key = "PCON#1" if "PCON#1" in entries else ("PCON#2" if "PCON#2" in entries else None)
+    if pcon_key:
+        quals = _decode_abif_numeric_array(raw_bytes, entries, pcon_key, as_int=True)[:len(seq)]
+        if len(quals) < len(seq):
+            quals.extend([0] * (len(seq) - len(quals)))
+    else:
+        quals = [40] * len(seq)
+    plocs = (
+        _decode_abif_numeric_array(raw_bytes, entries, "PLOC#1", as_int=True)
+        or _decode_abif_numeric_array(raw_bytes, entries, "PLOC#2", as_int=True)
+    )
 
     double_peaks = []
     for i, base_ch in enumerate(seq):
         if i < len(plocs):
             t_idx = plocs[i]
-            sigs = sorted([(ch, traces.get(ch, [0])[t_idx] if t_idx < len(traces.get(ch, [])) else 0) for ch in "ACGT"], key=lambda x: -x[1])
+            sigs = sorted(
+                [(ch, traces.get(ch, [])[t_idx] if (0 <= t_idx < len(traces.get(ch, []))) else 0) for ch in "ACGT"],
+                key=lambda x: -x[1]
+            )
             if sigs[0][1] > 0 and (sigs[1][1] / sigs[0][1]) >= 0.30:
                 double_peaks.append({
                     "read_pos_1based": i + 1,
@@ -4374,22 +4829,20 @@ def _extract_ab1_peaks_acgt(raw_bytes: bytes) -> Dict[str, Any]:
             return struct.pack(">i", d_off)[:max(0, d_size)]
         return raw_bytes[d_off:d_off + d_size] if d_off + d_size <= len(raw_bytes) else b""
 
-    def get_u16_array(key: str) -> List[int]:
-        b = get_bytes(key)
-        cnt = len(b) // 2
-        return list(struct.unpack(f">{cnt}H", b[:cnt * 2])) if cnt > 0 else []
-
     fwo = get_bytes("FWO_#1").decode("ascii", errors="ignore").upper() or "GATC"
     d_nums = [9, 10, 11, 12] if "DATA#9" in entries else [1, 2, 3, 4]
     traces = {}
     for idx, ch in enumerate(fwo[:4]):
-        traces[ch] = get_u16_array(f"DATA#{d_nums[idx]}")
+        traces[ch] = _decode_abif_numeric_array(raw_bytes, entries, f"DATA#{d_nums[idx]}", as_int=False)
 
     pbas_bytes = get_bytes("PBAS#1") or get_bytes("PBAS#2")
     seq = "".join(ch for ch in pbas_bytes.decode("ascii", errors="ignore").upper() if ch in "ACGTNRYSWKMBDHV")
-    plocs = get_u16_array("PLOC#1") or get_u16_array("PLOC#2")
-    pcon_bytes = get_bytes("PCON#1") or get_bytes("PCON#2")
-    qualities = [int(b) for b in pcon_bytes[:len(seq)]] if pcon_bytes else [0] * len(seq)
+    plocs = (
+        _decode_abif_numeric_array(raw_bytes, entries, "PLOC#1", as_int=True)
+        or _decode_abif_numeric_array(raw_bytes, entries, "PLOC#2", as_int=True)
+    )
+    pcon_key = "PCON#1" if "PCON#1" in entries else ("PCON#2" if "PCON#2" in entries else None)
+    qualities = _decode_abif_numeric_array(raw_bytes, entries, pcon_key, as_int=True)[:len(seq)] if pcon_key else [0] * len(seq)
     if len(qualities) < len(seq):
         qualities.extend([0] * (len(seq) - len(qualities)))
 
@@ -4589,18 +5042,30 @@ def _align_single_sanger_read(parsed: dict, sample_name: str, ref_seq: str, ref_
     aligned_len = max(1, len(pairs))
     identity_pct = round(matches * 100.0 / aligned_len, 1)
     is_unaligned = (max_hits == 0 and identity_pct < 60.0)
+
+    # P3-2: 仅统计 Mott 高质量修剪区 [trim_s, trim_e) 内的杂合双峰（对齐 Swift SangerAlignmentEngine）
+    raw_double_peaks = parsed.get("double_peaks") or []
+    trimmed_double_peaks = [
+        dp for dp in raw_double_peaks
+        if trim_s < int(dp.get("read_pos_1based", 0)) <= trim_e
+    ]
+
+    # P3-3: 从比对对 pairs 中实际起止非空位参考坐标计算 matched_ref_start/end_1based
+    first_ref0 = next((p[2] for p in pairs if p[0] != "-"), est_start)
+    last_ref0 = next((p[2] for p in reversed(pairs) if p[0] != "-"), first_ref0)
+
     if is_unaligned:
         verdict = "未匹配到同源区"
         batch_verdict = "unmatched"
         hq_covered_ref_positions.clear()
-    elif len(mismatches) == 0 and len(parsed["double_peaks"]) == 0:
+    elif len(mismatches) == 0 and len(trimmed_double_peaks) == 0:
         verdict = "测序完全匹配 (100% 零突变通过)"
         batch_verdict = "pass"
     elif len(mismatches) > 0:
         verdict = f"检出 {len(mismatches)} 处点突变 / 碱基替换 (SNP)"
         batch_verdict = "failed"
     else:
-        verdict = f"检出 {len(parsed['double_peaks'])} 处杂合双峰预警"
+        verdict = f"检出 {len(trimmed_double_peaks)} 处杂合双峰预警"
         batch_verdict = "needsReview"
 
     return {
@@ -4614,13 +5079,14 @@ def _align_single_sanger_read(parsed: dict, sample_name: str, ref_seq: str, ref_
         "reference_plasmid": ref_title,
         "reference_length_bp": ref_len,
         "strand": "-" if is_rev else "+",
-        "matched_ref_start_1based": (est_start % ref_len) + 1,
-        "matched_ref_end_1based": ((est_start + len(chosen_q) - 1) % ref_len) + 1,
+        "matched_ref_start_1based": (first_ref0 % ref_len) + 1,
+        "matched_ref_end_1based": (last_ref0 % ref_len) + 1,
         "identity_percent": identity_pct,
         "verdict": verdict,
         "batch_verdict": batch_verdict,
         "mismatches": mismatches,
-        "double_peaks": parsed["double_peaks"]
+        "double_peaks": trimmed_double_peaks,
+        "raw_double_peak_count": len(raw_double_peaks),
     }
 
 
@@ -4633,6 +5099,7 @@ def tool_verify_sanger_sequencing(args: dict) -> dict:
     trim_q = int(args.get("trim_quality_threshold", 20))
     batch_files = args.get("files") or []
     references_in = args.get("references") or []
+    use_demo = (args.get("use_demo") is True)
 
     default_egfp_ref = clean_seq(
         "GCTAGCGCTACCGGTCGCCACCATGGTGAGCAAGGGCGAGGAGCTGTTCACCGGGGTGGTG"
@@ -4643,6 +5110,8 @@ def tool_verify_sanger_sequencing(args: dict) -> dict:
         "GTCCAGGAGCGCACCATCTTCTTCAAGGACGACGGCAACTACAAGACCCGCGCCGAGGTG"
     )
 
+    primary_ref_seq = ""
+    primary_ref_title = ""
     if ref_seq_arg:
         primary_ref_seq = clean_seq(ref_seq_arg)
         primary_ref_title = plasmid_name or "Custom_Reference"
@@ -4651,7 +5120,7 @@ def tool_verify_sanger_sequencing(args: dict) -> dict:
         item = find_plasmid_in_pool(plasmid_name, pool)
         primary_ref_seq = clean_seq(item["dnaInfo"]["sequence"])
         primary_ref_title = item["name"]
-    else:
+    elif use_demo:
         primary_ref_seq = default_egfp_ref
         primary_ref_title = "EGFP-CDS 标准参考载体"
 
@@ -4674,6 +5143,8 @@ def tool_verify_sanger_sequencing(args: dict) -> dict:
                     "has_explicit_target": has_explicit,
                 }
         if not cand_refs:
+            if not primary_ref_seq:
+                raise ValueError("必须提供 reference_sequence、plasmid_name 或 references 作为参考质粒（仅当显式传入 use_demo=true 时才使用内置 EGFP-CDS 演示参考序列）")
             cand_refs.append((primary_ref_title, primary_ref_seq))
             ref_meta_map[primary_ref_title] = {
                 "target_start_1based": 1,
@@ -4778,15 +5249,22 @@ def tool_verify_sanger_sequencing(args: dict) -> dict:
             "reads": read_reports
         }
 
-    if ab1_path and os.path.exists(os.path.expanduser(ab1_path)):
+    if not primary_ref_seq:
+        raise ValueError("必须提供 reference_sequence、plasmid_name 或 references 作为参考质粒（仅当显式传入 use_demo=true 时才使用内置 EGFP-CDS 演示参考序列）")
+
+    if ab1_path:
         full_ab1 = os.path.expanduser(ab1_path)
+        if not os.path.exists(full_ab1):
+            raise FileNotFoundError(f"找不到指定的测序文件 ab1_file_path: {ab1_path}")
         with open(full_ab1, "rb") as f:
             parsed = _parse_ab1_bytes(f.read())
-        sample_name = os.path.basename(full_ab1)
-    else:
+        sample_name = args.get("sample_name") or os.path.basename(full_ab1)
+    elif read_seq_arg:
         seq_clean = clean_seq(read_seq_arg)
         parsed = {"is_ab1": False, "sequence": seq_clean, "qualities": [42] * len(seq_clean), "double_peaks": []}
         sample_name = args.get("sample_name") or "Sanger_Read"
+    else:
+        raise ValueError("必须提供 ab1_file_path、read_sequence 或 files 测序读长输入")
 
     res = _align_single_sanger_read(parsed, sample_name, primary_ref_seq, primary_ref_title, trim_q=trim_q)
     res.pop("_hq_covered_ref_positions", None)
@@ -5217,8 +5695,15 @@ def _align_and_scale_hdr_window(wt_seq: str, hdr_seq: str, wt_cut0: int, req_win
     return peaks_from_sequence(down, primary_signal=wt_primary, background_signal=wt_bg)
 
 
+_CRISPR_DECONV_MODEL_ASSUMPTIONS = [
+    "采用 TIDE/ICE 风格的 Lawson-Hanson 非负最小二乘（NNLS）+ <1% 稀疏剪枝无偏重拟合（非 Synthego ICE 原版 LASSO 回归），基于理想 one-hot 线性峰高叠加假设。",
+    "对毛细管电泳次峰压缩敏感（例如次峰压缩约 30% 时 KO Score 可能系统性高估约 7–8 个百分点），定量解释需结合原始峰图质量。",
+    "默认假定输入峰矩阵已完成通道基线扣除与 Mott 质量修剪；当拟合优度 R² < 0.75 时定量结果不可靠，请参考 R² 缩放版指标（r_squared_scaled_indel_percent / r_squared_scaled_ko_score）。",
+]
+
+
 def deconvolve_sanger_crispr(args: dict) -> dict:
-    """Synthego ICE / TIDE 风格 Sanger 编辑池四通道峰图 NNLS 解卷积（与 Swift CRISPRDeconvolutionEngine 1:1 对齐）"""
+    """TIDE/ICE 风格 Lawson-Hanson NNLS + <1% 稀疏剪枝重拟合解卷积（与 Swift CRISPRDeconvolutionEngine 1:1 对齐）"""
     wt_seq = _clean_seq_preserving_n(args.get("wt_sequence") or "")
     sgrna_seq = clean_seq(args.get("sgrna_sequence") or "")
     hdr_seq = clean_seq(args.get("hdr_donor_sequence") or "") if args.get("hdr_donor_sequence") else ""
@@ -5252,11 +5737,14 @@ def deconvolve_sanger_crispr(args: dict) -> dict:
                 "wt_percent": 0.0,
                 "indel_percent": 0.0,
                 "ko_score": 0.0,
+                "r_squared_scaled_indel_percent": 0.0,
+                "r_squared_scaled_ko_score": 0.0,
                 "hdr_percent": 0.0,
                 "total_edited_percent": 0.0,
                 "r_squared": 0.0,
                 "residual_norm": 0.0,
                 "warnings": ["SGRNA_NOT_FOUND_IN_WT"],
+                "model_assumptions": list(_CRISPR_DECONV_MODEL_ASSUMPTIONS),
                 "alignment_offset_bp": align_offset_bp,
                 "hdr_wt_cosine_similarity": None,
                 "contributions": [],
@@ -5289,11 +5777,14 @@ def deconvolve_sanger_crispr(args: dict) -> dict:
             "wt_percent": 0.0,
             "indel_percent": 0.0,
             "ko_score": 0.0,
+            "r_squared_scaled_indel_percent": 0.0,
+            "r_squared_scaled_ko_score": 0.0,
             "hdr_percent": 0.0,
             "total_edited_percent": 0.0,
             "r_squared": 0.0,
             "residual_norm": 0.0,
             "warnings": warnings,
+            "model_assumptions": list(_CRISPR_DECONV_MODEL_ASSUMPTIONS),
             "alignment_offset_bp": align_offset_bp,
             "hdr_wt_cosine_similarity": None,
             "contributions": [],
@@ -5377,7 +5868,7 @@ def deconvolve_sanger_crispr(args: dict) -> dict:
 
     raw_weights, res_norm = solve_nnls_deconv(columns, rhs)
 
-    # Synthego ICE 稀疏剪枝 (< min_comp_pct%) + 支持集无偏重拟合
+    # TIDE/ICE 风格稀疏剪枝 (< min_comp_pct%) + 支持集无偏重拟合
     init_sum = sum(raw_weights)
     if init_sum > 1e-12 and min_comp_pct > 0.0:
         s_agg = [0.0] * len(shifts)
@@ -5516,11 +6007,14 @@ def deconvolve_sanger_crispr(args: dict) -> dict:
         "wt_percent": wt_pct,
         "indel_percent": indel_pct,
         "ko_score": ko_pct,
+        "r_squared_scaled_indel_percent": indel_pct * r_squared,
+        "r_squared_scaled_ko_score": ko_pct * r_squared,
         "hdr_percent": hdr_pct,
         "total_edited_percent": indel_pct + hdr_pct,
         "r_squared": r_squared,
         "residual_norm": res_norm,
         "warnings": warnings,
+        "model_assumptions": list(_CRISPR_DECONV_MODEL_ASSUMPTIONS),
         "alignment_offset_bp": align_offset_bp,
         "hdr_wt_cosine_similarity": hdr_cos_sim,
         "contributions": contributions,
@@ -6237,6 +6731,10 @@ def evaluate_golden_gate_overhangs(overhangs: list, matrix: dict) -> dict:
             if len(ov) != expected_len:
                 continue
             rc = rev_comp(ov)
+            if ov == rc:
+                # P3-10: 回文接头可自连/反向组装，结保真度强制为 0.0（对齐 SQLite individual_fidelity=0.0 与 Swift GoldenGateEngine）
+                fidelity = 0.0
+                break
             wc = float(counts.get(ov, {}).get(rc, 0) + counts.get(rc, {}).get(ov, 0))
             tot = 0.0
             ov_map = counts.get(ov, {})
@@ -6263,9 +6761,10 @@ def allocate_golden_gate_overhangs(
     matrix: dict = None,
     db_path: str = None,
 ) -> dict:
-    """基于 Pryor (2020) 实测矩阵全局优化分配无交叉/自错配 4-bp/3-bp 高保真接头（对齐 Swift GoldenGateEngine）"""
+    """基于 Pryor (2020) 实测矩阵，采用贪心 + 1-Swap + 确定性模拟退火启发式优化（受 NEB DAD 启发，不保证数学全局最优）分配高保真接头（对齐 Swift GoldenGateEngine）"""
     from functools import cmp_to_key
 
+    raw_enzyme_lower = str(enzyme_name or "bsai").strip().lower()
     canon_ekey = _canonical_gg_enzyme_key(enzyme_name)
     spec = TYPE_IIS_ENZYME_SPECS.get(canon_ekey, TYPE_IIS_ENZYME_SPECS["bsai"])
     ov_len = spec["overhang_len"]
@@ -6273,6 +6772,10 @@ def allocate_golden_gate_overhangs(
     clamped = max(2, min(max_frags, int(fragment_count)))
     junc_count = clamped if is_circular else (clamped + 1)
     warnings = []
+    if raw_enzyme_lower.startswith("esp3i"):
+        warnings.append(
+            "注意：Esp3I 独立实测连接矩阵（Pryor et al. 2020 S3）未内置，当前已近似采用 BsmBI-v2（Pryor et al. 2020 S2）保真度矩阵。"
+        )
     if fragment_count != clamped:
         warnings.append(f"片段数已调整至支持范围 2–{max_frags} ({clamped})。")
 
@@ -6748,7 +7251,7 @@ def detect_junction_spanning_sites(
 
 
 def design_golden_gate_assembly(args: dict) -> dict:
-    """端到端 Type IIS Golden Gate 全局优化接头分配、内源位点 Domestication 与跨界位点检测"""
+    """端到端 Type IIS Golden Gate 启发式接头分配（贪心 + 1-Swap + 确定性模拟退火，受 NEB DAD 启发，不保证数学全局最优）、内源位点 Domestication 与跨界位点检测"""
     enzyme_name = str(args.get("enzyme_name") or "BsaI").strip()
     spec = TYPE_IIS_ENZYME_SPECS.get(_canonical_gg_enzyme_key(enzyme_name), TYPE_IIS_ENZYME_SPECS["bsai"])
     fragments = args.get("fragments") or []
@@ -6760,7 +7263,7 @@ def design_golden_gate_assembly(args: dict) -> dict:
 
     ov_plan = allocate_golden_gate_overhangs(
         fragment_count=frag_cnt,
-        enzyme_name=spec["name"],
+        enzyme_name=enzyme_name,
         fixed_overhangs=fixed_overhangs,
         is_circular=is_circular,
         db_path=db_path,
@@ -6828,16 +7331,82 @@ def agarose_migration_y(size_bp: float, conc_label: str) -> float:
     return min(0.94, max(0.06, y))
 
 
+# NEB REBASE 三档甲基化敏感表 (dam, dcm, cpg)，每项取值: "none" / "impaired" / "blocked" / "requires"
+# 与 Swift RestrictionEnzyme.swift 100% 逐酶对齐（含 44 个敏感/依赖酶 + 19 个经核验非敏感酶）
 _METHYLATION_SENSITIVITY_TABLE = {
-    "clai": ["Dam", "CpG"], "xbai": ["Dam"], "bcli": ["Dam"], "mboi": ["Dam"], "dpnii": ["Dam"],
-    "hphi": ["Dam"], "taqi": ["Dam"], "nrui": ["Dam", "CpG"],
-    "stui": ["Dcm"], "apai": ["Dcm", "CpG"], "ecorii": ["Dcm"], "sexai": ["Dcm"], "styi": ["Dcm"], "bsai": ["Dcm", "CpG"],
-    "noti": ["CpG"], "hpaii": ["CpG"], "smai": ["CpG"], "sali": ["CpG"], "xhoi": ["CpG"],
-    "agei": ["CpG"], "sacii": ["CpG"], "eagi": ["CpG"], "pvui": ["CpG"], "bsmbi": ["CpG"],
+    # Dam-sensitive / dual-sensitive
+    "clai": ("blocked", "none", "blocked"),
+    "xbai": ("blocked", "none", "none"),
+    "bcli": ("blocked", "none", "none"),
+    "mboi": ("blocked", "none", "none"),
+    "dpnii": ("blocked", "none", "none"),
+    "taqi": ("blocked", "none", "none"),
+    "nrui": ("blocked", "none", "blocked"),
+    "hphi": ("blocked", "blocked", "none"),
+    # Dam-dependent
+    "dpni": ("requires", "none", "blocked"),
+    # Dcm-sensitive / impaired
+    "stui": ("none", "blocked", "none"),
+    "apai": ("none", "blocked", "blocked"),
+    "acc65i": ("none", "blocked", "blocked"),
+    "ecorii": ("none", "blocked", "none"),
+    "sexai": ("none", "blocked", "none"),
+    "bsai": ("none", "impaired", "blocked"),
+    # CpG-impaired (warnings only, do NOT zero out digest)
+    "xhoi": ("none", "none", "impaired"),
+    "xmai": ("none", "none", "impaired"),
+    "ecorv": ("none", "none", "impaired"),
+    # CpG-blocked
+    "ecori": ("none", "none", "blocked"),
+    "sali": ("none", "none", "blocked"),
+    "noti": ("none", "none", "blocked"),
+    "smai": ("none", "none", "blocked"),
+    "sacii": ("none", "none", "blocked"),
+    "eagi": ("none", "none", "blocked"),
+    "agei": ("none", "none", "blocked"),
+    "hpaii": ("none", "none", "blocked"),
+    "nari": ("none", "none", "blocked"),
+    "kasi": ("none", "none", "blocked"),
+    "pvui": ("none", "none", "blocked"),
+    "bsmbi": ("none", "none", "blocked"),
+    "esp3i": ("none", "none", "blocked"),
+    "mlui": ("none", "none", "blocked"),
+    "asci": ("none", "none", "blocked"),
+    "fsei": ("none", "none", "blocked"),
+    "naei": ("none", "none", "blocked"),
+    "bsiwi": ("none", "none", "blocked"),
+    "bsshii": ("none", "none", "blocked"),
+    "hincii": ("none", "none", "blocked"),
+    "avai": ("none", "none", "blocked"),
+    "bstbi": ("none", "none", "blocked"),
+    "hhai": ("none", "none", "blocked"),
+    "pmli": ("none", "none", "blocked"),
+    "sau3ai": ("none", "none", "blocked"),
+    "nhei": ("none", "none", "blocked"),
+    # Explicitly curated insensitive (NEB REBASE verified; StyI NEB R0500 is NOT Dcm-sensitive)
+    "kpni": ("none", "none", "none"),
+    "ncoi": ("none", "none", "none"),
+    "bamhi": ("none", "none", "none"),
+    "hindiii": ("none", "none", "none"),
+    "psti": ("none", "none", "none"),
+    "saci": ("none", "none", "none"),
+    "bglii": ("none", "none", "none"),
+    "bbsi": ("none", "none", "none"),
+    "sapi": ("none", "none", "none"),
+    "bspqi": ("none", "none", "none"),
+    "ndei": ("none", "none", "none"),
+    "spei": ("none", "none", "none"),
+    "pvuii": ("none", "none", "none"),
+    "scai": ("none", "none", "none"),
+    "drai": ("none", "none", "none"),
+    "haeiii": ("none", "none", "none"),
+    "hpai": ("none", "none", "none"),
+    "mspi": ("none", "none", "none"),
+    "styi": ("none", "none", "none"),
 }
 
 
-def _check_methylation_block(
+def _evaluate_methylation_status(
     enz_name: str,
     clean_seq: str,
     site_start0: int,
@@ -6846,11 +7415,13 @@ def _check_methylation_block(
     dam_methylated: bool,
     dcm_methylated: bool,
     cpg_methylated: bool,
-) -> set:
-    sens = _METHYLATION_SENSITIVITY_TABLE.get(enz_name.lower(), [])
+) -> dict:
+    """三档甲基化敏感性评估：区分完全阻断 (blocked_by) 与活性削弱提示 (impaired_by)，与 Swift RestrictionEnzyme 对齐。"""
+    sens = _METHYLATION_SENSITIVITY_TABLE.get(enz_name.lower(), ("none", "none", "none"))
     n_s = len(clean_seq)
-    if not sens or n_s == 0 or site_len <= 0:
-        return set()
+    if sens == ("none", "none", "none") or n_s == 0 or site_len <= 0:
+        return {"blocked_by": set(), "impaired_by": set()}
+    dam_lvl, dcm_lvl, cpg_lvl = sens
     pad = 4
     win = []
     actual_left_pad = 0
@@ -6879,13 +7450,41 @@ def _check_methylation_block(
             p0 = mi + 1
 
     blocked = set()
-    if dam_methylated and "Dam" in sens and _hits("GATC", (1, 2)):
+    impaired = set()
+
+    if dam_lvl == "blocked" and dam_methylated and _hits("GATC", (1, 2)):
         blocked.add("Dam (GATC)")
-    if dcm_methylated and "Dcm" in sens and (_hits("CCAGG", (1, 3)) or _hits("CCTGG", (1, 3))):
+    elif dam_lvl == "impaired" and dam_methylated and _hits("GATC", (1, 2)):
+        impaired.add("Dam (GATC)")
+    elif dam_lvl == "requires" and (not dam_methylated) and _hits("GATC", (1, 2)):
+        blocked.add("Dam required (unmethylated GATC)")
+
+    if dcm_lvl == "blocked" and dcm_methylated and (_hits("CCAGG", (1, 3)) or _hits("CCTGG", (1, 3))):
         blocked.add("Dcm (CCWGG)")
-    if cpg_methylated and "CpG" in sens and _hits("CG", (0, 1)):
+    elif dcm_lvl == "impaired" and dcm_methylated and (_hits("CCAGG", (1, 3)) or _hits("CCTGG", (1, 3))):
+        impaired.add("Dcm (CCWGG)")
+
+    if cpg_lvl == "blocked" and cpg_methylated and _hits("CG", (0, 1)):
         blocked.add("CpG (CG)")
-    return blocked
+    elif cpg_lvl == "impaired" and cpg_methylated and _hits("CG", (0, 1)):
+        impaired.add("CpG (CG)")
+
+    return {"blocked_by": blocked, "impaired_by": impaired}
+
+
+def _check_methylation_block(
+    enz_name: str,
+    clean_seq: str,
+    site_start0: int,
+    site_len: int,
+    is_circular: bool,
+    dam_methylated: bool,
+    dcm_methylated: bool,
+    cpg_methylated: bool,
+) -> set:
+    return _evaluate_methylation_status(
+        enz_name, clean_seq, site_start0, site_len, is_circular, dam_methylated, dcm_methylated, cpg_methylated
+    )["blocked_by"]
 
 
 def _find_enzyme_cut_positions(
@@ -7161,21 +7760,24 @@ def recommend_diagnostic_digests(args: dict) -> dict:
             "pvuii": "甘油 >5% 或高酶量易诱发星号活性",
             "xbai": "高甘油或超时孵育易诱发星号活性",
         }
-        def _collect_meth_blocks_py(ename: str, seq_s: str, site_s: str) -> set:
+        def _collect_meth_status_py(ename: str, seq_s: str, site_s: str) -> tuple:
             if not seq_s or not site_s:
-                return set()
+                return (set(), set())
             n_s = len(seq_s)
             sl = len(site_s)
             scan_s = (seq_s + seq_s[:sl - 1]) if is_circular else seq_s
             blocked = set()
+            impaired = set()
             pos = 0
             while True:
                 idx = scan_s.find(site_s, pos)
                 if idx == -1 or idx >= n_s:
                     break
                 pos = idx + 1
-                blocked |= _check_methylation_block(ename, seq_s, idx, sl, is_circular, dam_m, dcm_m, cpg_m)
-            return blocked
+                st = _evaluate_methylation_status(ename, seq_s, idx, sl, is_circular, dam_m, dcm_m, cpg_m)
+                blocked |= st["blocked_by"]
+                impaired |= st["impaired_by"]
+            return (blocked, impaired)
         for rec in top_items:
             enames = rec["enzyme_names"]
             temps = {temp_tbl.get(e.lower(), 37) for e in enames}
@@ -7183,13 +7785,21 @@ def recommend_diagnostic_digests(args: dict) -> dict:
                 detail = " + ".join(f"{e} ({temp_tbl.get(e.lower(), 37)}°C)" for e in enames)
                 warnings.append(f"方案 #{rec['rank']} 存在反应温度不兼容：{detail}，需分步顺序酶切。")
             b_descs = []
+            imp_descs = []
             for e in enames:
                 site_s = DEFAULT_DIAGNOSTIC_ENZYMES.get(e, ("", 0, 0))[0] or COMMON_ENZYMES.get(e, "")
-                blks = _collect_meth_blocks_py(e, clean_empty, site_s) | _collect_meth_blocks_py(e, clean_recomb, site_s)
+                b1, i1 = _collect_meth_status_py(e, clean_empty, site_s)
+                b2, i2 = _collect_meth_status_py(e, clean_recomb, site_s)
+                blks = b1 | b2
+                imps = i1 | i2
                 if blks:
                     b_descs.append(f"{e} [{'/'.join(sorted(blks))}]")
+                if imps:
+                    imp_descs.append(f"{e} [{'/'.join(sorted(imps))}]")
             if b_descs:
                 warnings.append(f"方案 #{rec['rank']} 在当前宿主甲基化条件下存在真实切点阻断 ({', '.join(b_descs)})，建议改用 Dam-/Dcm- 宿主或替换非敏感酶。")
+            if imp_descs:
+                warnings.append(f"方案 #{rec['rank']} 在当前宿主甲基化条件下存在酶切活性削弱 (impaired: {', '.join(imp_descs)})，可能出现不完全酶切。")
             for e in enames:
                 sn = star_tbl.get(e.lower())
                 if sn:
@@ -7394,6 +8004,10 @@ def design_crispr_hdr_donor(args: dict) -> dict:
     wt_pam_seq = ref[wt_pam_start0:wt_pam_start0 + 3]
 
     # Richardson et al. (Nat Biotechnol 2016) 36/91 nt asymmetric ssODN arm defaults
+    raw_left_arg = args.get("left_arm_length_bp")
+    raw_right_arg = args.get("right_arm_length_bp")
+    has_custom_arms = (raw_left_arg is not None) or (raw_right_arg is not None)
+    use_richardson_cut_anchor = (donor_format == "ssODN" and asymmetric_richardson and not has_custom_arms)
     if donor_format == "ssODN" and asymmetric_richardson:
         default_left_arm = 36 if strand == "+" else 91
         default_right_arm = 91 if strand == "+" else 36
@@ -7401,8 +8015,8 @@ def design_crispr_hdr_donor(args: dict) -> dict:
         default_arm = 60 if donor_format == "ssODN" else 600
         default_left_arm = default_arm
         default_right_arm = default_arm
-    req_left_arm = max(1, int(args.get("left_arm_length_bp") or default_left_arm))
-    req_right_arm = max(1, int(args.get("right_arm_length_bp") or default_right_arm))
+    req_left_arm = max(1, int(raw_left_arg if raw_left_arg is not None else default_left_arm))
+    req_right_arm = max(1, int(raw_right_arg if raw_right_arg is not None else default_right_arm))
 
     # 2. Detect or validate CDS (supports + / - strands & cds_frame_offset)
     is_in_cds = False
@@ -7647,12 +8261,41 @@ def design_crispr_hdr_donor(args: dict) -> dict:
             blocking_strategy = "failed_to_block"
             warnings.append("非编码区 PAM 关键碱基被用户编辑区间完全锁定，未能自动写入 PAM 阻断突变。")
 
-    # 4. Arm bounds
-    left_arm_start0 = max(0, edit_start0 - req_left_arm)
-    right_arm_end0_edited = min(len(edited_chars), edit_start0 + len(rep) + req_right_arm)
+    # 4. Arm bounds (Richardson 2016 defaults anchor 36/91 nt to Cas9 DSB cut site; custom arms anchor to edit site)
+    if use_richardson_cut_anchor:
+        if wt_cut_index0 < edit_start0:
+            cut_anchor_left = wt_cut_index0
+            cut_anchor_right = wt_cut_index0
+        elif wt_cut_index0 >= edit_end0:
+            cut_anchor_left = wt_cut_index0 + delta
+            cut_anchor_right = wt_cut_index0 + delta
+        else:
+            cut_anchor_left = edit_start0
+            cut_anchor_right = edit_start0 + len(rep)
+        left_arm_start0 = max(0, cut_anchor_left - req_left_arm)
+        right_arm_end0_edited = min(len(edited_chars), cut_anchor_right + req_right_arm)
+        min_edit_cov = 15
+        edit_cov_adjusted = False
+        if edit_start0 - left_arm_start0 < min_edit_cov:
+            adj_left = max(0, edit_start0 - min_edit_cov)
+            if adj_left < left_arm_start0:
+                left_arm_start0 = adj_left
+                edit_cov_adjusted = True
+        if right_arm_end0_edited - (edit_start0 + len(rep)) < min_edit_cov:
+            adj_right = min(len(edited_chars), edit_start0 + len(rep) + min_edit_cov)
+            if adj_right > right_arm_end0_edited:
+                right_arm_end0_edited = adj_right
+                edit_cov_adjusted = True
+        if edit_cov_adjusted:
+            warnings.append("编辑位点偏离 Cas9 DSB 切点较远，Richardson (2016) 切点锚定窗口已自动扩展以确保编辑区间两侧至少 15 bp 同源覆盖。")
+        if cut_anchor_left - left_arm_start0 < req_left_arm or right_arm_end0_edited - cut_anchor_right < req_right_arm:
+            warnings.append("参考序列在 DSB 切点侧翼长度不足，同源臂已按边界自动截断。")
+    else:
+        left_arm_start0 = max(0, edit_start0 - req_left_arm)
+        right_arm_end0_edited = min(len(edited_chars), edit_start0 + len(rep) + req_right_arm)
+        if edit_start0 - left_arm_start0 < req_left_arm or right_arm_end0_edited - (edit_start0 + len(rep)) < req_right_arm:
+            warnings.append("参考序列在编辑位点侧翼长度不足，同源臂已按边界自动截断。")
     right_arm_end0_wt = min(L, edit_end0 + (right_arm_end0_edited - (edit_start0 + len(rep))))
-    if edit_start0 - left_arm_start0 < req_left_arm or right_arm_end0_edited - (edit_start0 + len(rep)) < req_right_arm:
-        warnings.append("参考序列在编辑位点侧翼长度不足，同源臂已按边界自动截断。")
 
     # 5. Optional RFLP design
     rflp_spec = None
@@ -7912,7 +8555,7 @@ def design_crispr_hdr_donor(args: dict) -> dict:
     pam_still_intact = _is_pam_intact(edited_chars)
     cas9_recut_blocked = (blocking_strategy != "failed_to_block") and ((not pam_still_intact) or blocking_strategy == "seed_synonymous_fallback")
 
-    # 7. Slice homology arms & donor (supports Richardson 2016 36/91 nt target strand)
+    # 7. Slice homology arms & donor (supports Richardson 2016 36/91 nt cut-anchored target strand & custom labels)
     left_arm = final_edited_seq[left_arm_start0:edit_start0]
     insert_payload = final_edited_seq[edit_start0:edit_start0 + len(rep)]
     right_arm = final_edited_seq[edit_start0 + len(rep):right_arm_end0_edited]
@@ -7920,13 +8563,25 @@ def design_crispr_hdr_donor(args: dict) -> dict:
     if donor_format == "ssODN" and asymmetric_richardson:
         if strand == "+":
             donor_seq = rev_comp(raw_donor_fwd)
-            donor_strand_orientation = "target_strand_antisense_richardson_36_91"
+            polarity = "antisense"
         else:
             donor_seq = raw_donor_fwd
-            donor_strand_orientation = "target_strand_sense_richardson_91_36"
+            polarity = "sense"
+        if use_richardson_cut_anchor:
+            donor_strand_orientation = (
+                "target_strand_antisense_richardson_36_91"
+                if strand == "+"
+                else "target_strand_sense_richardson_91_36"
+            )
+        else:
+            sym_tag = "symmetric" if req_left_arm == req_right_arm else "asymmetric"
+            donor_strand_orientation = f"target_strand_{polarity}_custom_{sym_tag}"
     else:
         donor_seq = raw_donor_fwd
-        donor_strand_orientation = "forward_reference"
+        if has_custom_arms and req_left_arm != req_right_arm:
+            donor_strand_orientation = "forward_reference_custom_asymmetric"
+        else:
+            donor_strand_orientation = "forward_reference"
 
     # 8. Out-Out PCR genotyping primers strictly outside homology arms
     out_out = None
@@ -8084,11 +8739,14 @@ class DeconvoluteCrisprSangerOutputDict(TypedDict):
     wt_percent: float
     indel_percent: float
     ko_score: float
+    r_squared_scaled_indel_percent: float
+    r_squared_scaled_ko_score: float
     hdr_percent: float
     total_edited_percent: float
     r_squared: float
     residual_norm: float
     warnings: List[str]
+    model_assumptions: List[str]
     alignment_offset_bp: int
     hdr_wt_cosine_similarity: Optional[float]
     contributions: List[IndelContributionDict]
@@ -8322,6 +8980,7 @@ class DesignHdrDonorOutputDict(TypedDict):
 _GG_ENZYME_NORMALIZE = {
     "bsai": "BsaI",
     "bsmbi": "BsmBI",
+    "esp3i": "Esp3I",
     "bbsi": "BbsI",
     "sapi": "SapI",
 }
@@ -8351,9 +9010,9 @@ def _prepare_deconv_input_dict(raw: Dict[str, Any]) -> Dict[str, Any]:
     d = dict(raw)
     if d.get("is_reverse_strand_sgrna") is None:
         d["is_reverse_strand_sgrna"] = False
-    is_ab1_mode = bool((d.get("wt_ab1_path") or "").strip()) or bool((d.get("edited_ab1_path") or "").strip())
-    default_smin = -30 if is_ab1_mode else -20
-    default_smax = 14 if is_ab1_mode else 20
+    # 统一峰矩阵模式与 .ab1 模式默认偏移范围为 -20..+20 bp（对齐 Swift CRISPRDeconvolutionEngine；大片段缺失可显式传 -30..+14）
+    default_smin = -20
+    default_smax = 20
     for k, dv in (("shift_min_bp", default_smin), ("shift_max_bp", default_smax), ("noise_floor_weight", 1e-6), ("min_component_percent", 1.0), ("alignment_offset_bp", 0)):
         if d.get(k) is None:
             d[k] = dv
@@ -8490,11 +9149,14 @@ if _HAS_PYDANTIC:
         wt_percent: float
         indel_percent: float
         ko_score: float
+        r_squared_scaled_indel_percent: float = 0.0
+        r_squared_scaled_ko_score: float = 0.0
         hdr_percent: float
         total_edited_percent: float
         r_squared: float
         residual_norm: float
         warnings: List[str]
+        model_assumptions: List[str] = Field(default_factory=list)
         alignment_offset_bp: int = 0
         hdr_wt_cosine_similarity: Optional[float] = None
         contributions: List[IndelContributionModel]
@@ -8565,7 +9227,7 @@ if _HAS_PYDANTIC:
 
     class DesignGoldenGateAssemblyInput(BaseModel):
         model_config = ConfigDict(extra="forbid")
-        enzyme_name: Literal["BsaI", "BsmBI", "BbsI", "SapI"] = "BsaI"
+        enzyme_name: Literal["BsaI", "BsmBI", "Esp3I", "BbsI", "SapI"] = "BsaI"
         fragment_count: Optional[int] = Field(default=None, ge=2, le=24)
         is_circular: bool = True
         fixed_overhangs: List[str] = Field(default_factory=list)
@@ -8825,8 +9487,8 @@ def _stdlib_validate_gg(raw: Dict[str, Any]) -> Dict[str, Any]:
     if unknown:
         raise ValueError(f"design_golden_gate_assembly 存在未定义字段: {sorted(unknown)}")
     d = _prepare_gg_input_dict(raw)
-    if d["enzyme_name"] not in ("BsaI", "BsmBI", "BbsI", "SapI"):
-        raise ValueError(f"enzyme_name 仅支持 BsaI/BsmBI/BbsI/SapI，收到 {d['enzyme_name']}")
+    if d["enzyme_name"] not in ("BsaI", "BsmBI", "Esp3I", "BbsI", "SapI"):
+        raise ValueError(f"enzyme_name 仅支持 BsaI/BsmBI/Esp3I/BbsI/SapI，收到 {d['enzyme_name']}")
     host = str(d.get("host_organism") or "human").strip().lower()
     if host not in ("human", "ecoli", "yeast"):
         raise ValueError(f"host_organism 仅支持 human/ecoli/yeast，收到 {host}")
@@ -8901,7 +9563,7 @@ def _stdlib_validate_hdr(raw: Dict[str, Any]) -> Dict[str, Any]:
 
 def tool_deconvolute_crispr_sanger(args: Dict[str, Any]) -> DeconvoluteCrisprSangerOutputDict:
     """
-    对 CRISPR 编辑池 Sanger 测序信号执行 Synthego ICE 风格非负最小二乘（NNLS）混杂峰解卷积定量。
+    对 CRISPR 编辑池 Sanger 测序信号执行 TIDE/ICE 风格 Lawson-Hanson 非负最小二乘（NNLS）+ <1% 稀疏剪枝无偏重拟合解卷积定量。
 
     支持直接传入与 Swift 黄金测试向量 `crispr_deconv_golden.json` 对齐的四通道荧光峰值矩阵
     （`wt_peaks_acgt`、`edited_peaks_acgt`、`hdr_peaks_acgt`），也支持传入本地 `.ab1`/`.abi` 文件路径
@@ -9061,6 +9723,8 @@ MCP_TOOLS = [
                 "file_path": {"type": "string", "description": ".dna 文件的绝对路径"},
                 "alias_name": {"type": "string", "description": "可选简称或别名"},
                 "category": {"type": "string", "description": "分类标签（如 哺乳动物表达 / 原核表达 / 慢病毒/CRISPR）"},
+                "notes": {"type": "string", "description": "可选备注信息"},
+                "pool_path": {"type": "string", "description": "可选自定义质粒池 JSON 路径"},
                 "confirm": {"type": "boolean", "default": False, "description": "写操作确认：默认 false 仅返回 dry-run 预览 planned_writes，经用户同意后设为 true 执行落盘"}
             },
             "required": ["file_path"]
@@ -9076,10 +9740,13 @@ MCP_TOOLS = [
                 "vector_site": {"type": "string", "description": "载体插入/替换位点：可填特征名（如 'A1'）、酶切位点（如 'BamHI'）或坐标（如 '3382..4371'）"},
                 "insert_source": {"type": "string", "description": "插入片段来源：可填 '供体质粒名:特征名'（如 'TP53:TP53'），或直接传入 DNA 序列"},
                 "homology_length": {"type": "integer", "description": "同源臂长度 (bp)，默认 18", "default": 18},
+                "target_tm": {"type": "number", "description": "目标退火区 Tm (°C)，默认 60.0", "default": 60.0},
+                "primer_prefix": {"type": "string", "description": "可选引物命名前缀"},
                 "extra_5_bases": {"type": "string", "description": "可选 5' 端附加碱基（用于补齐 3n 阅读框或添加 Linker）"},
                 "extra_3_bases": {"type": "string", "description": "可选 3' 端附加碱基（正向 5'->3' 填写）"},
                 "remove_stop_codon": {"type": "boolean", "description": "是否自动去除插入片段末尾终止密码子", "default": True},
                 "include_vector_pcr_primers": {"type": "boolean", "description": "是否同时生成载体反向 PCR 线性化引物", "default": True},
+                "add_to_cart": {"type": "boolean", "description": "是否同步写入 GUI 引物池", "default": True},
                 "export_recombinant_dna": {"type": "boolean", "description": "是否同时导出组装好的重组质粒 .dna 文件", "default": False},
                 "output_dna_path": {"type": "string", "description": "可选：重组 .dna 导出目标路径"},
                 "confirm": {"type": "boolean", "default": False, "description": "当 export_recombinant_dna=true 时生效：默认 false 仅返回 dry-run 预览，设为 true 时才写盘并自动备份已存在文件"}
@@ -9096,7 +9763,10 @@ MCP_TOOLS = [
                 "vector_name": {"type": "string", "description": "质粒池中的载体名称"},
                 "vector_site": {"type": "string", "description": "载体线性化位点（特征名、酶切位点或起止坐标）"},
                 "fragments": {"type": "array", "items": {"type": "string"}, "description": "按组装顺序排列的片段来源列表（每项可为 '质粒名:特征名' 或 DNA 序列）"},
-                "homology_length": {"type": "integer", "default": 18}
+                "homology_length": {"type": "integer", "default": 18},
+                "target_tm": {"type": "number", "default": 60.0},
+                "remove_terminal_stop_codon": {"type": "boolean", "default": True},
+                "add_to_cart": {"type": "boolean", "default": True}
             },
             "required": ["vector_name", "vector_site", "fragments"]
         }
@@ -9111,7 +9781,9 @@ MCP_TOOLS = [
                 "feature_name": {"type": "string", "description": "待突变的目标 CDS/基因特征名称（如 'TP53' 或 'BRCA1'）"},
                 "mutation_spec": {"type": "string", "description": "氨基酸突变简写（如 'S42A'、'K15R' 或 'K15Δ'）"},
                 "homology_length": {"type": "integer", "default": 18},
-                "allow_wt_mismatch": {"type": "boolean", "description": "当输入的野生型氨基酸与实际位点不符时是否强制继续", "default": False}
+                "target_tm": {"type": "number", "default": 60.0},
+                "allow_wt_mismatch": {"type": "boolean", "description": "当输入的野生型氨基酸与实际位点不符时是否强制继续", "default": False},
+                "add_to_cart": {"type": "boolean", "default": True}
             },
             "required": ["plasmid_name", "feature_name", "mutation_spec"]
         }
@@ -9124,7 +9796,9 @@ MCP_TOOLS = [
             "properties": {
                 "plasmid_name": {"type": "string", "description": "质粒池中的质粒名称"},
                 "delete_target": {"type": "string", "description": "待删除的特征名称或起止坐标（如 '1033..1176'）"},
-                "homology_length": {"type": "integer", "default": 18}
+                "homology_length": {"type": "integer", "default": 18},
+                "target_tm": {"type": "number", "default": 60.0},
+                "add_to_cart": {"type": "boolean", "default": True}
             },
             "required": ["plasmid_name", "delete_target"]
         }
@@ -9142,6 +9816,7 @@ MCP_TOOLS = [
                 "vector_custom_ng": {"type": "number", "description": "可选：自定义载体投入量 (ng)，不传则按公式推荐"},
                 "vector_pmol": {"type": "number", "description": "经典摩尔比模式下载体最适使用量 (pmol)，默认 0.03", "default": 0.03},
                 "molar_ratio": {"type": "integer", "description": "经典摩尔比模式下 载体:片段 比例 1~5 (对应 1:1 ~ 1:5)，默认 3", "default": 3},
+                "sync_to_gui": {"type": "boolean", "default": True, "description": "是否同步至 Labworker GUI 生物计算器"},
                 "inserts": {
                     "type": "array",
                     "description": "插入片段列表",
@@ -9169,7 +9844,8 @@ MCP_TOOLS = [
                 "target_source": {"type": "string", "description": "基因特征来源（如 'TP53' 或 'pCMV-TP53:TP53'）或直接输入 DNA 序列"},
                 "gene_name": {"type": "string", "description": "可选引物命名前缀"},
                 "vector_type": {"type": "string", "enum": ["lentiCRISPRv2", "pX459"], "default": "lentiCRISPRv2"},
-                "top_n": {"type": "integer", "description": "返回评分最高的前 N 对 sgRNA 引物", "default": 3}
+                "top_n": {"type": "integer", "description": "返回评分最高的前 N 对 sgRNA 引物", "default": 3},
+                "add_to_cart": {"type": "boolean", "default": True}
             },
             "required": ["target_source"]
         }
@@ -9183,7 +9859,8 @@ MCP_TOOLS = [
                 "target_source": {"type": "string", "description": "基因特征来源（如 'BRCA1'）或直接输入 DNA 序列"},
                 "gene_name": {"type": "string", "description": "可选引物命名前缀"},
                 "loop_sequence": {"type": "string", "default": "CTCGAG"},
-                "top_n": {"type": "integer", "description": "返回评分最高的前 N 对 shRNA 引物", "default": 3}
+                "top_n": {"type": "integer", "description": "返回评分最高的前 N 对 shRNA 引物", "default": 3},
+                "add_to_cart": {"type": "boolean", "default": True}
             },
             "required": ["target_source"]
         }
@@ -9198,20 +9875,26 @@ MCP_TOOLS = [
                 "vendor": {"type": "string", "enum": ["tsingke_primer", "idt_bulk", "twist_bulk", "genscript_bulk", "eurofins_bulk", "bgi_bulk"], "default": "tsingke_primer", "description": "可选：订购商模板类型"},
                 "file_format": {"type": "string", "enum": ["xlsx", "csv"], "description": "可选：非擎科母版支持选择 xlsx 或 csv 输出格式"},
                 "output_path": {"type": "string", "description": "可选：导出目标文件路径"},
+                "primers": {"type": "array", "items": {"type": "object"}, "description": "可选：直接传入待导出的引物对象数组"},
                 "confirm": {"type": "boolean", "default": False, "description": "导出写操作确认：默认 false 仅返回 dry-run 预览 planned_writes，设为 true 时才执行导出并备份已存在文件"}
             }
         }
     },
     {
         "name": "analyze_protein_and_docking_box",
-        "description": "分析蛋白质氨基酸序列或 PDB 结构文件：计算分子量、理论等电点 pI、疏水性 GRAVY、LIGSITE P-S-P 结合口袋、共晶配体共识 AutoDock Vina 对接盒配置 (vina_config.txt) 及点突变 ΔΔG 热力学稳定性。",
+        "description": "分析蛋白质氨基酸序列或 PDB/mmCIF 结构文件：计算分子量、理论等电点 pI、疏水性 GRAVY、不稳定性指数、LIGSITE P-S-P 结合口袋、共晶配体共识 AutoDock Vina 对接盒配置 (vina_config.txt) 及经验启发式点突变 ΔΔG。",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "sequence": {"type": "string", "description": "氨基酸序列 (单字母代码)"},
-                "pdb_path": {"type": "string", "description": "可选本地 .pdb 结构文件绝对路径"},
+                "sequence": {"type": "string", "description": "氨基酸序列 (单字母代码，支持多链 FASTA)"},
+                "pdb_path": {"type": "string", "description": "可选本地 .pdb / .cif 结构文件绝对路径"},
+                "pdb_text": {"type": "string", "description": "可选内联 PDB / mmCIF 结构文本"},
                 "ph": {"type": "number", "description": "溶液 pH，默认 7.0", "default": 7.0},
-                "mutations": {"type": "array", "items": {"type": "string"}, "description": "可选点突变列表（如 ['V13A', 'T48P']）"}
+                "temperature_k": {"type": "number", "description": "温度 (K)，用于 Debye 屏蔽长度计算，默认 310.0", "default": 310.0},
+                "ionic_strength_m": {"type": "number", "description": "离子强度 (M)，默认 0.15", "default": 0.15},
+                "pka_scale": {"type": "string", "enum": ["bjellqvist", "emboss", "lehninger"], "default": "bjellqvist", "description": "pKa 标度 (bjellqvist / emboss / lehninger)"},
+                "mutations": {"type": "array", "items": {"type": "string"}, "description": "可选点突变列表（如 ['V13A', 'T48P']）"},
+                "use_demo": {"type": "boolean", "default": False, "description": "仅当显式设为 true 且未提供 sequence/pdb 时才使用内置 113 aa 演示蛋白"}
             }
         }
     },
@@ -9237,19 +9920,34 @@ MCP_TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "reference_gene": {"type": "string", "description": "内参基因名称，默认 ACTB", "default": "ACTB"},
+                "reference_gene": {"type": "string", "description": "内参基因名称（支持逗号分隔多内参），默认 ACTB", "default": "ACTB"},
+                "reference_genes": {"type": "array", "items": {"type": "string"}, "description": "可选：多内参基因名称数组"},
                 "control_sample": {"type": "string", "description": "对照组样本名称，默认 Control", "default": "Control"},
+                "control_group": {"type": "string", "description": "可选：对照组分组名称"},
+                "efficiency_correction": {"type": "boolean", "default": False, "description": "是否启用 Pfaffl 扩增效率校正"},
+                "default_efficiency_pct": {"type": "number", "default": 100.0, "description": "默认扩增效率 (%)，默认 100.0"},
                 "sd_threshold": {"type": "number", "description": "复孔 Ct SD 告警阈值，默认 0.30", "default": 0.30},
+                "ntc_ct_threshold": {"type": "number", "default": 35.0, "description": "NTC 污染判定 Ct 阈值，默认 35.0"},
+                "nort_dct_threshold": {"type": "number", "default": 5.0, "description": "no-RT 污染判定 ΔCt 阈值，默认 5.0"},
+                "melt_tolerance": {"type": "number", "default": 1.0, "description": "熔解曲线 Tm 离群容差 (°C)，默认 1.0"},
                 "multiple_comparison": {"type": "string", "enum": ["holm", "bh_fdr", "none"], "default": "holm", "description": "多重比较校正方法：holm (靶标内 Holm-Bonferroni)、bh_fdr (跨基因 Benjamini-Hochberg FDR) 或 none"},
                 "records": {
                     "type": "array",
-                    "description": "qPCR Ct 原始记录数组，每项含 sample, gene, ct",
+                    "description": "qPCR Ct 原始记录数组，每项含 sample, gene, ct 及可选 group/task/tm/efficiency/quantity",
                     "items": {
                         "type": "object",
                         "properties": {
                             "sample": {"type": "string"},
+                            "group": {"type": "string"},
                             "gene": {"type": "string"},
-                            "ct": {"type": "number"}
+                            "target": {"type": "string"},
+                            "ct": {"type": ["number", "string", "null"]},
+                            "task": {"type": "string"},
+                            "well_type": {"type": "string"},
+                            "type": {"type": "string"},
+                            "tm": {"type": ["number", "null"]},
+                            "efficiency": {"type": ["number", "null"]},
+                            "quantity": {"type": ["number", "null"]}
                         },
                         "required": ["sample", "gene", "ct"]
                     }
@@ -9297,7 +9995,10 @@ MCP_TOOLS = [
                     }
                 },
                 "trim_quality_threshold": {"type": "integer", "description": "5'/3' 低质量修剪 Phred Q 阈值，默认 20", "default": 20},
-                "min_pass_coverage_percent": {"type": "number", "description": "可选：克隆判定 pass 所需的最小 Q20 目标区间覆盖度百分比（默认全参考 70%、显式目标区间 95%）"}
+                "min_pass_coverage_percent": {"type": "number", "description": "可选：克隆判定 pass 所需的最小 Q20 目标区间覆盖度百分比（默认全参考 70%、显式目标区间 95%）"},
+                "sample_name": {"type": "string", "description": "可选：单读长模式下的自定义样本名称"},
+                "clone_grouping_regex": {"type": "string", "description": "可选：批量验证模式下的克隆引物后缀分组正则"},
+                "use_demo": {"type": "boolean", "default": False, "description": "仅当显式设为 true 且未提供参考序列时才使用内置 EGFP-CDS 演示参考序列"}
             }
         }
     },
@@ -9315,7 +10016,9 @@ MCP_TOOLS = [
                 "length_kb": {"type": "number", "description": "Linear DNA 长度(kb)"},
                 "value": {"type": "number", "description": "输入质量(µg)、摩尔(pmol)、浓度或 OD260 读数"},
                 "sample_type": {"type": "string", "enum": ["dna", "rna", "ssdna", "ssoligo"], "default": "dna"},
-                "dilution_factor": {"type": "number", "default": 1.0}
+                "dilution_factor": {"type": "number", "default": 1.0},
+                "molar_mass_convention": {"type": "string", "description": "可选：摩尔质量换算约定 (neb / standard)"},
+                "sequence": {"type": "string", "description": "可选：基于精确序列碱基组成计算分子量"}
             },
             "required": ["mode", "value"]
         }
@@ -9363,7 +10066,7 @@ MCP_TOOLS = [
     },
     {
         "name": "deconvolute_crispr_sanger",
-        "description": "对 CRISPR 编辑池 Sanger 测序信号执行 Synthego ICE 风格非负最小二乘（NNLS）混杂峰图解卷积定量，输出 -20..+20 bp 移码分布、总 Indel%、移码敲除率（KO Score）、HDR% 与拟合优度 R²，支持四通道峰矩阵（与 Swift 黄金测试向量一致）或本地 .ab1/.abi 文件路径。",
+        "description": "对 CRISPR 编辑池 Sanger 测序信号执行 TIDE/ICE 风格 Lawson-Hanson 非负最小二乘（NNLS）+ <1% 稀疏剪枝无偏重拟合解卷积（非原版 ICE LASSO），输出统一默认 -20..+20 bp 移码分布（支持显式扩展至 -30..+14 bp）、总 Indel%、移码敲除率（KO Score）、R² 缩放编辑率、HDR%、拟合优度 R² 与模型假设声明。",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -9390,10 +10093,10 @@ MCP_TOOLS = [
                 "is_reverse_strand_sgrna": {"type": "boolean", "default": False, "description": "sgRNA 是否位于负链"},
                 "window_length_bp": {"type": ["integer", "null"], "minimum": 1, "maximum": 1000, "default": 150, "description": "解卷积分析切点下游窗口长度 (bp)，默认 150"},
                 "requested_window_length_bp": {"type": ["integer", "null"], "minimum": 1, "maximum": 1000, "description": "兼容字段：同 window_length_bp"},
-                "shift_min_bp": {"type": "integer", "minimum": -50, "maximum": 0, "default": -20, "description": "最小缺失移码偏移 (bp)，峰矩阵默认 -20，.ab1 默认 -30"},
-                "shift_max_bp": {"type": "integer", "minimum": 0, "maximum": 50, "default": 20, "description": "最大插入移码偏移 (bp)，峰矩阵默认 20，.ab1 默认 14"},
+                "shift_min_bp": {"type": "integer", "minimum": -50, "maximum": 0, "default": -20, "description": "最小缺失移码偏移 (bp)，峰矩阵与 .ab1 统一默认 -20（大片段缺失可显式传 -30）"},
+                "shift_max_bp": {"type": "integer", "minimum": 0, "maximum": 50, "default": 20, "description": "最大插入移码偏移 (bp)，峰矩阵与 .ab1 统一默认 20（大片段缺失组合可显式传 14）"},
                 "noise_floor_weight": {"type": "number", "minimum": 0.0, "default": 1e-6, "description": "NNLS 权重噪声过滤阈值，默认 1e-6"},
-                "min_component_percent": {"type": "number", "minimum": 0.0, "maximum": 50.0, "default": 1.0, "description": "Synthego ICE 稀疏剪枝最小占比阈值 (%)，默认 1.0"},
+                "min_component_percent": {"type": "number", "minimum": 0.0, "maximum": 50.0, "default": 1.0, "description": "TIDE/ICE 风格稀疏剪枝最小占比阈值 (%)，默认 1.0"},
                 "alignment_offset_bp": {"type": "integer", "default": 0, "description": "上游 WT vs Edited 对齐偏移量 (bp)"},
                 "wt_ab1_path": {"type": ["string", "null"], "description": "可选：野生型 .ab1/.abi 测序文件绝对路径"},
                 "edited_ab1_path": {"type": ["string", "null"], "description": "可选：编辑池 .ab1/.abi 测序文件绝对路径"}
@@ -9410,11 +10113,14 @@ MCP_TOOLS = [
                 "wt_percent": {"type": "number"},
                 "indel_percent": {"type": "number"},
                 "ko_score": {"type": "number"},
+                "r_squared_scaled_indel_percent": {"type": "number"},
+                "r_squared_scaled_ko_score": {"type": "number"},
                 "hdr_percent": {"type": "number"},
                 "total_edited_percent": {"type": "number"},
                 "r_squared": {"type": "number"},
                 "residual_norm": {"type": "number"},
                 "warnings": {"type": "array", "items": {"type": "string"}},
+                "model_assumptions": {"type": "array", "items": {"type": "string"}},
                 "alignment_offset_bp": {"type": "integer"},
                 "hdr_wt_cosine_similarity": {"type": ["number", "null"]},
                 "contributions": {
@@ -9455,8 +10161,9 @@ MCP_TOOLS = [
             "required": [
                 "cut_index_0based", "is_reverse_strand_sgrna", "requested_window_bp",
                 "effective_window_bp", "wt_percent", "indel_percent", "ko_score",
+                "r_squared_scaled_indel_percent", "r_squared_scaled_ko_score",
                 "hdr_percent", "total_edited_percent", "r_squared", "residual_norm",
-                "warnings", "contributions", "dominant_indels"
+                "warnings", "model_assumptions", "contributions", "dominant_indels"
             ]
         }
     },
@@ -9533,12 +10240,12 @@ MCP_TOOLS = [
     },
     {
         "name": "design_golden_gate_assembly",
-        "description": "Type IIS（BsaI / BsmBI / BbsI / SapI）Golden Gate 组装引擎：基于 Libraries.sqlite 中 Pryor et al. (PLoS ONE 2020) 真实 PacBio SMRT 连接保真度矩阵实现 2–24 片段（SapI 2–15 片段）全局优化无交叉/自错配接头分配、宿主特异编码区同义密码子抹除（Domestication）与跨界新生位点检测。",
+        "description": "Type IIS（BsaI / BsmBI / Esp3I / BbsI / SapI）Golden Gate 组装引擎：基于 Libraries.sqlite 中 Pryor et al. (PLoS ONE 2020) 真实 PacBio SMRT 连接保真度矩阵，采用贪心 + 1-Swap + 确定性模拟退火启发式优化（受 NEB DAD 启发，不保证数学全局最优）实现 2–24 片段（SapI 2–15 片段）接头分配、宿主特异编码区同义密码子抹除（Domestication）与跨界新生位点检测（Esp3I 近似采用 BsmBI-v2 S2 矩阵）。",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
             "properties": {
-                "enzyme_name": {"type": "string", "enum": ["BsaI", "BsmBI", "BbsI", "SapI"], "default": "BsaI", "description": "Type IIS 内切酶名称"},
+                "enzyme_name": {"type": "string", "enum": ["BsaI", "BsmBI", "Esp3I", "BbsI", "SapI"], "default": "BsaI", "description": "Type IIS 内切酶名称"},
                 "fragment_count": {"type": ["integer", "null"], "minimum": 2, "maximum": 24, "description": "待组装片段总数 (4-bp 酶 2–24, SapI 2–15)；未传 fragments 时必填"},
                 "is_circular": {"type": "boolean", "default": True, "description": "是否为环状多片段组装（决定接点数=fragment_count 或 fragment_count+1）"},
                 "fixed_overhangs": {"type": "array", "items": {"type": "string"}, "default": [], "description": "可选：用户锁定保留的黏性末端接头列表（如 ['GGAG', 'CGCT']）"},
@@ -9669,15 +10376,19 @@ MCP_TOOLS = [
             "properties": {
                 "reference_sequence": {"type": "string", "minLength": 25, "description": "野生型靶位点基因组/质粒参考 DNA 序列 (>= 25 bp)"},
                 "sgrna_sequence": {"type": "string", "minLength": 15, "description": "sgRNA protospacer 序列 (>= 15 nt)"},
+                "sgRNASequence": {"type": "string", "minLength": 15, "description": "向后兼容别名：同 sgrna_sequence"},
                 "strand": {"type": "string", "enum": ["+", "-"], "default": "+", "description": "sgRNA 靶向链方向 ('+' 或 '-')"},
                 "edit_start_0based": {"type": "integer", "minimum": 0, "description": "预期替换/插入区间在 reference_sequence 中的起始 0-based 坐标"},
                 "edit_end_0based": {"type": "integer", "minimum": 0, "description": "预期替换/插入区间终止 0-based 坐标（纯插入时等于 edit_start_0based）"},
                 "replacement_sequence": {"type": "string", "description": "待敲入或替换的 DNA 序列（删除编辑时可为空串）"},
                 "donor_format": {"type": "string", "enum": ["ssODN", "dsDNAPlasmid"], "default": "ssODN", "description": "Donor 模板形式：ssODN (默认 60 nt 臂) 或 dsDNAPlasmid (默认 600 bp 臂)"},
+                "asymmetric_richardson_ssodn": {"type": "boolean", "default": False, "description": "是否采用 Richardson (2016) 36/91 nt 非对称 ssODN 靶链设计"},
                 "left_arm_length_bp": {"type": ["integer", "null"], "minimum": 1, "description": "可选：自定义左同源臂长度 (bp/nt)"},
                 "right_arm_length_bp": {"type": ["integer", "null"], "minimum": 1, "description": "可选：自定义右同源臂长度 (bp/nt)"},
                 "cds_start_1based": {"type": ["integer", "null"], "minimum": 1, "description": "可选：显式指定 CDS 起始 1-based 坐标"},
                 "cds_end_1based": {"type": ["integer", "null"], "minimum": 3, "description": "可选：显式指定 CDS 终止 1-based 坐标"},
+                "cds_strand": {"type": "string", "enum": ["+", "-"], "default": "+", "description": "可选：CDS 编码链方向 ('+' 或 '-')"},
+                "cds_frame_offset": {"type": ["integer", "null"], "minimum": 0, "maximum": 2, "description": "可选：外显子读码框偏移 (0/1/2)"},
                 "auto_detect_cds": {"type": "boolean", "default": True, "description": "未显式指定 CDS 时是否自动识别覆盖切点的最长 ORF"},
                 "enable_rflp": {"type": "boolean", "default": False, "description": "是否启用同义 RFLP 鉴定位点构建/消除"},
                 "rflp_search_radius_bp": {"type": "integer", "minimum": 3, "default": 15, "description": "RFLP 位点搜索半径 (bp)，默认 15"},
@@ -9853,6 +10564,22 @@ TOOL_DISPATCH = {
     "design_hdr_donor": tool_design_hdr_donor,
 }
 
+_TOOL_SCHEMA_MAP = {t["name"]: (t.get("inputSchema") or {}) for t in MCP_TOOLS}
+
+
+def _validate_tool_argument_keys(tool_name: str, tool_args: Any) -> None:
+    """P2-4: 校验传入工具参数键是否在 MCP_TOOLS inputSchema.properties 中声明，阻断拼写错误静默丢参。"""
+    if not isinstance(tool_args, dict):
+        raise ValueError(f"工具 {tool_name} 的 arguments 必须为 JSON object")
+    schema = _TOOL_SCHEMA_MAP.get(tool_name) or {}
+    props = schema.get("properties")
+    if isinstance(props, dict) and props:
+        unknown_keys = sorted(k for k in tool_args.keys() if k not in props)
+        if unknown_keys:
+            raise ValueError(
+                f"参数校验失败 ({tool_name}): 存在未识别的参数键 {unknown_keys}；允许的参数键为 {sorted(props.keys())}"
+            )
+
 
 def handle_jsonrpc_request(req: dict) -> dict:
     method = req.get("method", "")
@@ -9910,7 +10637,9 @@ def handle_jsonrpc_request(req: dict) -> dict:
         }
     elif method == "tools/call":
         tool_name = params.get("name", "")
-        tool_args = params.get("arguments") or {}
+        tool_args = params.get("arguments")
+        if tool_args is None:
+            tool_args = {}
         fn = TOOL_DISPATCH.get(tool_name)
         if not fn:
             return {
@@ -9922,6 +10651,7 @@ def handle_jsonrpc_request(req: dict) -> dict:
                 }
             }
         try:
+            _validate_tool_argument_keys(tool_name, tool_args)
             res_data = fn(tool_args)
             return {
                 "jsonrpc": "2.0",

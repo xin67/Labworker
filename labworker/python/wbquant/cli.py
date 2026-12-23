@@ -31,6 +31,7 @@ def main(argv: list[str] | None = None) -> int:
     p_ana.add_argument("--saturation-threshold", type=float, default=0.01, help="过曝核心像素占比判定阈值")
     p_ana.add_argument("--bit-depth", type=int, default=0, help="可选显式有效位深 (12/14/16/8; 0 为自动)")
     p_ana.add_argument("--linearize-srgb", action="store_true", help="对 8-bit sRGB 图像执行反 Gamma 线性化")
+    p_ana.add_argument("--no-uniform-row-roi", action="store_true", help="禁用同行统一 ROI 尺寸（恢复逐条带自适应边界）")
     p_ana.add_argument("--roi", type=str, default="", help="手动指定膜区域 x,y,w,h")
     p_ana.add_argument("--out-csv", type=str, default="", help="可选：导出 CSV 路径")
     p_ana.add_argument("--out-json", type=str, default="", help="可选：导出 JSON 路径")
@@ -109,6 +110,7 @@ def main(argv: list[str] | None = None) -> int:
             background_mode=args.bg_mode,
             effective_bit_depth=(args.bit_depth if args.bit_depth in (8, 12, 14, 16) else None),
             linearize_srgb=args.linearize_srgb,
+            uniform_row_roi=not args.no_uniform_row_roi,
         )
         res = analyze_blot(args.image, params=params, custom_strip_roi=custom_roi)
         if args.out_csv:

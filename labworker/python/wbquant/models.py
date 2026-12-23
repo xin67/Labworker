@@ -116,6 +116,7 @@ class AnalysisParams:
     background_mode: str = "globalRollingBall"  # "globalRollingBall" | "localTrapezoid"
     effective_bit_depth: int | None = None  # 可选显式指定 12 / 14 / 16 / 8
     linearize_srgb: bool = False  # 仅当用户确认 8-bit 输入为标准 sRGB 时启用反 Gamma 线性化
+    uniform_row_roi: bool = True  # 同行条带统一 ROI 尺寸（默认开启，消除强弱条带截断面积偏差）
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -138,6 +139,11 @@ class AnalysisResult:
     effective_bit_depth: int = 16
     is_nonlinear_8bit_warning: bool = False
     warnings: tuple[str, ...] = ()
+    execution_engine: str = "python-wbquant"
+    rolling_ball_robust_range: float | None = None
+    rolling_ball_downsample_factor: int = 1
+    roi_vertical_cutoff_ratio: float = 0.16
+    roi_horizontal_cutoff_ratio: float = 0.18
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -154,4 +160,13 @@ class AnalysisResult:
             "lanes": [lane.to_dict() for lane in self.lanes],
             "bands": [band.to_dict() for band in self.bands],
             "params": self.params.to_dict(),
+            "execution_engine": self.execution_engine,
+            "rolling_ball_robust_range": (
+                round(float(self.rolling_ball_robust_range), 4)
+                if self.rolling_ball_robust_range is not None
+                else None
+            ),
+            "rolling_ball_downsample_factor": int(self.rolling_ball_downsample_factor),
+            "roi_vertical_cutoff_ratio": float(self.roi_vertical_cutoff_ratio),
+            "roi_horizontal_cutoff_ratio": float(self.roi_horizontal_cutoff_ratio),
         }

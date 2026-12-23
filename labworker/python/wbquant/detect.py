@@ -8,6 +8,9 @@ from scipy.signal import find_peaks
 
 from .models import AnalysisParams, BandBox, LaneRegion, RectROI
 
+ROI_VERTICAL_CUTOFF_RATIO = 0.16
+ROI_HORIZONTAL_CUTOFF_RATIO = 0.18
+
 
 def lane_profile(lane_slice: np.ndarray) -> np.ndarray:
     """计算单泳道的高斯加权行强度剖面（抑制相邻泳道边缘串光）。"""
@@ -111,7 +114,7 @@ def _refine_single_band_box(
     """根据行剖面半高宽/谷底收紧上下界，并根据列能量收紧左右界，返回 (x, y, w, h)。"""
     h_lane = len(prof_smooth)
     peak_val = float(prof_smooth[peak_idx])
-    cutoff_y = peak_val * 0.16
+    cutoff_y = peak_val * ROI_VERTICAL_CUTOFF_RATIO
 
     top = peak_idx
     while top > 0 and prof_smooth[top - 1] > cutoff_y:
@@ -141,7 +144,7 @@ def _refine_single_band_box(
     col_energy = gaussian_filter1d(np.max(band_patch, axis=0), sigma=1.0)
     cmax = float(np.max(col_energy)) if col_energy.size else 0.0
     if cmax > 1e-6 and col_energy.size > 6:
-        active_cols = np.where(col_energy >= cmax * 0.18)[0]
+        active_cols = np.where(col_energy >= cmax * ROI_HORIZONTAL_CUTOFF_RATIO)[0]
         if active_cols.size >= 4:
             lx = max(0, int(active_cols[0]) - 1)
             rx = min(lane.width, int(active_cols[-1]) + 2)
@@ -234,3 +237,44 @@ def align_band_rows(
     ]
     aligned.sort(key=lambda item: (item[1], item[0]))
     return aligned
+
+
+def unify_row_rois(
+    aligned: list[tuple[int, int, int, int, int, int, int]],
+    lanes: list[LaneRegion],
+    img_shape: tuple[int, int],
+) -> list[tuple[int, int, int, int, int, int, int]]:
+    """按 row_index 统一同行所有条带的 ROI 宽高（消除强弱条带因 16%/18% 截断面积不同导致的非线性偏差，与 Swift WesternBlotEngine 1:1 对齐）。"""
+    if not aligned:
+        return []
+    img_h, img_w = int(img_shape[0]), int(img_shape[1])
+    lane_by_idx = {lane.index: lane for lane in lanes}
+
+    by_row: dict[int, list[tuple[int, int, int, int, int, int, int]]] = {}
+    for item in aligned:
+        by_row.setdefault(item[1], []).append(item)
+
+    unified: list[tuple[int, int, int, int, int, int, int]] = []
+    for r_idx, row_items in sorted(by_row.items()):
+        max_w_in_row = max(item[4] for item in row_items)
+        max_h_in_row = max(item[5] for item in row_items)
+        lane_widths = [lane_by_idx[item[0]].width for item in row_items if item[0] in lane_by_idx]
+        min_lane_w = min(lane_widths) if lane_widths else img_w
+        target_w = max(6, min(max_w_in_row, min_lane_w, img_w))
+        target_h = max(6, min(max_h_in_row, img_h))
+
+        for li, ri, bx, by, bw, bh, py in row_items:
+            cx = bx + bw // 2
+            cy = by + bh // 2
+            lane = lane_by_idx.get(li)
+            if lane is not None:
+                lo_x = max(0, lane.x_start)
+                hi_x = max(lo_x, min(img_w, lane.x_end) - target_w)
+                new_x = max(lo_x, min(hi_x, cx - target_w // 2))
+            else:
+                new_x = max(0, min(max(0, img_w - target_w), cx - target_w // 2))
+            new_y = max(0, min(max(0, img_h - target_h), cy - target_h // 2))
+            unified.append((li, ri, int(new_x), int(new_y), int(target_w), int(target_h), int(py)))
+
+    unified.sort(key=lambda item: (item[1], item[0]))
+    return unified
