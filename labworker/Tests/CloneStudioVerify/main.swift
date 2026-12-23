@@ -6176,11 +6176,11 @@ func runTest70AuditRepairsRegression() throws {
     let dupTreatB = dupTP53Groups.first { $0.category == "TreatB" }!
     assert(abs((dupTreatA.pValue ?? 1) - 0.00065145) < 1e-4 && abs((dupTreatA.pAdjusted ?? 1) - 0.00130291) < 1e-4, "P2-5 TreatA Welch/Holm mismatch")
     assert(abs((dupTreatB.pValue ?? 1) - 0.01208752) < 1e-4, "P2-5 TreatB Welch mismatch")
-    let dupRefSettings = QPCRSettings(referenceTargets: ["GAPDH", "ACTB"], controlGroup: "Control", controlSample: "S1")
+    let dupRefSettings = QPCRSettings(referenceTargets: ["GAPDH", "ACTB", "TP53"], controlGroup: "Control", controlSample: "S1")
     let dupStab = QPCRAnalysisEngine.evaluateReferenceStability(wells: dupWells, settings: dupRefSettings, qc: dupQC)
-    assert(dupStab.genes.count == 2 && dupStab.genes.allSatisfy({ $0.normFinderRho != nil && $0.geNormM.isFinite }), "P2-5 evaluateReferenceStability must keep distinct (group, sample) buckets across all 3 groups so NormFinder rho is computed")
+    assert(dupStab.genes.count == 3 && dupStab.genes.allSatisfy({ $0.normFinderRho != nil && $0.geNormM.isFinite }), "P2-5 evaluateReferenceStability must keep distinct (group, sample) buckets across all 3 groups so NormFinder rho is computed")
 
-    // 70.4 P3-6: Dunnett small df (df=4) and extreme |t| (df=12, t=12 -> p~4.207e-8) accuracy vs SciPy
+    // 70.4 P3-6: Dunnett small df (df=4) and extreme |t| (df=12, t=12 & t=30) accuracy vs exact scipy.integrate.quad integral (zero QMC noise)
     guard let dunSmall = PlateReaderAssayEngine.analyzeViability(
         groups: [
             (name: "Ctrl", values: [10.0, 10.2, 9.8]),
@@ -6191,7 +6191,7 @@ func runTest70AuditRepairsRegression() throws {
     ) else { fatalError("Dunnett small df=4 returned nil") }
     let smP1 = dunSmall.groups.first(where: { $0.groupName == "T1" })!.pAdjusted!
     let smP2 = dunSmall.groups.first(where: { $0.groupName == "T2" })!.pAdjusted!
-    assert(abs(smP1 - 0.00079937) < 2e-4 && abs(smP2 - 0.06238282) < 5e-4, "P3-6 Dunnett small df=4 mismatch vs SciPy: p1=\(smP1) (exp 0.000799), p2=\(smP2) (exp 0.06238)")
+    assert(abs(smP1 - 0.0006070328) / 0.0006070328 < 1e-4 && abs(smP2 - 0.0625191914) / 0.0625191914 < 1e-4, "P3-6 Dunnett small df=4 mismatch vs exact integral: p1=\(smP1) (exp 0.00060703), p2=\(smP2) (exp 0.062519)")
 
     guard let dunExtreme = PlateReaderAssayEngine.analyzeViability(
         groups: [
@@ -6203,8 +6203,8 @@ func runTest70AuditRepairsRegression() throws {
     ) else { fatalError("Dunnett extreme |t| returned nil") }
     let exP1 = dunExtreme.groups.first(where: { $0.groupName == "T1" })!.pAdjusted!
     let exP2 = dunExtreme.groups.first(where: { $0.groupName == "T2" })!.pAdjusted!
-    assert(abs(exP2 - 4.20721568e-8) / 4.20721568e-8 < 0.02, "P3-6 Dunnett extreme t=12 (df=12) must match SciPy 4.207e-8 within 2%, got \(exP2)")
-    assert(exP1 > 0.0 && exP1 < 1e-10, "P3-6 Dunnett extreme t=30 must NOT hit 1e-12 cancellation bug, got \(exP1)")
+    assert(abs(exP2 - 9.355129656e-8) / 9.355129656e-8 < 1e-4, "P3-6 Dunnett extreme t=12 (df=12, k=2) must match exact integral 9.35512966e-8 within 0.01%, got \(exP2)")
+    assert(abs(exP1 - 2.285206188e-12) / 2.285206188e-12 < 1e-3, "P3-6 Dunnett extreme t=30 (df=12, k=2) must match exact integral 2.28520619e-12 (no 1e-12 cancellation bug), got \(exP1)")
 
     // 70.5 P3-9 & Insect Codon Table (Kazusa taxid 7108, sum ≈ 1000) + 5-host metadata
     let bulgedRNA = CodonOptimizationEngine.calcRNA5PrimeHairpinDG(dnaSeq: "GGGCGCAAAGCGTTTGCGCGCCC", upstreamUTR: "")
@@ -6234,8 +6234,9 @@ func runTest70AuditRepairsRegression() throws {
     let xhoEnz = RestrictionEnzymeDatabase.shared.find(name: "XhoI")!
     let xhoCpgSeq = String(repeating: "A", count: 80) + "CTCGAG" + String(repeating: "T", count: 80)
     assert(DiagnosticDigestEngine.digestFragments(sequence: xhoCpgSeq, enzymes: [xhoEnz], isCircular: false, damMethylated: false, dcmMethylated: false, cpgMethylated: true).count == 2, "Impaired XhoI under CpG must still cleave in digest simulation")
-    let bsaDcmAssess = RestrictionEnzymeDatabase.shared.assessMethylation(enzymeName: "BsaI", sequence: "AAAAGGTCTCCTGGAAA", siteStart0Based: 4, siteLength: 6, circular: false, damMethylated: false, dcmMethylated: true, cpgMethylated: false)
-    assert(bsaDcmAssess.isImpaired && !bsaDcmAssess.isBlocked, "BsaI overlapping Dcm (CCTGG) must be 'impaired' rather than completely blocked")
+    // CCTGGTCTC: Dcm (CCTGG, 4..8) 互补链 5mC 位于索引 7，直接落在 BsaI 识别位点 GGTCTC (7..12) 内部
+    let bsaDcmAssess = RestrictionEnzymeDatabase.shared.assessMethylation(enzymeName: "BsaI", sequence: "AAAACCTGGTCTCAAAA", siteStart0Based: 7, siteLength: 6, circular: false, damMethylated: false, dcmMethylated: true, cpgMethylated: false)
+    assert(bsaDcmAssess.isImpaired && !bsaDcmAssess.isBlocked, "BsaI overlapping Dcm (CCTGGTCTC) must be 'impaired' rather than completely blocked")
     let styDcmAssess = RestrictionEnzymeDatabase.shared.assessMethylation(enzymeName: "StyI", sequence: "AAAACCAGGAAAA", siteStart0Based: 4, siteLength: 6, circular: false, damMethylated: false, dcmMethylated: true, cpgMethylated: false)
     assert(!styDcmAssess.isBlocked && !styDcmAssess.isImpaired, "StyI (NEB R0500) must NOT be falsely flagged Dcm-sensitive")
 
@@ -6306,13 +6307,12 @@ func runTest70AuditRepairsRegression() throws {
     raw = bytearray(open('\(patchedAB1URL.path).raw', 'rb').read())
     num_ent = struct.unpack('>I', raw[18:22])[0]
     dir_off = struct.unpack('>I', raw[26:30])[0]
+    entries = {}
     for i in range(num_ent):
         eo = dir_off + i * 28
         tag = raw[eo:eo+4].decode('ascii', errors='ignore')
-        num = struct.unpack('>I', raw[eo+4:eo+8])[0]
-        nelem = struct.unpack('>I', raw[eo+12:eo+16])[0]
-        dsize = struct.unpack('>I', raw[eo+16:eo+20])[0]
-        doff = struct.unpack('>I', raw[eo+20:eo+24])[0]
+        num, e_type, e_size, nelem, dsize, doff = struct.unpack('>ihhi ii', raw[eo+4:eo+24])
+        entries[f'{tag}#{num}'] = (e_type, e_size, nelem, dsize, doff)
         if tag == 'DATA' and num in (9, 10, 11, 12) and dsize > 4:
             for k in range(min(10, nelem)):
                 struct.pack_into('>h', raw, doff + k * 2, -250)
@@ -6321,8 +6321,12 @@ func runTest70AuditRepairsRegression() throws {
                 raw[doff + k] = 10
     open('\(patchedAB1URL.path)', 'wb').write(raw)
 
-    parsed = srv._parse_ab1_bytes(bytes(raw), 'P3_Test.ab1')
-    max_first10 = max(max(parsed[ch][:10]) for ch in ('trace_a', 'trace_c', 'trace_g', 'trace_t'))
+    raw_bytes = bytes(raw)
+    max_first10 = max(
+        max(srv._decode_abif_numeric_array(raw_bytes, entries, f'DATA#{dn}', as_int=True)[:10])
+        for dn in (9, 10, 11, 12)
+    )
+    parsed = srv._parse_ab1_bytes(raw_bytes)
     sanger_res = srv.tool_verify_sanger_sequencing({
         'ab1_file_path': '\(patchedAB1URL.path)',
         'reference_sequence': '\(refSanger)',
@@ -6344,10 +6348,11 @@ func runTest70AuditRepairsRegression() throws {
 
     print(json.dumps({
         'max_first10': max_first10,
+        'raw_dp_count': len(parsed.get('double_peaks', [])),
         'sanger_ref_end': sanger_res.get('matched_ref_end_1based'),
         'sanger_ref_start': sanger_res.get('matched_ref_start_1based'),
-        'sanger_dp_count': sanger_res.get('double_peak_count', len(sanger_res.get('double_peaks', []))),
-        'sanger_verdict': sanger_res.get('verdict'),
+        'sanger_dp_count': len(sanger_res.get('double_peaks', [])),
+        'sanger_verdict': sanger_res.get('batch_verdict', sanger_res.get('verdict')),
         'missing_err': missing_err,
         'bad_key_rejected': ('error' in bad_key_resp) or bool(bad_key_resp.get('result', {}).get('isError')),
         'demo_ok': demo_ok,
@@ -6377,11 +6382,12 @@ func runTest70AuditRepairsRegression() throws {
     let swiftMaxFirst10 = [swiftPatchedChrom.traceA, swiftPatchedChrom.traceC, swiftPatchedChrom.traceG, swiftPatchedChrom.traceT].compactMap { $0.prefix(10).max() }.max() ?? 99999
     assert(swiftMaxFirst10 == 0, "P3-1 Swift ABIF must clamp signed negative int16 (-250) to 0, got \(swiftMaxFirst10)")
 
+    let pyRawDPCount = py70["raw_dp_count"] as? Int ?? 0
     let pyDPCount = py70["sanger_dp_count"] as? Int ?? -1
     let pyRefStart = py70["sanger_ref_start"] as? Int ?? 0
     let pyRefEnd = py70["sanger_ref_end"] as? Int ?? 0
     let pyVerdict = py70["sanger_verdict"] as? String ?? ""
-    assert(pyDPCount == 0 && pyVerdict != "needsReview", "P3-2 low-Q 3'-tail double peak outside Mott window must NOT trigger double_peaks or needsReview (got dp=\(pyDPCount), verdict=\(pyVerdict))")
+    assert(pyRawDPCount >= 1 && pyDPCount == 0 && pyVerdict != "needsReview", "P3-2 low-Q 3'-tail double peak outside Mott window must be detected raw (raw=\(pyRawDPCount)) and filtered out of double_peaks (got dp=\(pyDPCount), verdict=\(pyVerdict))")
     let expectedTrimSpanRef = (swiftPatchedChrom.trimmedLength) + 3
     assert((pyRefEnd - pyRefStart + 1) == expectedTrimSpanRef, "P3-3 matched_ref_end_1based must account for 3-bp deletion (span=\(pyRefEnd - pyRefStart + 1), expected \(expectedTrimSpanRef))")
 
