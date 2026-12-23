@@ -35,14 +35,14 @@
 
 - **🎨 Native macOS 14.0+ Experience with Progressive Liquid Glass (macOS 26/27)**: Built in pure SwiftUI + AppKit supporting `macOS 14.0 (Sonoma)` and later—automatically enabling native Liquid Glass refraction on macOS 26+ while gracefully falling back to native system materials on macOS 14/15. Drag-and-drop or double-click `.dna`, `.ab1`, `.tif`, or `.pdb` files directly from Finder to jump straight into the corresponding module.
 - **⚡️ Zero 3rd-Party Swift Dependencies · Offline Hardware Acceleration**: Runs 100% locally atop Apple `Accelerate/vDSP`, `SQLite3`, and native computational engines—**your experimental sequences and raw images never leave your Mac**.
-- **🔬 Publication-Grade Wet-Lab Statistics**: Implements SantaLucia & Hicks (2004) nearest-neighbor $T_m$ and secondary-structure $\Delta G$ folding, Rolling-Ball background subtraction, Welch's *t*-test, and Holm–Bonferroni multiple-comparison adjustment.
+- **🔬 Transparent Wet-Lab Thermodynamics & Biostatistics**: Implements SantaLucia & Hicks (2004) nearest-neighbor $T_m$ (selectable `asymmetricExcess` SnapGene/PCR default vs `equimolar` $C_T/4$ Primer3 convention, and SantaLucia 2004 vs Owczarzy 2008 salt correction), self-contained SantaLucia 2004 Zuker–Stiegler secondary-structure $\Delta G$ DP, Rolling-Ball background subtraction, Welch's *t*-test, and Holm–Bonferroni multiple-comparison adjustment.
 - **🤖 Built-In AI Agent MCP Co-Pilot**: Bundles `clonestudio_mcp_server.py` (**23** structured tools) for out-of-the-box integration with Claude Desktop, Cursor, Windsurf, Antigravity, and Codex CLI, complete with bidirectional GUI canvas synchronization.
 
 ---
 
 ## 🆕 What's New in v20261216
 
-- **🪟 Native macOS Shell, Apple HIG Controls & Progressive Liquid Glass**: Migrated the main window shell to native `NavigationSplitView` + `.windowToolbarStyle(.unified)` with a collapsible `List(selection:)` sidebar, native shortcuts (`⌃⌘S` toggle sidebar, `⌘F` focus module search), and progressive macOS 26+ `scrollEdgeEffectStyle` blur; standardized destructive confirmation dialogs, `StudioEmptyStateView` placeholders, VoiceOver accessibility labels, unified `StudioRadius` corner tokens, and **2,626** academic bilingual terms in `en_translations.json`.
+- **🪟 Native macOS Shell, Apple HIG Controls & Progressive Liquid Glass**: Migrated the main window shell to native `NavigationSplitView` + `.windowToolbarStyle(.unified)` with a collapsible `List(selection:)` sidebar, native shortcuts (`⌃⌘S` toggle sidebar, `⌘F` focus module search), and progressive macOS 26+ `scrollEdgeEffectStyle` blur; standardized destructive confirmation dialogs, `StudioEmptyStateView` placeholders, VoiceOver accessibility labels, unified `StudioRadius` corner tokens, and **2,640** academic bilingual terms in `en_translations.json`.
 - **🎨 Native macOS 26+ Icon Composer (`Assets.car`) Light & Dark Dynamic App Icon**: Added a precompiled Icon Composer `.icon` Asset Catalog (`labworker/Resources/Precompiled/Assets.car`) compiled via GitHub Actions `macos-26` Xcode 26+ `actool` with native Light (`Aqua`) and Dark (`DarkAqua`) `IconImageStack` layers and seamless `AppIcon.icns` fallback on macOS 14/15.
 - **⚡️ SwiftUI Rendering & Lookup Performance Upgrades**: Replaced broad global `AppState` observation on base UI controls with a lightweight `StudioAppearanceSnapshot` Environment value to prevent redraw storms, and introduced thread-safe caches across `PrimerCardThermoCache`, `AnalysisRunIndexStore`, precompiled `L10n` dynamic localization rules, and `PlasmidPoolItem` resistance lookups.
 
@@ -51,13 +51,13 @@
 
 #### v20261129
 - **Global macOS System Font & Live Bilingual UI (Simplified Chinese / Academic English)**: Unified 100% of UI controls, dual-strand sequence canvases, Sanger alignment grids, and offline HTML reports to the **macOS default system font (`SF Pro`)** and fixed-stride character grids, eliminating narrow-window split-layout overlaps and text clipping. Added live switching between **Simplified Chinese** and **Academic English** in *Settings → Interface Language*.
-- **Core Cloning, Enzymatic Methylation & Thermodynamic Rigor (Batches 1–3)**: Pryor et al. (2020) empirical 4-bp/3-bp Golden Gate fidelity matrices & Dam/Dcm/CpG methylation-aware diagnostic digests; SantaLucia & Peyret (2001) 48 `DNA_TMM1` terminal mismatches & Watkins & SantaLucia (2005) 36 inosine NN entries; Richardson (2016) 36/91 nt asymmetric ssODN HDR donors; 6-frame protein homology plasmid annotation; Turner (2004) 5'-UTR codon optimization; Fritsch–Carlson PCHIP gel interpolation.
-- **Quantitative Assays, Protein Biophysics & External Oracle Gates (Batches 2 & 4)**: 4PL/5PL/IC50/CCK-8 ANOVA bounds, 16-bit WB exposure linearity, qPCR MIQE 2.0 multi-reference centering / Welch's *t*-test / Holm–Bonferroni, ICE NNLS baseline/drift checks, IUPAC dihedral & DIWV fixes, and **10 external oracle vector suites (61 cases)** + **10/10 tamper checks** across Swift (**67 tests**) and Python MCP (**23 tools**).
+- **Core Cloning, Enzymatic Methylation & Thermodynamic Rigor (Batches 1–3)**: Pryor et al. (2020) empirical 4-bp/3-bp Golden Gate fidelity matrices (`BsaI-HFv2`/`BsmBI-v2`/`BbsI-HF`/`SapI`, with `Esp3I` approximated via `BsmBI-v2`) & greedy + 1-swap + deterministic simulated-annealing overhang heuristic inspired by NEB DAD; Dam/Dcm/CpG 3-tier methylation-aware diagnostic digests; SantaLucia & Peyret (2001) 48 `DNA_TMM1` terminal mismatches & Watkins & SantaLucia (2005) 36 inosine NN entries; Richardson (2016) 36/91 nt asymmetric ssODN HDR donors; 6-frame protein homology plasmid annotation; Kazusa + curated HEG codon optimization with Turner (2004) 5'-mRNA Zuker–Stiegler hairpin DP; Fritsch–Carlson PCHIP gel calibration.
+- **Quantitative Assays, Protein Biophysics & Oracle Gates (Batches 2 & 4)**: 4PL/5PL/IC50/CCK-8 ANOVA bounds, 16-bit WB exposure linearity, qPCR 8-item automated MIQE compliance subset / multi-reference centering / Welch's *t*-test / Holm–Bonferroni, TIDE/ICE-inspired Lawson-Hanson NNLS + sparse-refit CRISPR deconvolution (reporting both raw and $R^2$-scaled editing metrics), IUPAC dihedral & DIWV fixes, `empirical_heuristic` point-mutation $\Delta\Delta G$ screening, and **10 cross-language vector suites (67 cases)** + **10/10 tamper checks** across Swift (**68 tests**) and Python MCP (**23 tools**).
 
 #### v20261120
 - **Five Advanced Engines Connected to Desktop GUI & MCP 23 Tools**: Type IIS Golden Gate assembly (`BsaI / BsmBI / BbsI / SapI`), diagnostic restriction digest recommendations, offline plasmid auto-annotation (`1,415` curated canonical features), CRISPR HDR knock-in donor design, and Sanger NNLS CRISPR pool deconvolution.
 - **macOS 14.0+ Compatibility & Zero-Cost Distribution**: Lowered deployment target to `macOS 14.0 (Sonoma)`, added self-hosted Homebrew Cask, `install.sh` SHA-256 verification script, and in-DMG Gatekeeper helper.
-- **Full-Stack Assays, Whole-Plasmid Verification, Offline Mol\* 3D & Global Order Templates**: 5-host codon optimizer, circular Nanopore SV & multi-Sanger contig assembly, GenBank/OpenCloning/SBOL3/full `mmCIF` support, bundled offline Mol\* 3D + local `vina`/`smina`/`gnina`/`boltz` bridge, qPCR `.rdml` + 8-item MIQE checklist, microplate curve fitting, and IDT/Twist/GenScript/Eurofins/BGI bulk order exports.
+- **Full-Stack Assays, Whole-Plasmid Verification, Offline Mol\* 3D & Global Order Templates**: 5-host Kazusa codon optimizer, circular Nanopore SV & multi-Sanger contig assembly, GenBank/OpenCloning/SBOL3/full `mmCIF` support, bundled offline Mol\* 3D + local `vina`/`smina`/`gnina`/`boltz` bridge, qPCR `.rdml` + 8-item automated MIQE compliance subset, microplate curve fitting, and IDT/Twist/GenScript/Eurofins/BGI bulk order exports.
 
 </details>
 
@@ -99,7 +99,7 @@ All animations and the walkthrough video below were recorded live on **`Labworke
         <img src="docs/images/demo-03-qpcr-protein3d.gif" width="100%" alt="qPCR & 3D Protein Vina Docking Box GIF" />
       </a>
       <h4>🧊 qPCR · 3D Protein &amp; Vina Box</h4>
-      <p><sub>ΔCt heatmaps, interactive 3D Cα rotation, LIGSITE pockets, Ramachandran plots &amp; point-mutation ΔΔG.</sub></p>
+      <p><sub>ΔCt heatmaps, interactive 3D Cα rotation, LIGSITE pockets, Ramachandran plots &amp; empirical-heuristic ΔΔG screening.</sub></p>
     </td>
   </tr>
 </table>
@@ -154,7 +154,7 @@ All screenshots below were captured from **`Labworker v20261120` (macOS light Li
       <h4>🧫 Gel MW Fitting &amp; Multi-Mode Virtual Electrophoresis</h4>
       <ul>
         <li>Automatic lane detection and monotone PCHIP / $\log_{10}(\text{MW})$ calibration for unknown band sizing</li>
-        <li>Overlay simulated restriction digests, diagnostic digest picks, cloning PCR, deletion &amp; mutagenesis lanes</li>
+        <li>Overlay simulated restriction digests, diagnostic digest picks, cloning PCR, deletion &amp; mutagenesis lanes (empirical logistic preview heuristic)</li>
         <li>Built-in DNA/protein ladder presets with gel percentage suitability &amp; band resolution scoring</li>
       </ul>
     </td>
@@ -177,8 +177,8 @@ All screenshots below were captured from **`Labworker v20261120` (macOS light Li
       </a>
       <h4>🎯 CRISPR sgRNA Design &amp; Multi-Source Online Consensus</h4>
       <ul>
-        <li>Fast offline scanning &amp; thermodynamic scoring backed by <code>Libraries.sqlite</code> (<code>hg38 / mm39</code>)</li>
-        <li>Embedded concurrent <strong>VBC-Score + UCSC CRISPOR + CHOPCHOP</strong> lookup with 20-bp consensus boosting</li>
+        <li>Fast offline scanning &amp; local sequence-heuristic pre-screening backed by <code>Libraries.sqlite</code> (<code>hg38 / mm39</code>; excludes genome-wide off-target &amp; ML models)</li>
+        <li>Embedded concurrent online <strong>VBC-Score + UCSC CRISPOR + CHOPCHOP</strong> lookup with 20-bp consensus boosting</li>
         <li>1-click annealed oligo generation for <code>lentiCRISPRv2</code> (BsmBI) / <code>pX459</code> (BbsI) with live map update</li>
       </ul>
     </td>
@@ -231,10 +231,10 @@ flowchart LR
 
 | Category | Modules | Key Capabilities & Supported Formats |
 | :--- | :--- | :--- |
-| **Molecular Cloning & Plasmids (7)** | `Plasmid Pool` / `Entry Clone` / `Single-Fragment` / `Multi-Fragment` / `Mutagenesis` / `Fragment Deletion` / `Sanger Verify` | `.dna` (SnapGene), `.gb`/`.gbk`, OpenCloning JSON, SBOL3 JSON-LD, `.fasta`/`.fastq`, `.ab1` I/O & **NCBI/Addgene online fetch**; circular OVE & dual-strand maps, **offline auto-annotation (`1,415` features)**, **diagnostic digest picker**, **Type IIS Golden Gate**, **CRISPR ICE deconvolution**, and **Nanopore circular SV + multi-Sanger contig assembly** |
-| **Gene Editing & Targeting (2)** | `sgRNA Design` / `shRNA Design` | `Libraries.sqlite` (`hg38`/`mm39`) + embedded online consensus (**VBC-Score + UCSC CRISPOR + CHOPCHOP** + **CRISPR HDR knock-in donor & Out-Out PCR**; **Broad GPP Public Portal** TRC shRNA verification) with sticky-end oligo generation |
-| **Gel & BioImage Quantification (2)** | `WB Quantification` / `Gel MW Sizing` | Native 16-bit TIFF Rolling-Ball subtraction & statistical bar charts; PCHIP / $\log_{10}(\text{MW})$ sizing + multi-mode virtual electrophoresis (digest, diagnostic digest, cloning, deletion, mutagenesis & custom bands) |
-| **Assays & Protein Workbench (5)** | `Plate Designer` / `qPCR Analysis` / `Protein Workbench` / `Bio Calculator` / `Sequence & Tm` | 6–384 edge-avoiding layouts + **plate reader curve fitting (BCA / 4PL–5PL / IC50 / CCK-8 ANOVA)**; 4-instrument qPCR + **`.rdml`** + **8-item MIQE checklist**; Cα + **offline `Mol*` all-atom 3D + local `vina`/`smina`/`gnina`/`boltz` bridge** + **full `mmCIF`** + **RCSB/AlphaFold fetch**; 4-in-1 bio calculator; **5-host codon optimizer** & SantaLucia $T_m$ / $\Delta G$ |
+| **Molecular Cloning & Plasmids (7)** | `Plasmid Pool` / `Entry Clone` / `Single-Fragment` / `Multi-Fragment` / `Mutagenesis` / `Fragment Deletion` / `Sanger Verify` | `.dna` (SnapGene), `.gb`/`.gbk`, OpenCloning JSON, SBOL3 JSON-LD, `.fasta`/`.fastq`, `.ab1` I/O & **NCBI/Addgene online fetch**; circular OVE & dual-strand maps, **offline auto-annotation (`1,415` features)**, **diagnostic digest picker**, **Type IIS Golden Gate** (NEB DAD-inspired greedy + 1-swap + deterministic SA heuristic; `Esp3I` approximates via `BsmBI-v2`), **TIDE/ICE-inspired Lawson-Hanson NNLS + sparse-refit CRISPR deconvolution** (raw & $R^2$-scaled metrics), and **Nanopore circular SV + multi-Sanger contig assembly** |
+| **Gene Editing & Targeting (2)** | `sgRNA Design` / `shRNA Design` | `Libraries.sqlite` (`hg38`/`mm39`) offline sequence-heuristic pre-screen + embedded online consensus (**VBC-Score + UCSC CRISPOR + CHOPCHOP** + **CRISPR HDR knock-in donor & Out-Out PCR**; **Broad GPP Public Portal** TRC shRNA verification) with sticky-end oligo generation |
+| **Gel & BioImage Quantification (2)** | `WB Quantification` / `Gel MW Sizing` | Native 16-bit TIFF Rolling-Ball subtraction & statistical bar charts; PCHIP / $\log_{10}(\text{MW})$ sizing + empirical logistic preview virtual electrophoresis (digest, diagnostic digest, cloning, deletion, mutagenesis & custom bands) |
+| **Assays & Protein Workbench (5)** | `Plate Designer` / `qPCR Analysis` / `Protein Workbench` / `Bio Calculator` / `Sequence & Tm` | 6–384 edge-avoiding layouts + **plate reader curve fitting (BCA / 4PL–5PL / IC50 / CCK-8 ANOVA)**; 4-instrument qPCR + **`.rdml`** + **8-item automated MIQE compliance subset**; Cα + **offline `Mol*` all-atom 3D + local `vina`/`smina`/`gnina`/`boltz` bridge** + **full `mmCIF`** + **RCSB/AlphaFold fetch** + `empirical_heuristic` $\Delta\Delta G$ screening (not FoldX/Rosetta); 4-in-1 bio calculator; **5-host Kazusa + curated HEG codon optimizer** & SantaLucia 2004 $T_m$ / Zuker–Stiegler $\Delta G$ DP |
 | **Synthesis Orders & Settings (2)** | `Order Center` / `Settings` | Export `.xlsx`/`.csv` orders for Tsingke / Sangon / **IDT / Twist / GenScript / Eurofins / BGI** & **custom JSON column mapping**, write primers back to `.dna`, 1-click MCP client setup, live bilingual UI & macOS 14.0+ / Liquid Glass theming |
 
 ---
@@ -306,7 +306,7 @@ curl -fsSL https://raw.githubusercontent.com/xin67/Labworker/main/labworker/Scri
 git clone https://github.com/xin67/Labworker.git
 cd Labworker/labworker
 
-# 1. Run all 67 core algorithm tests & cross-language vector/doc Single Source of Truth gates
+# 1. Run all 68 core algorithm tests & cross-language vector/doc Single Source of Truth gates
 bash Scripts/check_doc_counts.sh
 
 # 2. Build Release Labworker.app bundle with Ad-hoc code signing
@@ -327,15 +327,15 @@ Labworker builds upon and aligns its scientific algorithms with the following op
 ### Open-Source Projects & Architectural References
 - **[TeselaGen / OpenVectorEditor (`tg-oss`)](https://github.com/TeselaGen/tg-oss/tree/main/packages/ove)** ([original repo](https://github.com/TeselaGen/openVectorEditor)): Inspired Labworker's concentric multi-track circular plasmid map (OVE) and collision-free polar label layout.
 - **[IBN-Spring / DockFlowLab](https://github.com/IBN-Spring/DockFlowLab)**: Reference architecture for multi-model conformation parsing, 7-axis LIGSITE P-S-P pocket detection, co-crystal consensus AutoDock Vina box recommendation, and self-contained offline HTML reports.
-- **[libnano / primer3-py](https://github.com/libnano/primer3-py)**: Reference for primer hairpin (`calc_hairpin`), homodimer (`calc_homodimer`), heterodimer (`calc_dimer`) Zuker-Stiegler DP folding, $\Delta G$, and salt corrections verified via cross-language golden vectors.
+- **[libnano / primer3-py](https://github.com/libnano/primer3-py)**: Conceptual reference for primer secondary-structure DP folding (`calc_hairpin`, `calc_homodimer`, `calc_dimer`). Labworker uses a self-contained SantaLucia & Hicks (2004) Zuker–Stiegler DP engine whose relative ranking aligns with `primer3-py` (note unified 2004 NN / loop-table parameters and selectable `asymmetricExcess` SnapGene/PCR vs `equimolar` $C_T/4$ Primer3 concentration conventions).
 - **[mmcguffi / pLannotate](https://github.com/mmcguffi/pLannotate)**: Inspired offline unknown-plasmid annotation, origin-spanning matching, and residual fragment filtering.
-- **[synthego-open / ice](https://github.com/synthego-open/ice)**: Inspired non-negative least squares (NNLS) CRISPR Sanger trace deconvolution (`deconvolute_crispr_sanger`).
+- **[synthego-open / ice](https://github.com/synthego-open/ice)** & **Brinkman et al. (2014) TIDE**: Inspired Labworker's TIDE/ICE-style Lawson-Hanson NNLS + sparse-refit CRISPR Sanger deconvolution (`deconvolute_crispr_sanger`, reporting both raw and $R^2$-scaled editing metrics; not an exact ICE LASSO implementation).
 - **[Edinburgh-Genome-Foundry / SnapGeneReader](https://github.com/Edinburgh-Genome-Foundry/SnapGeneReader)**: Community reference for SnapGene `.dna` binary TLV block parsing.
 - **[molstar / Mol\* Viewer](https://github.com/molstar/molstar)** (`MIT License`): Bundled offline all-atom 3D molecular renderer (`v5.13.1` `molstar.js`/`molstar.css`) for zero-network structure, electrostatic surface, non-covalent interaction, and docking pose playback.
 
 ### Scientific Algorithms & Public Target Services
 - **DNA Nearest-Neighbor Thermodynamics**: **SantaLucia & Hicks (2004)** unified NN parameters, **SantaLucia & Peyret (2001)** `DNA_TMM1` terminal mismatches, **Watkins & SantaLucia (2005)** inosine parameters, and **Bommarito et al. (2000)** dangling ends.
-- **NEB T4 DNA Ligase Fidelity Matrices**: Golden Gate overhang selection backed by **Potapov et al. (2018)** and **Pryor et al. (2020)** PacBio SMRT ligation fidelity datasets.
+- **NEB T4 DNA Ligase Fidelity Matrices**: Golden Gate overhang selection backed by **Potapov et al. (2018)** and **Pryor et al. (2020)** PacBio SMRT ligation fidelity datasets (`BsaI-HFv2`, `BsmBI-v2`, `BbsI-HF`, `SapI`; `Esp3I` approximates via `BsmBI-v2`), optimized with a greedy + 1-swap + deterministic simulated-annealing heuristic inspired by NEB DAD.
 - **Online CRISPR / RNAi Services**:
   - **[CHOPCHOP](https://chopchop.cbu.uib.no/)** ([JokingHero/chopchop](https://github.com/JokingHero/chopchop) · Labun et al., *Nucleic Acids Res* 2019)
   - **[VBC-Score](https://www.vbc-score.org/)** ([GMichlits/VBC-Score](https://github.com/GMichlits/VBC-Score) · Michlits et al., *Nature Methods* 2020)

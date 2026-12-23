@@ -35,14 +35,14 @@
 
 - **🎨 原生 macOS 14.0+ 跨版本体验（macOS 26/27 Liquid Glass 渐进增强）**：纯 SwiftUI + AppKit 构建，兼容 `macOS 14.0 (Sonoma)` 至最新系统；在 macOS 26+ 自动启用原生 Liquid Glass 液态玻璃折射，在 macOS 14/15 平滑回退原生系统材质；支持将 `.dna`、`.ab1`、`.tif`、`.pdb` 等文件从 Finder 直接拖入或右键打开自动跳转对应模块。
 - **⚡️ 零第三方 Swift 依赖 · 本地硬件加速**：底层完全依托 Apple 原生 `Accelerate/vDSP`、`SQLite3` 与本地计算引擎离线运行——**实验序列与原始图像无需离开本机**。
-- **🔬 对齐期刊审稿标准的湿实验统计**：内置 SantaLucia 最近邻 $T_m$ 与二级结构 $\Delta G$ 计算、Rolling-Ball 背景扣减、Welch's *t*-test 及 Holm–Bonferroni 多重检验校正。
+- **🔬 口径透明的湿实验热力学与统计引擎**：内置 SantaLucia & Hicks (2004) 最近邻 $T_m$（支持透明切换 SnapGene/PCR 非对称过量默认与 Primer3 等摩尔 $C_T/4$ 浓度口径，及 SantaLucia 2004 / Owczarzy 2008 盐校正）、自研 SantaLucia 2004 Zuker–Stiegler 二级结构 $\Delta G$ DP、Rolling-Ball 背景扣减、Welch's *t*-test 及 Holm–Bonferroni 多重检验校正。
 - **🤖 开箱即用的 AI MCP 双端协同**：随包内置 `clonestudio_mcp_server.py`（**23** 个工具），可直接接入 Claude Desktop、Cursor、Windsurf、Antigravity 等 AI 客户端，实现自动化引物设计、测序 QC 与工作台联动同步。
 
 ---
 
 ## 🆕 v20261216 最新进展
 
-- **🪟 原生 macOS 窗口架构、Apple HIG 交互与渐进式 Liquid Glass**：主工作区全面迁移至官方 `NavigationSplitView` + `.windowToolbarStyle(.unified)` 统一工具栏与 `List(selection:)` 可折叠侧边栏，内置原生快捷键（`⌃⌘S` 显隐侧边栏、`⌘F` 聚焦模块搜索）及 macOS 26+ 渐进滚动边缘模糊（`scrollEdgeEffectStyle`）；在质粒池、订购中心、系统设置与突变模块中统一接入破坏性操作确认弹窗（`confirmationDialog`）、`StudioEmptyStateView` 空状态视图、VoiceOver 无障碍标签与 `StudioRadius` 圆角体系，学术双语词典扩充至 **2,626** 项。
+- **🪟 原生 macOS 窗口架构、Apple HIG 交互与渐进式 Liquid Glass**：主工作区全面迁移至官方 `NavigationSplitView` + `.windowToolbarStyle(.unified)` 统一工具栏与 `List(selection:)` 可折叠侧边栏，内置原生快捷键（`⌃⌘S` 显隐侧边栏、`⌘F` 聚焦模块搜索）及 macOS 26+ 渐进滚动边缘模糊（`scrollEdgeEffectStyle`）；在质粒池、订购中心、系统设置与突变模块中统一接入破坏性操作确认弹窗（`confirmationDialog`）、`StudioEmptyStateView` 空状态视图、VoiceOver 无障碍标签与 `StudioRadius` 圆角体系，学术双语词典扩充至 **2,640** 项。
 - **🎨 macOS 26+ 原生 Icon Composer (`Assets.car`) 浅/深色动态应用图标**：新增由 GitHub Actions `macos-26` Xcode 26+ `actool` 预编译的 Icon Composer `.icon` 资产包（`labworker/Resources/Precompiled/Assets.car`），原生支持浅色（`Aqua`）与深色（`DarkAqua`）`IconImageStack` 动态分层渲染，在 macOS 14/15 平滑回退 `AppIcon.icns`。
 - **⚡️ SwiftUI 渲染与高频查询性能优化**：基础控件全面改由轻量级 `StudioAppearanceSnapshot` Environment 值传播外观状态，消除订阅全局 `AppState` 导致的无关重绘风暴；新增 `PrimerCardThermoCache` 引物热力学渲染缓存、`AnalysisRunIndexStore` 文件元数据缓存、`L10n` 预编译动态正则规则缓存及 `PlasmidPoolItem` 抗性标签缓存。
 
@@ -51,13 +51,13 @@
 
 #### v20261129
 - **全局 macOS 默认字体与简体中文 / 学术英文双语界面**：全应用 UI、序列双链画布、Sanger 峰图对齐及离线 HTML 报告全面统一为 **macOS 默认系统字体（SF Pro）** 与固定步距等宽数字/字符网格，修复窄窗分栏重叠与文本截断；新增「系统设置 → 界面语言」实时热切换 **简体中文 / Academic English**。
-- **分子克隆与热力学底层科学严谨度全面升级（Batch 1–3）**：Pryor et al. (2020) 实测 4-bp/3-bp Golden Gate 保真度矩阵与 Dam/Dcm/CpG 甲基化敏感酶切阻断；补齐 SantaLucia & Peyret (2001) 48 项 `DNA_TMM1` 末端错配与 Watkins & SantaLucia (2005) 36 项肌苷 NN 参数；Richardson (2016) 36/91 nt 非对称 ssODN HDR 供体；六框蛋白同源质粒注释；Turner 2004 5'-UTR 密码子优化；Fritsch–Carlson PCHIP 凝胶单调保形样条。
-- **定量分析、蛋白生物物理与外部权威基准门禁（Batch 2 & Batch 4）**：酶标仪 4PL/5PL/IC50/CCK-8 ANOVA 约束、16-bit WB 线性度校验、qPCR MIQE 2.0 多内参中心化 / Welch's *t*-test / Holm–Bonferroni、ICE NNLS 基线校验、IUPAC 二面角与 DIWV 修正；Swift（**67 项测试**）与 Python MCP（**23 项工具**）全量通过 **10 组外部权威基准测试向量（61 条用例）** 及 **10/10 防篡改校验**。
+- **分子克隆与热力学底层科学严谨度全面升级（Batch 1–3）**：Pryor et al. (2020) 实测 4-bp/3-bp Golden Gate 保真度矩阵（`BsaI-HFv2`/`BsmBI-v2`/`BbsI-HF`/`SapI`，其中 `Esp3I` 近似借用 `BsmBI-v2`）与受 NEB DAD 启发的贪心 + 1-Swap + 确定性模拟退火接头优化启发式、Dam/Dcm/CpG 三档甲基化敏感酶切；补齐 SantaLucia & Peyret (2001) 48 项 `DNA_TMM1` 末端错配与 Watkins & SantaLucia (2005) 36 项肌苷 NN 参数；Richardson (2016) 36/91 nt 非对称 ssODN HDR 供体；六框蛋白同源质粒注释；Kazusa 宿主表 + 人工精选 HEG 覆盖密码子优化及 Turner 2004 5'-mRNA Zuker–Stiegler 发夹 DP；Fritsch–Carlson PCHIP 凝胶单调保形样条。
+- **定量分析、蛋白生物物理与基准门禁（Batch 2 & Batch 4）**：酶标仪 4PL/5PL/IC50/CCK-8 ANOVA 约束、16-bit WB 曝光线性度校验、qPCR 8 项自动化 MIQE 合规子集与多内参中心化 / Welch's *t*-test / Holm–Bonferroni、受 TIDE/ICE 启发的 Lawson-Hanson NNLS + 稀疏重拟合反卷积（双报原始与 $R^2$ 校正指标）、IUPAC 二面角与 DIWV 修正、`empirical_heuristic` 点突变 $\Delta\Delta G$ 初筛；Swift（**68 项测试**）与 Python MCP（**23 项工具**）全量通过 **10 组跨语言测试向量（67 条用例）** 及 **10/10 防篡改校验**。
 
 #### v20261120
 - **五大高阶引擎全量直连桌面 GUI & MCP 23 工具**：Golden Gate 组装、诊断性限制酶切推荐、离线质粒自动注释（1,415 条特征库）、HDR 同源修复供体设计、CRISPR 编辑池 Sanger NNLS 峰图反卷积。
 - **macOS 14.0+ 全系覆盖与免付费公证零门槛分发**：降至 `macOS 14.0 (Sonoma)`，内置 Homebrew Cask、`install.sh` 一键免隔离脚本及 DMG 内附放行工具。
-- **全栈实验定量、全质粒验证、离线 Mol* 3D 与国际订购升级**：五宿主密码子优化、Nanopore 环状 SV 与多 Sanger 拼接、GenBank/OpenCloning/SBOL3/mmCIF 读写、内置离线 Mol* 3D 与本地 Vina/Smina/Gnina/Boltz 桥接、qPCR `.rdml` 与酶标仪曲线拟合工作台、IDT/Twist/GenScript/Eurofins/BGI 批量订购表。
+- **全栈实验定量、全质粒验证、离线 Mol* 3D 与国际订购升级**：五宿主 Kazusa 密码子优化、Nanopore 环状 SV 与多 Sanger 拼接、GenBank/OpenCloning/SBOL3/mmCIF 读写、内置离线 Mol* 3D 与本地 Vina/Smina/Gnina/Boltz 桥接、qPCR `.rdml` 与 8 项自动化 MIQE 合规子集检查、酶标仪曲线拟合工作台、IDT/Twist/GenScript/Eurofins/BGI 批量订购表。
 
 </details>
 
@@ -99,7 +99,7 @@
         <img src="docs/images/demo-03-qpcr-protein3d.gif" width="100%" alt="qPCR 荧光定量与三维蛋白骨架 Vina 对接盒动图" />
       </a>
       <h4>🧊 qPCR · 3D 蛋白与 Vina 对接盒</h4>
-      <p><sub>ΔCt 热图与对照组切换、3D Cα 骨架交互旋转、LIGSITE 口袋、拉氏图与点突变 ΔΔG。</sub></p>
+      <p><sub>ΔCt 热图与对照组切换、3D Cα 骨架交互旋转、LIGSITE 口袋、拉氏图与经验启发式点突变 ΔΔG 初筛。</sub></p>
     </td>
   </tr>
 </table>
@@ -154,7 +154,7 @@
       <h4>🧫 凝胶分子量拟合与多模块虚拟电泳对照</h4>
       <ul>
         <li>自动寻道切分 Marker 条带，基于 $\log_{10}(\text{MW})$ 线性回归标定未知条带片段大小</li>
-        <li>支持叠加质粒酶切、单/多片段克隆、入门克隆、片段删除与定点突变虚拟电泳预测道</li>
+        <li>支持叠加质粒酶切、单/多片段克隆、入门克隆、片段删除与定点突变虚拟电泳预测道（未标定经验 Logistic 示意预览模型）</li>
         <li>内置多种 DNA / 蛋白标准 Ladder 预设，实时评估胶浓度适配性与条带分辨率</li>
       </ul>
     </td>
@@ -177,7 +177,7 @@
       </a>
       <h4>🎯 CRISPR sgRNA 设计与多源在线共识核验</h4>
       <ul>
-        <li>支持本地 <code>Libraries.sqlite</code>（<code>hg38 / mm39</code>）高速离线检索与热力学评分</li>
+        <li>支持本地 <code>Libraries.sqlite</code>（<code>hg38 / mm39</code>）高速离线检索与序列启发式预筛评分（不含全基因组脱靶与机器学习预测）</li>
         <li>内嵌 <strong>VBC-Score + UCSC CRISPOR + CHOPCHOP</strong> 三源并发在线对比与 20bp 共识加分</li>
         <li>一键生成 <code>lentiCRISPRv2</code> (BsmBI) / <code>pX459</code> (BbsI) 退火引物并实时联动重组质粒图谱</li>
       </ul>
@@ -231,10 +231,10 @@ flowchart LR
 
 | 分类板块 | 模块名称 | 核心功能与支持格式 |
 | :--- | :--- | :--- |
-| **分子克隆与质粒 (7)** | `质粒池` / `入门克隆` / `单片段克隆` / `多片段克隆` / `定点突变` / `片段删除` / `Sanger 测序` | `.dna` (SnapGene)、`.gb`/`.gbk`、OpenCloning JSON、SBOL3 JSON-LD、`.fasta`/`.fastq`、`.ab1` 解析导出与 **NCBI/Addgene 在线拉取**；支持环形图谱、双链视图、**离线自动注释 (`1,415` 元件)**、**诊断性酶切推荐**、**Type IIS Golden Gate**、**CRISPR ICE 反卷积**及 **全质粒 Nanopore 环状 SV 与多 Sanger 双向 Contig 拼接** |
-| **基因编辑与靶点 (2)** | `sgRNA 设计` / `shRNA 设计` | 基于 `Libraries.sqlite`（hg38/mm39）与内嵌在线对比（sgRNA 集成 **VBC-Score + UCSC CRISPOR + CHOPCHOP** 三源共识 + **HDR Knock-in 供体与 Out-Out 引物设计**；shRNA 集成 **Broad GPP Public Portal** 官方 TRC 克隆核验），自动生成带粘性末端的配对引物 |
-| **电泳与图像定量 (2)** | `WB 灰度定量` / `凝胶分子量` | 原生 16-bit TIFF 滚球扣背景与显著性柱状图、Ladder $\log_{10}(\text{MW})$ 回归与多模块（质粒酶切与**智能推荐鉴定酶切**/单多片段克隆/入门克隆/片段删除/定点突变/自定义条带）虚拟电泳对照 |
-| **定量与蛋白工具 (5)** | `微孔板设计` / `qPCR 定量` / `蛋白工作台` / `生物计算器` / `序列与 Tm` | 96/384 孔防边缘排布与 **酶标仪曲线拟合 (BCA / 4PL-5PL / IC50 / CCK-8 ANOVA)**、四仪器 qPCR + **`.rdml`** + **MIQE 清单**、Canvas 骨架 + **离线 `Mol*` 全原子 3D + 本地 `vina`/`smina`/`gnina`/`boltz` 对接回放** + **完整 `mmCIF`** + **RCSB/AlphaFold 在线拉取**；全能计算器；**五宿主多约束密码子优化**与 SantaLucia $T_m$ 速算 |
+| **分子克隆与质粒 (7)** | `质粒池` / `入门克隆` / `单片段克隆` / `多片段克隆` / `定点突变` / `片段删除` / `Sanger 测序` | `.dna` (SnapGene)、`.gb`/`.gbk`、OpenCloning JSON、SBOL3 JSON-LD、`.fasta`/`.fastq`、`.ab1` 解析导出与 **NCBI/Addgene 在线拉取**；支持环形图谱、双链视图、**离线自动注释 (`1,415` 元件)**、**诊断性酶切推荐**、**Type IIS Golden Gate**（受 NEB DAD 启发的贪心 + 1-Swap + 确定性模拟退火启发式；`Esp3I` 近似使用 `BsmBI-v2`）、**受 TIDE/ICE 启发的 Lawson-Hanson NNLS + 稀疏重拟合 CRISPR 反卷积**（双报原始与 $R^2$ 校正指标）及 **全质粒 Nanopore 环状 SV 与多 Sanger 双向 Contig 拼接** |
+| **基因编辑与靶点 (2)** | `sgRNA 设计` / `shRNA 设计` | 基于 `Libraries.sqlite`（hg38/mm39）本地序列启发式预筛 + 内嵌在线对比（sgRNA 集成 **VBC-Score + UCSC CRISPOR + CHOPCHOP** 三源共识 + **HDR Knock-in 供体与 Out-Out 引物设计**；shRNA 集成 **Broad GPP Public Portal** 官方 TRC 克隆核验），自动生成带粘性末端的配对引物 |
+| **电泳与图像定量 (2)** | `WB 灰度定量` / `凝胶分子量` | 原生 16-bit TIFF 滚球扣背景与显著性柱状图、PCHIP / Ladder $\log_{10}(\text{MW})$ 回归与经验 Logistic 示意虚拟电泳对照（质粒酶切与**智能推荐鉴定酶切**/单多片段克隆/入门克隆/片段删除/定点突变/自定义条带） |
+| **定量与蛋白工具 (5)** | `微孔板设计` / `qPCR 定量` / `蛋白工作台` / `生物计算器` / `序列与 Tm` | 96/384 孔防边缘排布与 **酶标仪曲线拟合 (BCA / 4PL-5PL / IC50 / CCK-8 ANOVA)**、四仪器 qPCR + **`.rdml`** + **8 项自动化 MIQE 合规子集检查**、Canvas 骨架 + **离线 `Mol*` 全原子 3D + 本地 `vina`/`smina`/`gnina`/`boltz` 对接回放** + **完整 `mmCIF`** + **RCSB/AlphaFold 在线拉取** + `empirical_heuristic` 点突变 $\Delta\Delta G$ 初筛（非 FoldX/Rosetta）；全能计算器；**五宿主 Kazusa + 精选 HEG 密码子优化**与 SantaLucia 2004 $T_m$ / Zuker–Stiegler $\Delta G$ DP 速算 |
 | **合成订购与设置 (2)** | `订购中心` / `系统设置` | 擎科 / 生工 / **IDT / Twist / GenScript / Eurofins / BGI** 与 **自定义 JSON 列映射** `.xlsx`/`.csv` 导出、批量写回 `.dna`、MCP 服务一键注入与 macOS 14.0+ / Liquid Glass 定制 |
 
 ---
@@ -306,7 +306,7 @@ curl -fsSL https://raw.githubusercontent.com/xin67/Labworker/main/labworker/Scri
 git clone https://github.com/xin67/Labworker.git
 cd Labworker/labworker
 
-# 1. 运行全部 67 项底层算法与跨语言测试向量（含文档单一真值门禁）
+# 1. 运行全部 68 项底层算法与跨语言测试向量（含文档单一真值门禁）
 bash Scripts/check_doc_counts.sh
 
 # 2. Release 编译并打包 Labworker.app（自动完成 Ad-hoc 签名校验）
@@ -327,15 +327,15 @@ Labworker 在研发与算法对齐过程中学习、参考并集成了以下优�
 ### 开源项目与架构参考
 - **[TeselaGen / OpenVectorEditor (`tg-oss`)](https://github.com/TeselaGen/tg-oss/tree/main/packages/ove)**（[原独立仓库](https://github.com/TeselaGen/openVectorEditor)）：启发了 Labworker 同心多轨环形质粒图谱（OVE）与双链碱基/氨基酸微观序列画布的极角防碰撞几何布局。
 - **[IBN-Spring / DockFlowLab](https://github.com/IBN-Spring/DockFlowLab)**：蛋白质工作台的多模型构象解析规范、LIGSITE 七方向 P-S-P 结合口袋探测、共晶配体共识 AutoDock Vina 对接盒推荐与单文件自包含离线 HTML 报告均深度参考并对齐该项目的工程实现。
-- **[libnano / primer3-py](https://github.com/libnano/primer3-py)**：引物二级结构热力学评价引擎（发夹结构 `calc_hairpin`、自二聚体 `calc_homodimer`、异二聚体 `calc_dimer` 与盐离子校正模型）的 $\Delta G$ 与配对拓扑均严格对齐 `primer3-py` 并通过跨语言黄金测试向量验证。
+- **[libnano / primer3-py](https://github.com/libnano/primer3-py)**：引物二级结构动态规划思路（发夹 `calc_hairpin`、自二聚体 `calc_homodimer`、异二聚体 `calc_dimer`）的参考对象。Labworker 采用自包含 SantaLucia & Hicks (2004) Zuker–Stiegler DP 引擎，相对风险排序与 `primer3-py` 一致（注：环熵参数表与浓度口径——默认 SnapGene/PCR `asymmetricExcess` vs Primer3 `equimolar` $C_T/4$——存在已知约定差异并已透明标注）。
 - **[mmcguffi / pLannotate](https://github.com/mmcguffi/pLannotate)**：本地离线未知质粒 FASTA 自动注释引擎（正反双链特征匹配、环形质粒跨零点 Origin 识别与历史残留 Fragment 贪心筛选）参考了 pLannotate 的注释过滤思路。
-- **[synthego-open / ice](https://github.com/synthego-open/ice)**：CRISPR 编辑池 Sanger 四色峰图解卷积模块（`deconvolute_crispr_sanger`）参考了 Synthego ICE 的非负最小二乘（NNLS）混杂峰建模思想。
+- **[synthego-open / ice](https://github.com/synthego-open/ice)** & **Brinkman et al. (2014) TIDE**：CRISPR 编辑池 Sanger 四色峰图解卷积模块（`deconvolute_crispr_sanger`）采用受 TIDE/ICE 启发的 Lawson-Hanson NNLS + 稀疏重拟合策略（同时报告原始与 $R^2$ 校正编辑率，并非精确 ICE LASSO 实现）。
 - **[Edinburgh-Genome-Foundry / SnapGeneReader](https://github.com/Edinburgh-Genome-Foundry/SnapGeneReader)**：SnapGene `.dna` 二进制 TLV 区块解析格式参考了社区对 `.dna` 结构的逆向解析规范。
 - **[molstar / Mol* Viewer](https://github.com/molstar/molstar)**（`MIT License`）：内置离线全原子三维分子渲染引擎（v5.13.1 `molstar.js`/`molstar.css`），为蛋白质工作台提供纯本地零外网请求的三维结构、表面静电与非共价相互作用渲染及对接构象回放。
 
 ### 学术算法与在线靶点数据库
 - **DNA 最近邻热力学模型**：遵循 **SantaLucia & Hicks (2004)** 与 **Bommarito et al. (2000)** 统一最近邻参数及 5'/3' 悬垂端（Dangling Ends）自由能模型。
-- **NEB T4 DNA Ligase 4-bp 保真度模型**：Golden Gate 高保真接头分配矩阵参考 **Potapov et al. (2018)** 与 **Pryor et al. (2020)** 的 T4 连接酶错配连接定量研究。
+- **NEB T4 DNA Ligase 4-bp 保真度模型**：Golden Gate 高保真接头分配矩阵参考 **Potapov et al. (2018)** 与 **Pryor et al. (2020)** 的 T4 连接酶错配连接定量研究（内置 `BsaI-HFv2`、`BsmBI-v2`、`BbsI-HF`、`SapI`；`Esp3I` 近似借用 `BsmBI-v2` S2 矩阵），采用受 NEB DAD 启发的贪心 + 1-Swap + 确定性模拟退火启发式优化。
 - **在线 CRISPR / RNAi 靶点服务**：
   - **[CHOPCHOP](https://chopchop.cbu.uib.no/)**（[JokingHero/chopchop](https://github.com/JokingHero/chopchop) · Labun et al., *Nucleic Acids Res* 2019）
   - **[VBC-Score](https://www.vbc-score.org/)**（[GMichlits/VBC-Score](https://github.com/GMichlits/VBC-Score) · Michlits et al., *Nature Methods* 2020）

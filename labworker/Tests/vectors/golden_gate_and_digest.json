@@ -669,6 +669,24 @@
       },
       "tolerance": 1e-05,
       "note": "Pryor et al. (2020) SapI 3-bp 粘端 4 片段 Golden Gate 高保真分配 (fidelity ~ 0.9993)"
+    },
+    {
+      "id": "gg_p310_palindromic_overhang_zero_fidelity",
+      "input": {
+        "mode": "evaluate_overhangs",
+        "enzyme_name": "BsaI",
+        "overhangs": [
+          "AATT",
+          "ACTA"
+        ]
+      },
+      "expected": {
+        "is_valid": false,
+        "assembly_fidelity": 0.0,
+        "cross_mismatch_count": 1
+      },
+      "tolerance": 1e-09,
+      "note": "P3-10 回文粘性末端 AATT 独立解析约束：is_valid 必为 false 且 assembly_fidelity 严格强制为 0.0"
     }
   ]
 }

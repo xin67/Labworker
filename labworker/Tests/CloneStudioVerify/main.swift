@@ -284,7 +284,7 @@ if ProcessInfo.processInfo.environment["CLONESTUDIO_ONLINE_TEST"] == "1" {
     pass("CHOPCHOPService URL builder verified (set CLONESTUDIO_ONLINE_TEST=1 for live network query).")
 }
 
-// 11. 验证 SgRNAScoringEngine (Doench RS2 & TTTT Pol III 终止拦截)
+// 11. 验证 SgRNAScoringEngine (本地序列启发式预筛 & TTTT Pol III 终止拦截)
 print("🧪 [11/59] Testing SgRNAScoringEngine (Reliability & Termination Filter)...")
 // 优质靶点：5' G, 3' G, GC 50%
 let idealSg = "GACGATCGATCGATCGATCG"
@@ -1228,11 +1228,11 @@ pass("Sidebar Visibility Customization & Global Feature Manual (\(totalModulesCo
 // 33. 验证对齐 primer3-py (2.4.0) 的 PrimerQualityEngine (calcHairpin / calcHomodimer / calcDimer / Mg2+ & dNTP 校正 / ASCII 配对图)
 print("🧪 [33/59] Testing PrimerQualityEngine (primer3-py aligned Hairpin, Homodimer, Heterodimer & Mg2+/dNTP salt correction)...")
 let stdCond = PrimerQualityEngine.Conditions.standard
-// 33.1 参照 primer3-py 2.4.0: GCGAATTCGC (50mM Mon+, 1.5mM Mg2+, 0.6mM dNTP, 50nM DNA, 37℃)
-// SantaLucia 2004 统一表 + Zuker-Stiegler DP + 自互补对称罚分 (dS=-1.4 cal/K/mol): Hairpin dg = -1.49 kcal/mol, tm = 55.6℃; Homodimer dg = -10.02 kcal/mol, dh = -79.40 kcal/mol, tm = 35.7℃
+// 33.1 SantaLucia & Hicks (2004) Table 1 + Table 4 + Zuker-Stiegler DP: GCGAATTCGC (50mM Mon+, 1.5mM Mg2+, 0.6mM dNTP, 50nM DNA, 37℃)
+// Hairpin tetraloop (dG37=3.5 -> dS=-11.28): dg = -1.34 kcal/mol, tm = 53.6℃; Homodimer (+ symmetry dS=-1.4): dg = -10.02 kcal/mol, dh = -79.40 kcal/mol, tm = 35.7℃
 let hp1 = PrimerQualityEngine.calcHairpin("GCGAATTCGC", conditions: stdCond)
 assert(hp1.structureFound, "GCGAATTCGC must form a hairpin")
-assert(abs(hp1.dg - (-1.49)) < 0.05 && abs(hp1.tm - 55.6) < 0.2, "GCGAATTCGC hairpin mismatch: dg=\(hp1.dg), tm=\(hp1.tm)")
+assert(abs(hp1.dg - (-1.34)) < 0.05 && abs(hp1.tm - 53.6) < 0.2, "GCGAATTCGC hairpin mismatch: dg=\(hp1.dg), tm=\(hp1.tm)")
 assert(hp1.asciiStructure.contains("SEQ\t") && hp1.asciiStructure.contains("╭AATT╮"), "Hairpin ASCII structure must contain primer3 header and stem-loop diagram")
 
 let hd1 = PrimerQualityEngine.calcHomodimer("GCGAATTCGC", conditions: stdCond)
@@ -2382,36 +2382,18 @@ do {
             let saltMode = TmCalculator.SaltCorrectionMode(rawValue: saltModeRaw) ?? .santaLucia2004
             let concMode = TmCalculator.ConcentrationMode(rawValue: concModeRaw) ?? .asymmetricExcess
 
-            let res: TmCalculator.Result
-            if saltMode == .santaLucia2004 {
-                var effectiveNaMolar = naMolar
-                if let mv = mvConc {
-                    let cond = PrimerQualityEngine.Conditions(mvConc: mv, dvConc: dvConc, dntpConc: dntpConc)
-                    effectiveNaMolar = cond.equivalentMonovalentMolar
-                }
-                res = TmCalculator.calculate(
-                    sequence: seq,
-                    fivePrimeOverhang: ov5,
-                    threePrimeOverhang: ov3,
-                    naConcentration: effectiveNaMolar * 1000.0,
-                    primerConcNanoMolar: primerConc * 1e9,
-                    saltCorrection: .santaLucia2004,
-                    concentrationMode: concMode
-                )
-            } else {
-                let monMm = mvConc ?? (naMolar * 1000.0)
-                res = TmCalculator.calculate(
-                    sequence: seq,
-                    fivePrimeOverhang: ov5,
-                    threePrimeOverhang: ov3,
-                    naConcentration: monMm,
-                    primerConcNanoMolar: primerConc * 1e9,
-                    mgConcentration: dvConc,
-                    dntpConcentration: dntpConc,
-                    saltCorrection: saltMode,
-                    concentrationMode: concMode
-                )
-            }
+            let monMm = mvConc ?? (naMolar * 1000.0)
+            let res = TmCalculator.calculate(
+                sequence: seq,
+                fivePrimeOverhang: ov5,
+                threePrimeOverhang: ov3,
+                naConcentration: monMm,
+                primerConcNanoMolar: primerConc * 1e9,
+                mgConcentration: dvConc,
+                dntpConcentration: dntpConc,
+                saltCorrection: saltMode,
+                concentrationMode: concMode
+            )
             let expTm = (exp["tm"] as? NSNumber)?.doubleValue ?? -999.0
             if abs(res.tm - expTm) > tol {
                 throw NSError(domain: "VectorMismatch", code: 1, userInfo: [NSLocalizedDescriptionKey: "tm_santalucia.\(cid): got \(res.tm), expected \(expTm) (±\(tol))"])
@@ -2539,40 +2521,58 @@ do {
             )
             let qc = QPCRAnalysisEngine.computeQC(wells: wells, settings: settings)
             let out = QPCRAnalysisEngine.computeDdct(wells: wells, settings: settings, qc: qc)
-            let targetGrp = exp["target_group"] as? String ?? ""
-            guard let grp = out.groupResults.first(where: { $0.category == targetGrp }) else {
-                throw NSError(domain: "VectorMismatch", code: 5, userInfo: [NSLocalizedDescriptionKey: "qpcr_ddct.\(cid): group \(targetGrp) not found"])
-            }
-            let expNBio = (exp["n_biological"] as? NSNumber)?.intValue ?? 0
-            let expMeanDct = (exp["mean_dct"] as? NSNumber)?.doubleValue ?? 0.0
-            let expNote = exp["stat_note"] as? String ?? ""
-            if grp.nBiological != expNBio || abs(grp.meanDCt - expMeanDct) > tol || grp.statNote.rawValue != expNote {
-                throw NSError(domain: "VectorMismatch", code: 5, userInfo: [NSLocalizedDescriptionKey: "qpcr_ddct.\(cid) basic summary mismatch"])
-            }
-            if let expP = (exp["p_value"] as? NSNumber)?.doubleValue {
-                guard let actualP = grp.pValue, abs(actualP - expP) <= tol else {
-                    throw NSError(domain: "VectorMismatch", code: 5, userInfo: [NSLocalizedDescriptionKey: "qpcr_ddct.\(cid) pValue mismatch: got \(String(describing: grp.pValue)), expected \(expP)"])
+            func assertQPCRGroup(_ expectedGrp: [String: Any], _ label: String) throws {
+                let targetGrp = expectedGrp["target_group"] as? String ?? ""
+                guard let grp = out.groupResults.first(where: { $0.category == targetGrp }) else {
+                    throw NSError(domain: "VectorMismatch", code: 5, userInfo: [NSLocalizedDescriptionKey: "\(label): group \(targetGrp) not found in \(out.groupResults.map(\.category))"])
                 }
-            } else if grp.pValue != nil {
-                throw NSError(domain: "VectorMismatch", code: 5, userInfo: [NSLocalizedDescriptionKey: "qpcr_ddct.\(cid) expected nil pValue, got \(String(describing: grp.pValue))"])
-            }
-            if let expPAdj = (exp["p_adjusted"] as? NSNumber)?.doubleValue {
-                guard let actualPAdj = grp.pAdjusted, abs(actualPAdj - expPAdj) <= tol else {
-                    throw NSError(domain: "VectorMismatch", code: 5, userInfo: [NSLocalizedDescriptionKey: "qpcr_ddct.\(cid) pAdjusted mismatch"])
+                let expNBio = (expectedGrp["n_biological"] as? NSNumber)?.intValue ?? 0
+                let expMeanDct = (expectedGrp["mean_dct"] as? NSNumber)?.doubleValue ?? 0.0
+                let expNote = expectedGrp["stat_note"] as? String ?? ""
+                if grp.nBiological != expNBio || abs(grp.meanDCt - expMeanDct) > tol || grp.statNote.rawValue != expNote {
+                    throw NSError(domain: "VectorMismatch", code: 5, userInfo: [NSLocalizedDescriptionKey: "\(label) basic summary mismatch"])
+                }
+                if let expP = (expectedGrp["p_value"] as? NSNumber)?.doubleValue {
+                    guard let actualP = grp.pValue, abs(actualP - expP) <= tol else {
+                        throw NSError(domain: "VectorMismatch", code: 5, userInfo: [NSLocalizedDescriptionKey: "\(label) pValue mismatch: got \(String(describing: grp.pValue)), expected \(expP)"])
+                    }
+                } else if grp.pValue != nil {
+                    throw NSError(domain: "VectorMismatch", code: 5, userInfo: [NSLocalizedDescriptionKey: "\(label) expected nil pValue, got \(String(describing: grp.pValue))"])
+                }
+                if let expPAdj = (expectedGrp["p_adjusted"] as? NSNumber)?.doubleValue {
+                    guard let actualPAdj = grp.pAdjusted, abs(actualPAdj - expPAdj) <= tol else {
+                        throw NSError(domain: "VectorMismatch", code: 5, userInfo: [NSLocalizedDescriptionKey: "\(label) pAdjusted mismatch: got \(String(describing: grp.pAdjusted)), expected \(expPAdj)"])
+                    }
+                }
+                if let expDdctLo = (expectedGrp["ddct_ci95_low"] as? NSNumber)?.doubleValue,
+                   let expDdctHi = (expectedGrp["ddct_ci95_high"] as? NSNumber)?.doubleValue {
+                    guard let actualLo = grp.ddCtCI95Low, let actualHi = grp.ddCtCI95High,
+                          abs(actualLo - expDdctLo) <= tol && abs(actualHi - expDdctHi) <= tol else {
+                        throw NSError(domain: "VectorMismatch", code: 5, userInfo: [NSLocalizedDescriptionKey: "\(label) ddCtCI95 mismatch"])
+                    }
+                }
+                if let expFoldLo = (expectedGrp["fold_ci95_low"] as? NSNumber)?.doubleValue,
+                   let expFoldHi = (expectedGrp["fold_ci95_high"] as? NSNumber)?.doubleValue {
+                    guard let actualLo = grp.foldCI95Low, let actualHi = grp.foldCI95High,
+                          abs(actualLo - expFoldLo) <= tol && abs(actualHi - expFoldHi) <= tol else {
+                        throw NSError(domain: "VectorMismatch", code: 5, userInfo: [NSLocalizedDescriptionKey: "\(label) foldCI95 mismatch"])
+                    }
                 }
             }
-            if let expDdctLo = (exp["ddct_ci95_low"] as? NSNumber)?.doubleValue,
-               let expDdctHi = (exp["ddct_ci95_high"] as? NSNumber)?.doubleValue {
-                guard let actualLo = grp.ddCtCI95Low, let actualHi = grp.ddCtCI95High,
-                      abs(actualLo - expDdctLo) <= tol && abs(actualHi - expDdctHi) <= tol else {
-                    throw NSError(domain: "VectorMismatch", code: 5, userInfo: [NSLocalizedDescriptionKey: "qpcr_ddct.\(cid) ddCtCI95 mismatch"])
+            try assertQPCRGroup(exp, "qpcr_ddct.\(cid)")
+            if let expGrpCnt = (exp["expected_group_count"] as? NSNumber)?.intValue, out.groupResults.count != expGrpCnt {
+                throw NSError(domain: "VectorMismatch", code: 5, userInfo: [NSLocalizedDescriptionKey: "qpcr_ddct.\(cid) group count mismatch: got \(out.groupResults.count), expected \(expGrpCnt)"])
+            }
+            if let extras = exp["extra_group_checks"] as? [[String: Any]] {
+                for eg in extras {
+                    let gName = eg["target_group"] as? String ?? "?"
+                    try assertQPCRGroup(eg, "qpcr_ddct.\(cid)[\(gName)]")
                 }
             }
-            if let expFoldLo = (exp["fold_ci95_low"] as? NSNumber)?.doubleValue,
-               let expFoldHi = (exp["fold_ci95_high"] as? NSNumber)?.doubleValue {
-                guard let actualLo = grp.foldCI95Low, let actualHi = grp.foldCI95High,
-                      abs(actualLo - expFoldLo) <= tol && abs(actualHi - expFoldHi) <= tol else {
-                    throw NSError(domain: "VectorMismatch", code: 5, userInfo: [NSLocalizedDescriptionKey: "qpcr_ddct.\(cid) foldCI95 mismatch"])
+            if let reqFlags = exp["expected_qc_flags"] as? [String] {
+                let seenFlags = Set(qc.values.flatMap { $0.flags.flatMap { [$0.rawValue, String(describing: $0)] } })
+                for rf in reqFlags where !seenFlags.contains(rf) {
+                    throw NSError(domain: "VectorMismatch", code: 5, userInfo: [NSLocalizedDescriptionKey: "qpcr_ddct.\(cid) missing expected QC flag \(rf), got \(seenFlags)"])
                 }
             }
 
@@ -2645,6 +2645,9 @@ do {
                abs(res.hdrPercent - expHDR) > strictTol ||
                abs(res.totalEditedPercent - expTotalEd) > strictTol ||
                abs(res.rSquared - expR2) > strictTol ||
+               abs(res.rSquaredScaledIndelPercent - expIndel * expR2) > max(strictTol, 1e-4) ||
+               abs(res.rSquaredScaledKOScore - expKO * expR2) > max(strictTol, 1e-4) ||
+               res.modelAssumptions.isEmpty ||
                actualWarns != expWarns {
                 throw NSError(
                     domain: "VectorMismatch",
@@ -2898,6 +2901,27 @@ do {
                         domain: "VectorMismatch",
                         code: 9,
                         userInfo: [NSLocalizedDescriptionKey: "golden_gate_and_digest.\(cid) methylation_digest mismatch: got len=\(cleanS.count) bands=\(bands), expected len=\(expLen) bands=\(expBands)"]
+                    )
+                }
+            } else if mode == "evaluate_overhangs" {
+                let enzName = inp["enzyme_name"] as? String ?? "BsaI"
+                let ovs = inp["overhangs"] as? [String] ?? []
+                let mat = GoldenGateEngine.loadNEBFidelityMatrix(enzymeName: enzName)
+                let ev = GoldenGateEngine.evaluateOverhangSet(overhangs: ovs, matrix: mat)
+                let expValid = exp["is_valid"] as? Bool ?? false
+                let expFid = (exp["assembly_fidelity"] as? NSNumber)?.doubleValue ?? 0.0
+                if ev.isValid != expValid || abs(ev.assemblyFidelity - expFid) > tol {
+                    throw NSError(
+                        domain: "VectorMismatch",
+                        code: 9,
+                        userInfo: [NSLocalizedDescriptionKey: "golden_gate_and_digest.\(cid) evaluate_overhangs mismatch: got valid=\(ev.isValid) fid=\(ev.assemblyFidelity), expected valid=\(expValid) fid=\(expFid)"]
+                    )
+                }
+                if let expMM = (exp["cross_mismatch_count"] as? NSNumber)?.intValue, ev.crossMismatchCount != expMM {
+                    throw NSError(
+                        domain: "VectorMismatch",
+                        code: 9,
+                        userInfo: [NSLocalizedDescriptionKey: "golden_gate_and_digest.\(cid) cross_mismatch_count mismatch: got \(ev.crossMismatchCount), expected \(expMM)"]
                     )
                 }
             } else {
@@ -4070,7 +4094,8 @@ do {
     let pyMissFold = (pyMissRes["relative_expression_2_neg_ddct"] as? Double) ?? -1.0
     assert(abs(pyMissFold - 1.0) < 1e-4, "Python MCP missing-ref fold must equal 1.0, got \(pyMissFold)")
 
-    // 标曲已知单位极值截断测试：E=180% 必须钳制至 1.50 (base=2.50)；E=2.0% 必须钳制至 0.10 (base=1.10)
+    // 标曲严格门禁测试 (Audit 2: slope < 0 && r2 >= 0.90 && 0.50 <= eff <= 1.50)：
+    // E=180% 与 E=2.0% 极端低/高效率标曲必须判为 valid == false，不得注入 Pfaffl（回退默认 eff=1.0 -> fold=4.0）
     let slope180 = -1.0 / log10(2.80)
     var clamp180Wells: [QPCRWellRecord] = [
         QPCRWellRecord(well: "A1", sample: "C1", target: "GAPDH", group: "Ctrl", ct: 18.0, efficiency: 1.00),
@@ -4081,9 +4106,12 @@ do {
     for (idx, q) in [1e5, 1e4, 1e3, 1e2, 1e1].enumerated() {
         clamp180Wells.append(QPCRWellRecord(well: "H\(idx + 1)", sample: "STD\(idx + 1)", target: "TP53", group: "Standard", wellType: .standard, ct: slope180 * log10(q) + 30.0, quantity: q))
     }
-    let clamp180Out = QPCRAnalysisEngine.computeDdct(wells: clamp180Wells, settings: pfSettings, qc: QPCRAnalysisEngine.computeQC(wells: clamp180Wells, settings: pfSettings))
+    let clamp180QC = QPCRAnalysisEngine.computeQC(wells: clamp180Wells, settings: pfSettings)
+    let clamp180Std = QPCRAnalysisEngine.computeStandardCurve(wells: clamp180Wells, settings: pfSettings, qc: clamp180QC)
+    assert(clamp180Std.fits.first(where: { $0.target == "TP53" })?.valid == false, "180% std-curve must be rejected (valid == false)")
+    let clamp180Out = QPCRAnalysisEngine.computeDdct(wells: clamp180Wells, settings: pfSettings, qc: clamp180QC)
     let clamp180T1 = clamp180Out.sampleResults.first { $0.sample == "T1" && $0.target == "TP53" }!
-    assert(abs(clamp180T1.efficiency - 1.50) < 1e-6 && abs(clamp180T1.fold - 6.25) < 1e-5, "180% std-curve must clamp directly to 1.50 -> fold 6.25, got eff=\(clamp180T1.efficiency) fold=\(clamp180T1.fold)")
+    assert(abs(clamp180T1.efficiency - 1.00) < 1e-6 && abs(clamp180T1.fold - 4.0) < 1e-5, "Rejected 180% std-curve must NOT inject into Pfaffl (fallback eff=1.0 -> fold=4.0), got eff=\(clamp180T1.efficiency) fold=\(clamp180T1.fold)")
 
     let slope2pct = -1.0 / log10(1.02)
     let clamp2Wells = clamp180Wells.map { w -> QPCRWellRecord in
@@ -4092,9 +4120,27 @@ do {
         c.ct = slope2pct * log10(q) + 30.0
         return c
     }
-    let clamp2Out = QPCRAnalysisEngine.computeDdct(wells: clamp2Wells, settings: pfSettings, qc: QPCRAnalysisEngine.computeQC(wells: clamp2Wells, settings: pfSettings))
+    let clamp2QC = QPCRAnalysisEngine.computeQC(wells: clamp2Wells, settings: pfSettings)
+    let clamp2Std = QPCRAnalysisEngine.computeStandardCurve(wells: clamp2Wells, settings: pfSettings, qc: clamp2QC)
+    assert(clamp2Std.fits.first(where: { $0.target == "TP53" })?.valid == false, "2.0% std-curve must be rejected (valid == false)")
+    let clamp2Out = QPCRAnalysisEngine.computeDdct(wells: clamp2Wells, settings: pfSettings, qc: clamp2QC)
     let clamp2T1 = clamp2Out.sampleResults.first { $0.sample == "T1" && $0.target == "TP53" }!
-    assert(abs(clamp2T1.efficiency - 0.10) < 1e-6 && abs(clamp2T1.fold - 1.21) < 1e-5, "2.0% std-curve must clamp directly to 0.10 -> fold 1.21 (NOT misparsed as factor), got eff=\(clamp2T1.efficiency) fold=\(clamp2T1.fold)")
+    assert(abs(clamp2T1.efficiency - 1.00) < 1e-6 && abs(clamp2T1.fold - 4.0) < 1e-5, "Rejected 2.0% std-curve must NOT inject into Pfaffl (fallback eff=1.0 -> fold=4.0), got eff=\(clamp2T1.efficiency) fold=\(clamp2T1.fold)")
+
+    // 有效边界内标曲 (E=140%, R²=1.0) 必须通过门禁并精确注入 Pfaffl: (1+1.4)^2 = 5.76
+    let slope140 = -1.0 / log10(2.40)
+    let valid140Wells = clamp180Wells.map { w -> QPCRWellRecord in
+        guard w.wellType == .standard, let q = w.quantity else { return w }
+        var c = w
+        c.ct = slope140 * log10(q) + 30.0
+        return c
+    }
+    let valid140QC = QPCRAnalysisEngine.computeQC(wells: valid140Wells, settings: pfSettings)
+    let valid140Std = QPCRAnalysisEngine.computeStandardCurve(wells: valid140Wells, settings: pfSettings, qc: valid140QC)
+    assert(valid140Std.fits.first(where: { $0.target == "TP53" })?.valid == true, "In-bounds 140% R²=1.0 std-curve must pass gate")
+    let valid140Out = QPCRAnalysisEngine.computeDdct(wells: valid140Wells, settings: pfSettings, qc: valid140QC)
+    let valid140T1 = valid140Out.sampleResults.first { $0.sample == "T1" && $0.target == "TP53" }!
+    assert(abs(valid140T1.efficiency - 1.40) < 1e-4 && abs(valid140T1.fold - 5.76) < 1e-3, "Valid 140% std-curve must inject into Pfaffl -> fold 5.76, got eff=\(valid140T1.efficiency) fold=\(valid140T1.fold)")
 
     // 61.3 qPCR Jensen 不等式修复：对照组均值恒为 1.0 且处理组几何均值等于 CI95 几何中心
     let jensenWells: [QPCRWellRecord] = [
@@ -5340,7 +5386,7 @@ func runTest66SubBatch3A() throws {
     let evalSapSelf = GoldenGateEngine.evaluateOverhangSet(overhangs: ["CTG", "AGA"], matrix: matSapI)
     assert(!evalSapSelf.isValid && evalSapSelf.crossMismatchPairs.contains(where: { $0.overhangA == "CTG" && $0.overhangB == "CTG" && $0.ligationCount == 326 }), "SapI 3-bp self-ligation hotspot CTG (M=326) must be detected")
     let evalPal = GoldenGateEngine.evaluateOverhangSet(overhangs: ["AATT", "ACTA"], matrix: matBsaI)
-    assert(!evalPal.isValid && evalPal.crossMismatchCount == 1 && evalPal.crossMismatchPairs.contains(where: { $0.overhangA == "AATT" && $0.overhangB == "AATT" && $0.ligationCount > 500 }), "Palindromic AATT must be flagged invalid, self-ligating, and deduplicated (crossMismatchCount == 1)")
+    assert(!evalPal.isValid && evalPal.assemblyFidelity == 0.0 && evalPal.crossMismatchCount == 1 && evalPal.crossMismatchPairs.contains(where: { $0.overhangA == "AATT" && $0.overhangB == "AATT" && $0.ligationCount > 500 }), "Palindromic AATT must be flagged invalid, forced to assemblyFidelity == 0.0, self-ligating, and deduplicated (crossMismatchCount == 1)")
     let evalInvalidLen = GoldenGateEngine.evaluateOverhangSet(overhangs: ["AAA", "ACTA"], matrix: matBsaI)
     assert(!evalInvalidLen.isValid && evalInvalidLen.assemblyFidelity == 0.0, "Invalid-length overhang must return assemblyFidelity == 0.0")
     assert(GoldenGateEngine.loadNEBFidelityMatrix(enzymeName: "BsmBI-v2").overhangLength == 4 && GoldenGateEngine.loadNEBFidelityMatrix(enzymeName: "BspQI").overhangLength == 3, "BsmBI-v2 and BspQI aliases must resolve to exact matrices")
@@ -5449,8 +5495,8 @@ func runTest67SubBatch3B() throws {
     assert(gtFwd != nil && gtRev != nil && abs(gtFwd!.dH - gtRev!.dH) < 1e-9, "Bidirectional internal mismatch lookup must match antiparallel rotated keys")
     let ds12 = PrimerQualityEngine.hairpinLoopEntropy(length: 12)
     let ds13 = PrimerQualityEngine.hairpinLoopEntropy(length: 13)
-    let expectedDS13 = -15.10 - 2.44 * 1.9872 * log(13.0 / 12.0)
-    assert(abs(ds12 - (-15.10)) < 1e-9 && abs(ds13 - expectedDS13) < 1e-6 && abs(ds13 - ds12) < 0.5, "Hairpin loop entropy must be continuous at n=12->13 with DNA 2.44 coefficient")
+    let expectedDS13 = -16.12 - 2.44 * 1.9872 * log(13.0 / 12.0)
+    assert(abs(ds12 - (-16.12)) < 1e-9 && abs(ds13 - expectedDS13) < 1e-6 && abs(ds13 - ds12) < 0.5, "Hairpin loop entropy must match SantaLucia 2004 Table 4 (-16.12 at n=12) and stay continuous at n=12->13 with DNA 2.44 coefficient")
 
     // 2. Zuker-Stiegler DP 真实 1-bp 凸起环发夹 (pairedBaseCount == 8) + >=2 nt 内环发夹 + 3'-五聚体 ΔG 告警
     let bulgeSeq = "CGCGACGCGTTTTCGCGCGCG"
@@ -5481,7 +5527,7 @@ func runTest67SubBatch3B() throws {
     assert(TmCalculator.recommendedAnnealingTemp(tmForward: 64.0, tmReverse: 62.0, polymerase: .taq) == 57.0, "Taq Ta must be min(Tm)-5")
     let ggcg = TmCalculator.lookupTerminalMismatch("G", "G", "C", "G")!
     let ggcgDG37 = ggcg.dH - 310.15 * ggcg.dS / 1000.0
-    assert(ggcg.dH < -5.0 && ggcgDG37 < 0.0, "SantaLucia 2001 DNA_TMM1 GG/CG must be (-6.7, -19.2) with negative dG37, got dH=\(ggcg.dH), dG37=\(ggcgDG37)")
+    assert(abs(ggcg.dH - (-6.9)) < 1e-6 && abs(ggcg.dS - (-19.2)) < 1e-6 && ggcgDG37 < 0.0, "Primer3 tstack2.dh / SantaLucia 2001 DNA_TMM1 GG/CG must be (-6.9, -19.2) with negative dG37, got dH=\(ggcg.dH), dS=\(ggcg.dS), dG37=\(ggcgDG37)")
     let tmTermMM = TmCalculator.calculateWithTemplate(primerSeq: "C" + seq24.dropFirst(), templateSenseSeq: seq24)
     assert(tmTermMM.tm < TmCalculator.calculate(sequence: seq24).tm, "5'-terminal mismatch must lower duplex Tm cleanly (got \(tmTermMM.tm) vs \(TmCalculator.calculate(sequence: seq24).tm))")
     let seqGC = "GTGGTGAGCAAGGGCGAGGAGCTG"
@@ -5855,7 +5901,7 @@ func runTest69SubBatch3D() throws {
     ))
     assert(ncRep.blockingStrategy == .pamNonCoding && !ncRep.pamStillIntact, "Non-coding PAM block failed")
     assert(ncRep.editedPamSequence != "TAG" && ncRep.editedPamSequence != "TGA" && !ncRep.editedPamSequence.hasSuffix("GG"), "Non-coding PAM block must avoid NAG/NGA/NGG, got \(ncRep.editedPamSequence)")
-    assert(ncRep.leftArmLengthBp == 36 && ncRep.rightArmLengthBp == 91 && ncRep.donorStrandOrientation == "target_strand_antisense_richardson_36_91", "Richardson 2016 asymmetric ssODN expected 36/91 nt target strand, got \(ncRep.leftArmLengthBp)/\(ncRep.rightArmLengthBp) \(ncRep.donorStrandOrientation)")
+    assert(ncRep.leftArmLengthBp == 33 && ncRep.rightArmLengthBp == 93 && ncRep.donorLengthBp == 127 && ncRep.donorStrandOrientation == "target_strand_antisense_richardson_36_91", "Cut-site anchored Richardson 2016 asymmetric ssODN (wtCut=edit+3 -> 33/93/127 nt target strand), got \(ncRep.leftArmLengthBp)/\(ncRep.rightArmLengthBp)/\(ncRep.donorLengthBp) \(ncRep.donorStrandOrientation)")
 
     // Paquet (2016) > 10 bp 距离告警 + 非 ATG 外显子 cdsFrameOffset 读码框支持
     let exonRef = "C" + String(repeating: "GCTGAAGCTGAC", count: 10) + "GCTGACGATCGATCGATCGATCGG" + String(repeating: "GCTGAAGCTGAC", count: 10)
@@ -6059,7 +6105,7 @@ func runTest69SubBatch3D() throws {
     if let obj = try JSONSerialization.jsonObject(with: pipe3D.fileHandleForReading.readDataToEndOfFile()) as? [String: Any] {
         assert((obj["xba_dam"] as? Int ?? -1) == 0 && (obj["xba_unm"] as? Int ?? -1) == 1, "Python MCP Dam methylation digest parity failed")
         assert((obj["cds_strand"] as? String) == "-" && (obj["aa_ok"] as? Bool) == true, "Python MCP negative-strand HDR parity failed")
-        assert((obj["left_arm"] as? Int) == 36 && (obj["right_arm"] as? Int) == 91 && (obj["paquet"] as? Bool) == true, "Python MCP Richardson 36/91 & Paquet >10 bp warning parity failed")
+        assert((obj["left_arm"] as? Int) == 19 && (obj["right_arm"] as? Int) == 107 && (obj["paquet"] as? Bool) == true, "Python MCP cut-site anchored Richardson 36/91 (19/107 around edit, 127 total) & Paquet >10 bp warning parity failed: got \(obj)")
     }
 
     pass("Sub-batch 3D scientific rigor suite passed (CHOPCHOP Priority/Unscored, HDR NAG/NGA/RevCDS/Richardson, Sanger Mott/Gotoh, SBOL3/GenBank/6-Frame, Dam/PCHIP, RNA Turner & Molar Continuity).")
@@ -6068,6 +6114,293 @@ do {
     try runTest69SubBatch3D()
 } catch {
     fatalError("Sub-batch 3D test failed: \(error)")
+}
+
+// MARK: - Test 70: Independent-Oracle Audit Repairs Regression Suite (P2-1..P2-6, P3-1..P3-10, Audit 2)
+func runTest70AuditRepairsRegression() throws {
+    print("\n--- Test 70: Audit Repairs Regression Suite (P2-1..P2-6, P3-1/2/3/6/8/9/10, Insect Table, 3-Tier Methylation, WB Linearity & StdCurve Gate) ---")
+
+    // 70.1 P2-1 & P2-2: Tm concentration/salt mode exposure + SantaLucia 2004 (Mg) vs Owczarzy 2008 (Mg) parity
+    let p22Seq = "GCGAATTCGCGCGAATTCGC"
+    let tmSLMg = TmCalculator.calculate(sequence: p22Seq, naConcentration: 50.0, primerConcNanoMolar: 250.0, mgConcentration: 1.5, dntpConcentration: 0.6, saltCorrection: .santaLucia2004, concentrationMode: .asymmetricExcess)
+    let tmOwMg = TmCalculator.calculate(sequence: p22Seq, naConcentration: 50.0, primerConcNanoMolar: 250.0, mgConcentration: 1.5, dntpConcentration: 0.6, saltCorrection: .owczarzy2008, concentrationMode: .asymmetricExcess)
+    assert(tmSLMg.saltCorrectionMode == .santaLucia2004 && tmSLMg.concentrationMode == .asymmetricExcess, "TmCalculator.Result must expose active saltCorrectionMode and concentrationMode")
+    assert(tmOwMg.saltCorrectionMode == .owczarzy2008, "TmCalculator.Result must preserve requested owczarzy2008 saltCorrectionMode")
+    assert(abs(tmSLMg.tm - 67.2) < 0.05 && abs(tmOwMg.tm - 66.4) < 0.05, "P2-2 Mg salt parity mismatch: santaLucia2004=\(tmSLMg.tm) (exp 67.2), owczarzy2008=\(tmOwMg.tm) (exp 66.4)")
+
+    // 70.2 P2-3: 6-nt bulge tandem-repeat & 4x4 internal loop homodimer + truncation/strip guards
+    let bulge6HD = PrimerQualityEngine.calcHomodimer("CGCGCGAAAAAACGATCGCGCGCG", conditions: .standard)
+    let il4x4HD = PrimerQualityEngine.calcHomodimer("GCGCGCGCAAAAGCGCGCGC", conditions: .standard)
+    assert(bulge6HD.structureFound && abs(bulge6HD.dg - (-17.24)) < 0.05, "P2-3 6-nt bulge tandem homodimer mismatch: got \(bulge6HD.dg), exp -17.24")
+    assert(il4x4HD.structureFound && abs(il4x4HD.dg - (-22.51)) < 0.05, "P2-3 4x4 internal loop homodimer mismatch: got \(il4x4HD.dg), exp -22.51")
+    let truncHP = PrimerQualityEngine.calcHairpin(String(repeating: "ACGT", count: 18) + "RNY", conditions: .standard)
+    assert(truncHP.wasTruncated && truncHP.originalLength == 72 && truncHP.strippedNonACGTCount == 3 && !truncHP.warnings.isEmpty, "PrimerQualityEngine must flag >60 nt truncation and stripped IUPAC chars")
+
+    // 70.3 P2-5: qPCR cross-group duplicate sample names preserved in computeDdct & evaluateReferenceStability
+    let dupWells: [QPCRWellRecord] = [
+        QPCRWellRecord(well: "A1", sample: "S1", target: "GAPDH", group: "Control", ct: 18.0),
+        QPCRWellRecord(well: "A2", sample: "S1", target: "ACTB",  group: "Control", ct: 19.0),
+        QPCRWellRecord(well: "A3", sample: "S1", target: "TP53",  group: "Control", ct: 23.0),
+        QPCRWellRecord(well: "A4", sample: "S2", target: "GAPDH", group: "Control", ct: 18.0),
+        QPCRWellRecord(well: "A5", sample: "S2", target: "ACTB",  group: "Control", ct: 19.1),
+        QPCRWellRecord(well: "A6", sample: "S2", target: "TP53",  group: "Control", ct: 23.2),
+        QPCRWellRecord(well: "A7", sample: "S3", target: "GAPDH", group: "Control", ct: 18.0),
+        QPCRWellRecord(well: "A8", sample: "S3", target: "ACTB",  group: "Control", ct: 18.9),
+        QPCRWellRecord(well: "A9", sample: "S3", target: "TP53",  group: "Control", ct: 22.8),
+        QPCRWellRecord(well: "B1", sample: "S1", target: "GAPDH", group: "TreatA",  ct: 18.0),
+        QPCRWellRecord(well: "B2", sample: "S1", target: "ACTB",  group: "TreatA",  ct: 19.0),
+        QPCRWellRecord(well: "B3", sample: "S1", target: "TP53",  group: "TreatA",  ct: 21.0),
+        QPCRWellRecord(well: "B4", sample: "S2", target: "GAPDH", group: "TreatA",  ct: 18.0),
+        QPCRWellRecord(well: "B5", sample: "S2", target: "ACTB",  group: "TreatA",  ct: 19.2),
+        QPCRWellRecord(well: "B6", sample: "S2", target: "TP53",  group: "TreatA",  ct: 21.1),
+        QPCRWellRecord(well: "B7", sample: "S3", target: "GAPDH", group: "TreatA",  ct: 18.0),
+        QPCRWellRecord(well: "B8", sample: "S3", target: "ACTB",  group: "TreatA",  ct: 18.8),
+        QPCRWellRecord(well: "B9", sample: "S3", target: "TP53",  group: "TreatA",  ct: 20.9),
+        QPCRWellRecord(well: "C1", sample: "S1", target: "GAPDH", group: "TreatB",  ct: 18.0),
+        QPCRWellRecord(well: "C2", sample: "S1", target: "ACTB",  group: "TreatB",  ct: 19.0),
+        QPCRWellRecord(well: "C3", sample: "S1", target: "TP53",  group: "TreatB",  ct: 24.0),
+        QPCRWellRecord(well: "C4", sample: "S2", target: "GAPDH", group: "TreatB",  ct: 18.0),
+        QPCRWellRecord(well: "C5", sample: "S2", target: "ACTB",  group: "TreatB",  ct: 19.1),
+        QPCRWellRecord(well: "C6", sample: "S2", target: "TP53",  group: "TreatB",  ct: 24.3),
+        QPCRWellRecord(well: "C7", sample: "S3", target: "GAPDH", group: "TreatB",  ct: 18.0),
+        QPCRWellRecord(well: "C8", sample: "S3", target: "ACTB",  group: "TreatB",  ct: 18.9),
+        QPCRWellRecord(well: "C9", sample: "S3", target: "TP53",  group: "TreatB",  ct: 23.7)
+    ]
+    let dupSettings = QPCRSettings(referenceTargets: ["GAPDH"], controlGroup: "Control", controlSample: "S1", multipleComparison: .holm)
+    let dupQC = QPCRAnalysisEngine.computeQC(wells: dupWells, settings: dupSettings)
+    let dupOut = QPCRAnalysisEngine.computeDdct(wells: dupWells, settings: dupSettings, qc: dupQC)
+    let dupTP53Groups = dupOut.groupResults.filter { $0.target == "TP53" }
+    assert(dupTP53Groups.count == 3, "P2-5 must preserve all 3 groups (Control/TreatA/TreatB) for TP53, got \(dupTP53Groups.map(\.category))")
+    assert(dupQC.values.contains(where: { $0.flags.contains(.duplicateSampleAcrossGroups) }), "P2-5 must emit non-fatal duplicateSampleAcrossGroups QC flag")
+    let dupTreatA = dupTP53Groups.first { $0.category == "TreatA" }!
+    let dupTreatB = dupTP53Groups.first { $0.category == "TreatB" }!
+    assert(abs((dupTreatA.pValue ?? 1) - 0.00065145) < 1e-4 && abs((dupTreatA.pAdjusted ?? 1) - 0.00130291) < 1e-4, "P2-5 TreatA Welch/Holm mismatch")
+    assert(abs((dupTreatB.pValue ?? 1) - 0.01208752) < 1e-4, "P2-5 TreatB Welch mismatch")
+    let dupRefSettings = QPCRSettings(referenceTargets: ["GAPDH", "ACTB"], controlGroup: "Control", controlSample: "S1")
+    let dupStab = QPCRAnalysisEngine.evaluateReferenceStability(wells: dupWells, settings: dupRefSettings, qc: dupQC)
+    assert(dupStab.genes.count == 2 && dupStab.genes.allSatisfy({ $0.normFinderRho != nil && $0.geNormM.isFinite }), "P2-5 evaluateReferenceStability must keep distinct (group, sample) buckets across all 3 groups so NormFinder rho is computed")
+
+    // 70.4 P3-6: Dunnett small df (df=4) and extreme |t| (df=12, t=12 -> p~4.207e-8) accuracy vs SciPy
+    guard let dunSmall = PlateReaderAssayEngine.analyzeViability(
+        groups: [
+            (name: "Ctrl", values: [10.0, 10.2, 9.8]),
+            (name: "T1",   values: [12.0, 12.4]),
+            (name: "T2",   values: [10.5, 10.7])
+        ],
+        controlGroupName: "Ctrl", blankMean: 0.0, postHocMethod: .dunnett
+    ) else { fatalError("Dunnett small df=4 returned nil") }
+    let smP1 = dunSmall.groups.first(where: { $0.groupName == "T1" })!.pAdjusted!
+    let smP2 = dunSmall.groups.first(where: { $0.groupName == "T2" })!.pAdjusted!
+    assert(abs(smP1 - 0.00079937) < 2e-4 && abs(smP2 - 0.06238282) < 5e-4, "P3-6 Dunnett small df=4 mismatch vs SciPy: p1=\(smP1) (exp 0.000799), p2=\(smP2) (exp 0.06238)")
+
+    guard let dunExtreme = PlateReaderAssayEngine.analyzeViability(
+        groups: [
+            (name: "Ctrl", values: [10.0, 10.1, 9.9, 10.05, 9.95]),
+            (name: "T1",   values: [11.5, 11.6, 11.4, 11.55, 11.45]),
+            (name: "T2",   values: [10.6, 10.7, 10.5, 10.65, 10.55])
+        ],
+        controlGroupName: "Ctrl", blankMean: 0.0, postHocMethod: .dunnett
+    ) else { fatalError("Dunnett extreme |t| returned nil") }
+    let exP1 = dunExtreme.groups.first(where: { $0.groupName == "T1" })!.pAdjusted!
+    let exP2 = dunExtreme.groups.first(where: { $0.groupName == "T2" })!.pAdjusted!
+    assert(abs(exP2 - 4.20721568e-8) / 4.20721568e-8 < 0.02, "P3-6 Dunnett extreme t=12 (df=12) must match SciPy 4.207e-8 within 2%, got \(exP2)")
+    assert(exP1 > 0.0 && exP1 < 1e-10, "P3-6 Dunnett extreme t=30 must NOT hit 1e-12 cancellation bug, got \(exP1)")
+
+    // 70.5 P3-9 & Insect Codon Table (Kazusa taxid 7108, sum ≈ 1000) + 5-host metadata
+    let bulgedRNA = CodonOptimizationEngine.calcRNA5PrimeHairpinDG(dnaSeq: "GGGCGCAAAGCGTTTGCGCGCCC", upstreamUTR: "")
+    assert(bulgedRNA < -5.0, "P3-9 RNA Zuker-Stiegler DP must fold bulged 5' hairpin (<-5.0 kcal/mol), got \(bulgedRNA)")
+    let loop1x1GA = CodonOptimizationEngine.calcRNA5PrimeHairpinDG(dnaSeq: "GCGGCGAAAACGACGC", upstreamUTR: "")
+    assert(abs(loop1x1GA - (-3.84)) < 0.15, "P3-9 RNA 1x1 G:A internal loop must NOT double-count first-mismatch bonus (~-3.84), got \(loop1x1GA)")
+    let insectFreqSum = CodonHostOrganism.insect.codonFrequenciesPerThousand.values.reduce(0.0, +)
+    assert(abs(insectFreqSum - 1000.0) < 2.0, "Kazusa S. frugiperda (taxid 7108) insect codon table must sum to ~1000, got \(insectFreqSum)")
+    assert(CodonHostOrganism.insect.tableMetadata.ncbiTaxID == 7108, "Insect codon metadata must record NCBI TaxID 7108")
+    for host in CodonHostOrganism.allCases {
+        let s = host.codonFrequenciesPerThousand.values.reduce(0.0, +)
+        assert(host.codonFrequenciesPerThousand.count == 64 && abs(s - 1000.0) < 3.0 && host.tableMetadata.ncbiTaxID > 0 && !host.tableMetadata.sourceDatabase.isEmpty, "Host \(host.rawValue) table/metadata invalid: count=\(host.codonFrequenciesPerThousand.count), sum=\(s)")
+    }
+
+    // 70.6 P3-10 Esp3I warning + 3-tier Methylation Sensitivity (impaired vs blocked vs insensitive)
+    let espPlan = GoldenGateEngine.designAssembly(
+        fragments: [
+            GoldenGateEngine.GoldenGateFragmentInput(name: "P1", sequence: "ATGACTGACTGACTGACTGAC", isCodingSequence: false),
+            GoldenGateEngine.GoldenGateFragmentInput(name: "P2", sequence: "CGATCGATCGATCGATCGATC", isCodingSequence: false)
+        ],
+        enzymeName: "Esp3I",
+        isCircular: true
+    )
+    assert(espPlan.overhangPlan.warnings.contains(where: { $0.contains("BsmBI") || $0.contains("Esp3I") }), "Esp3I must warn that Pryor 2020 S2 (BsmBI-v2) approximation is used")
+    let xhoAssess = RestrictionEnzymeDatabase.shared.assessMethylation(enzymeName: "XhoI", sequence: "AAAAACTCGAGAAAAA", siteStart0Based: 5, siteLength: 6, circular: false, damMethylated: false, dcmMethylated: false, cpgMethylated: true)
+    assert(xhoAssess.isImpaired && !xhoAssess.isBlocked, "XhoI under CpG methylation must be 'impaired' (warning only, NOT blocked)")
+    let xhoEnz = RestrictionEnzymeDatabase.shared.find(name: "XhoI")!
+    let xhoCpgSeq = String(repeating: "A", count: 80) + "CTCGAG" + String(repeating: "T", count: 80)
+    assert(DiagnosticDigestEngine.digestFragments(sequence: xhoCpgSeq, enzymes: [xhoEnz], isCircular: false, damMethylated: false, dcmMethylated: false, cpgMethylated: true).count == 2, "Impaired XhoI under CpG must still cleave in digest simulation")
+    let bsaDcmAssess = RestrictionEnzymeDatabase.shared.assessMethylation(enzymeName: "BsaI", sequence: "AAAAGGTCTCCTGGAAA", siteStart0Based: 4, siteLength: 6, circular: false, damMethylated: false, dcmMethylated: true, cpgMethylated: false)
+    assert(bsaDcmAssess.isImpaired && !bsaDcmAssess.isBlocked, "BsaI overlapping Dcm (CCTGG) must be 'impaired' rather than completely blocked")
+    let styDcmAssess = RestrictionEnzymeDatabase.shared.assessMethylation(enzymeName: "StyI", sequence: "AAAACCAGGAAAA", siteStart0Based: 4, siteLength: 6, circular: false, damMethylated: false, dcmMethylated: true, cpgMethylated: false)
+    assert(!styDcmAssess.isBlocked && !styDcmAssess.isImpaired, "StyI (NEB R0500) must NOT be falsely flagged Dcm-sensitive")
+
+    // 70.7 WB Exposure Linearity Gate (reject 2-pt & flat-offset; pass 3-pt clean linear with real SNR) + Low-R² StdCurve Gate
+    let wbBase = WesternBlotEngine.bufferFromBioImagePlane(BioImageProcessor.generateDemoWesternBlotPlane(width: 400, height: 240))
+    let wbMax = max(1.0, wbBase.signal.max() ?? 1.0)
+    let wbScale = 15000.0 / wbMax
+    let wb1 = WesternBlotEngine.scaleBufferForExposure(wbBase, factor: wbScale * 1.0, clampCeiling: 65535.0, saturationCutoff: 65400.0)
+    let wb2 = WesternBlotEngine.scaleBufferForExposure(wbBase, factor: wbScale * 2.0, clampCeiling: 65535.0, saturationCutoff: 65400.0)
+    let wb3 = WesternBlotEngine.scaleBufferForExposure(wbBase, factor: wbScale * 3.0, clampCeiling: 65535.0, saturationCutoff: 65400.0)
+    let wbParams = WBAnalysisParams(rollingBallRadius: 40, expectedLanes: 6, bandProminence: 0.10, stripThreshold: 0.06, primaryBandOnly: true)
+
+    guard let rec2pt = WesternBlotEngine.analyzeExposureSeries(series: [("e10.tif", 10.0, wb1), ("e20.tif", 20.0, wb2)], params: wbParams) else {
+        fatalError("2-point exposure series returned nil")
+    }
+    assert(!rec2pt.allBandsLinear && rec2pt.bandLinearities.allSatisfy({ !$0.isLinear && $0.unsaturatedPointCount < 3 }), "2-point exposure series must reject linearity (requires >=3 unsaturated points)")
+
+    let wbFlat1 = WesternBlotEngine.scaleBufferForExposure(wbBase, factor: wbScale * 1.000, clampCeiling: 65535.0, saturationCutoff: 65400.0)
+    let wbFlat2 = WesternBlotEngine.scaleBufferForExposure(wbBase, factor: wbScale * 1.005, clampCeiling: 65535.0, saturationCutoff: 65400.0)
+    let wbFlat3 = WesternBlotEngine.scaleBufferForExposure(wbBase, factor: wbScale * 1.010, clampCeiling: 65535.0, saturationCutoff: 65400.0)
+    guard let recFlat = WesternBlotEngine.analyzeExposureSeries(series: [("f10.tif", 10.0, wbFlat1), ("f20.tif", 20.0, wbFlat2), ("f30.tif", 30.0, wbFlat3)], params: wbParams) else {
+        fatalError("3-point flat-offset series returned nil")
+    }
+    assert(!recFlat.allBandsLinear && recFlat.bandLinearities.allSatisfy({ !$0.isLinear }), "Flat high-offset 3-point curve must fail relative-intercept/growth gate despite R²≈1.0")
+
+    guard let rec3pt = WesternBlotEngine.analyzeExposureSeries(series: [("g10.tif", 10.0, wb1), ("g20.tif", 20.0, wb2), ("g30.tif", 30.0, wb3)], params: wbParams) else {
+        fatalError("3-point clean linear series returned nil")
+    }
+    assert(rec3pt.allBandsLinear && rec3pt.bandLinearities.allSatisfy({ $0.isLinear && $0.unsaturatedPointCount == 3 }), "Clean 3-point unsaturated linear series must pass linearity")
+    assert(rec3pt.frames.allSatisfy({ $0.meanSNR > 1.0 }), "Exposure frames must compute real positive band SNR")
+
+    let badR2Wells: [QPCRWellRecord] = [
+        QPCRWellRecord(well: "A1", sample: "STD1", target: "BAD_R2", group: "Standard", wellType: .standard, ct: 20.0, quantity: 1e5),
+        QPCRWellRecord(well: "A2", sample: "STD2", target: "BAD_R2", group: "Standard", wellType: .standard, ct: 29.0, quantity: 1e4),
+        QPCRWellRecord(well: "A3", sample: "STD3", target: "BAD_R2", group: "Standard", wellType: .standard, ct: 21.0, quantity: 1e3),
+        QPCRWellRecord(well: "A4", sample: "STD4", target: "BAD_R2", group: "Standard", wellType: .standard, ct: 30.0, quantity: 1e2),
+        QPCRWellRecord(well: "B1", sample: "STD5", target: "BAD_EFF", group: "Standard", wellType: .standard, ct: 20.0, quantity: 1e4),
+        QPCRWellRecord(well: "B2", sample: "STD6", target: "BAD_EFF", group: "Standard", wellType: .standard, ct: 20.5, quantity: 1e3),
+        QPCRWellRecord(well: "B3", sample: "STD7", target: "BAD_EFF", group: "Standard", wellType: .standard, ct: 21.0, quantity: 1e2)
+    ]
+    let badStdQC = QPCRAnalysisEngine.computeQC(wells: badR2Wells, settings: QPCRSettings(referenceTargets: ["GAPDH"]))
+    let badStdOut = QPCRAnalysisEngine.computeStandardCurve(wells: badR2Wells, settings: QPCRSettings(referenceTargets: ["GAPDH"]), qc: badStdQC)
+    assert(badStdOut.fits.first(where: { $0.target == "BAD_R2" })?.valid == false, "Low-R² qPCR standard curve must be marked valid == false")
+    assert(badStdOut.fits.first(where: { $0.target == "BAD_EFF" })?.valid == false, "Extreme 9900%-efficiency (slope=-0.5) qPCR standard curve must be marked valid == false")
+
+    // 70.8 P2-4 + P3-1/2/3 + P3-8 Swift ↔ Python MCP Regression Harness
+    let refSanger =
+        "GCTAGCGCTACCGGTCGCCACCATGGTGAGCAAGGGCGAGGAGCTGTTCACCGGGGTGGTG" +
+        "CCCATCCTGGTCGAGCTGGACGGCGACGTAAACGGCCACAAGTTCAGCGTGTCCGGCGAG" +
+        "GGCGAGGGCGATGCCACCTACGGCAAGCTGACCCTGAAGTTCATCTGCACCACCGGCAAG" +
+        "CTGCCCGTGCCCTGGCCCACCCTCGTGACCACCCTGACCTACGGCGTGCAGTGCTTCAGC"
+    let refArr = Array(refSanger)
+    let indelReadSeq = String(refArr[20..<100]) + String(refArr[103..<180])
+    let rawIndelAB1 = SangerAlignmentEngine.generateSyntheticAB1Data(
+        sequence: indelReadSeq,
+        sampleName: "P3_SignedNeg_TailDP_Del3.ab1",
+        doublePeakAt1Based: [155: "A"],
+        simulateNoisyEnds: true
+    )
+    let patchedAB1URL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("labworker_p3_test_\(UUID().uuidString).ab1")
+    defer { try? FileManager.default.removeItem(at: patchedAB1URL) }
+
+    let py70Code = """
+    import json, struct, sys
+    sys.path.insert(0, '\(FileManager.default.currentDirectoryPath)/Sources/CloneStudioCore/Resources')
+    import clonestudio_mcp_server as srv
+
+    raw = bytearray(open('\(patchedAB1URL.path).raw', 'rb').read())
+    num_ent = struct.unpack('>I', raw[18:22])[0]
+    dir_off = struct.unpack('>I', raw[26:30])[0]
+    for i in range(num_ent):
+        eo = dir_off + i * 28
+        tag = raw[eo:eo+4].decode('ascii', errors='ignore')
+        num = struct.unpack('>I', raw[eo+4:eo+8])[0]
+        nelem = struct.unpack('>I', raw[eo+12:eo+16])[0]
+        dsize = struct.unpack('>I', raw[eo+16:eo+20])[0]
+        doff = struct.unpack('>I', raw[eo+20:eo+24])[0]
+        if tag == 'DATA' and num in (9, 10, 11, 12) and dsize > 4:
+            for k in range(min(10, nelem)):
+                struct.pack_into('>h', raw, doff + k * 2, -250)
+        elif tag == 'PCON' and num == 1 and dsize > 4:
+            for k in range(max(0, nelem - 8), nelem):
+                raw[doff + k] = 10
+    open('\(patchedAB1URL.path)', 'wb').write(raw)
+
+    parsed = srv._parse_ab1_bytes(bytes(raw), 'P3_Test.ab1')
+    max_first10 = max(max(parsed[ch][:10]) for ch in ('trace_a', 'trace_c', 'trace_g', 'trace_t'))
+    sanger_res = srv.tool_verify_sanger_sequencing({
+        'ab1_file_path': '\(patchedAB1URL.path)',
+        'reference_sequence': '\(refSanger)',
+    })
+
+    missing_err = False
+    try:
+        srv.tool_analyze_protein_and_docking_box({})
+    except Exception:
+        missing_err = True
+    bad_key_resp = srv.handle_jsonrpc_request({
+        'jsonrpc': '2.0', 'id': 99, 'method': 'tools/call',
+        'params': {'name': 'analyze_protein_and_docking_box', 'arguments': {'protein_sequence': 'MKVLLFAAVV'}}
+    })
+    demo_ok = srv.tool_analyze_protein_and_docking_box({'use_demo': True}).get('length_aa') == 113
+
+    sg_c = srv.score_sgrna_heuristic('GACGATCGATCGATCGATCC')['score']
+    sg_g = srv.score_sgrna_heuristic('GACGATCGATCGATCGATCG')['score']
+
+    print(json.dumps({
+        'max_first10': max_first10,
+        'sanger_ref_end': sanger_res.get('matched_ref_end_1based'),
+        'sanger_ref_start': sanger_res.get('matched_ref_start_1based'),
+        'sanger_dp_count': sanger_res.get('double_peak_count', len(sanger_res.get('double_peaks', []))),
+        'sanger_verdict': sanger_res.get('verdict'),
+        'missing_err': missing_err,
+        'bad_key_rejected': ('error' in bad_key_resp) or bool(bad_key_resp.get('result', {}).get('isError')),
+        'demo_ok': demo_ok,
+        'sg_c': sg_c,
+        'sg_g': sg_g,
+    }))
+    """
+    let rawAB1URL = URL(fileURLWithPath: "\(patchedAB1URL.path).raw")
+    try rawIndelAB1.write(to: rawAB1URL)
+    defer { try? FileManager.default.removeItem(at: rawAB1URL) }
+
+    let proc70 = Process()
+    proc70.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+    proc70.arguments = ["-c", py70Code]
+    let pipe70 = Pipe()
+    proc70.standardOutput = pipe70
+    try proc70.run()
+    let data70 = pipe70.fileHandleForReading.readDataToEndOfFile()
+    proc70.waitUntilExit()
+    assert(proc70.terminationStatus == 0, "Test 70 Python MCP harness failed")
+    guard let py70 = try JSONSerialization.jsonObject(with: data70) as? [String: Any] else {
+        fatalError("Test 70 failed to parse Python JSON")
+    }
+
+    assert((py70["max_first10"] as? Int ?? 99999) == 0, "P3-1 Python ABIF must clamp signed negative int16 (-250) to 0, got \(String(describing: py70["max_first10"]))")
+    let swiftPatchedChrom = try SangerAlignmentEngine.parseFile(at: patchedAB1URL, trimQualityThreshold: 20)
+    let swiftMaxFirst10 = [swiftPatchedChrom.traceA, swiftPatchedChrom.traceC, swiftPatchedChrom.traceG, swiftPatchedChrom.traceT].compactMap { $0.prefix(10).max() }.max() ?? 99999
+    assert(swiftMaxFirst10 == 0, "P3-1 Swift ABIF must clamp signed negative int16 (-250) to 0, got \(swiftMaxFirst10)")
+
+    let pyDPCount = py70["sanger_dp_count"] as? Int ?? -1
+    let pyRefStart = py70["sanger_ref_start"] as? Int ?? 0
+    let pyRefEnd = py70["sanger_ref_end"] as? Int ?? 0
+    let pyVerdict = py70["sanger_verdict"] as? String ?? ""
+    assert(pyDPCount == 0 && pyVerdict != "needsReview", "P3-2 low-Q 3'-tail double peak outside Mott window must NOT trigger double_peaks or needsReview (got dp=\(pyDPCount), verdict=\(pyVerdict))")
+    let expectedTrimSpanRef = (swiftPatchedChrom.trimmedLength) + 3
+    assert((pyRefEnd - pyRefStart + 1) == expectedTrimSpanRef, "P3-3 matched_ref_end_1based must account for 3-bp deletion (span=\(pyRefEnd - pyRefStart + 1), expected \(expectedTrimSpanRef))")
+
+    assert((py70["missing_err"] as? Bool) == true, "P2-4 missing sequence/pdb must raise explicit error")
+    assert((py70["bad_key_rejected"] as? Bool) == true, "P2-4 unrecognized key 'protein_sequence' must be rejected by MCP schema validator")
+    assert((py70["demo_ok"] as? Bool) == true, "P2-4 explicit use_demo=True must still return 113 aa demo protein")
+
+    let swSgC = SgRNAScoringEngine.evaluate(sequence: "GACGATCGATCGATCGATCC").score
+    let swSgG = SgRNAScoringEngine.evaluate(sequence: "GACGATCGATCGATCGATCG").score
+    let pySgC = py70["sg_c"] as? Double ?? -1
+    let pySgG = py70["sg_g"] as? Double ?? -1
+    assert(abs(swSgC - pySgC) < 1e-6 && abs(swSgG - pySgG) < 1e-6 && (swSgG - swSgC) >= 15.0, "P3-8 Swift vs Python sgRNA pos20 C penalty mismatch: sw=(C:\(swSgC), G:\(swSgG)), py=(C:\(pySgC), G:\(pySgG))")
+
+    pass("Audit repairs regression suite passed (P2-1..P2-6, P3-1/2/3/6/8/9/10, Kazusa 7108 Insect table, 3-tier methylation, WB exposure linearity & qPCR StdCurve gate).")
+}
+do {
+    try runTest70AuditRepairsRegression()
+} catch {
+    fatalError("Test 70 Audit Repairs Regression failed: \(error)")
 }
 
 let finalPyToolCount = await MainActor.run { PlasmidPoolManager.mcpToolsCatalog.count }

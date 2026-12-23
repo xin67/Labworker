@@ -124,9 +124,10 @@ public struct TargetScoreBadge: View {
             Divider()
             
             HStack {
-                Text(L10n.t("基于序列启发式规则（Doench RS2 / Reynolds 与 U6 转录特征，未含全基因组脱靶搜索）"))
+                Text(L10n.t("基于本地序列启发式预筛规则（GC、二级结构、Poly-T 与位置特征，未含全基因组脱靶搜索；精准评估请联查在线工具）"))
                     .font(.system(size: 9.5))
                     .foregroundColor(.secondary.opacity(0.8))
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer()
             }
         }

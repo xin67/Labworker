@@ -11,8 +11,37 @@ public struct SequenceToolsView: View {
     @Environment(\.appLanguage) private var appLanguage
     @ObservedObject private var vm = WorkspaceSessionManager.shared.sequenceToolVM
     @State private var toolMode: SequenceToolMode = .basicAndTm
+    @State private var concentrationMode: TmCalculator.ConcentrationMode = .asymmetricExcess
+    @State private var saltCorrectionMode: TmCalculator.SaltCorrectionMode = .santaLucia2004
 
     public init() {}
+
+    private func recalculateTm() {
+        let clean = TmCalculator.normalizeOligo(vm.inputSeq)
+        guard !clean.isEmpty else {
+            vm.tmResult = nil
+            return
+        }
+        let mgMm = saltCorrectionMode == .owczarzy2008 ? 1.5 : 0.0
+        let dntpMm = saltCorrectionMode == .owczarzy2008 ? 0.6 : 0.0
+        vm.tmResult = TmCalculator.calculate(
+            sequence: clean,
+            naConcentration: 50.0,
+            primerConcNanoMolar: 250.0,
+            mgConcentration: mgMm,
+            dntpConcentration: dntpMm,
+            saltCorrection: saltCorrectionMode,
+            concentrationMode: concentrationMode
+        )
+    }
+
+    private var concentrationModeShortTitle: String {
+        concentrationMode == .asymmetricExcess ? "非对称过量 (SnapGene)" : "等摩尔 (Primer3 C_T/4)"
+    }
+
+    private var saltCorrectionShortTitle: String {
+        saltCorrectionMode == .santaLucia2004 ? "SantaLucia 2004 (50 mM Na⁺)" : "Owczarzy 2008 (1.5 mM Mg²⁺)"
+    }
 
     public var body: some View {
         let _ = appLanguage
@@ -58,6 +87,76 @@ public struct SequenceToolsView: View {
                             minHeight: 100
                         )
                         
+                        // Tm 浓度口径与盐校正模型选择（P2-1 / P2-2 透明暴露）
+                        VStack(alignment: .leading, spacing: 8) {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(alignment: .center, spacing: 10) {
+                                    Text(L10n.t("Tm 浓度口径"))
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(.secondary)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                    StudioSegmentedPicker(
+                                        selection: $concentrationMode,
+                                        options: [
+                                            StudioSegmentedOption(value: TmCalculator.ConcentrationMode.asymmetricExcess, title: "SnapGene / PCR 过量 (默认)", tint: .indigo),
+                                            StudioSegmentedOption(value: TmCalculator.ConcentrationMode.equimolar, title: "Primer3 等摩尔 (C_T/4)", tint: .blue)
+                                        ]
+                                    )
+                                }
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(L10n.t("Tm 浓度口径"))
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(.secondary)
+                                    StudioSegmentedPicker(
+                                        selection: $concentrationMode,
+                                        options: [
+                                            StudioSegmentedOption(value: TmCalculator.ConcentrationMode.asymmetricExcess, title: "SnapGene / PCR 过量 (默认)", tint: .indigo),
+                                            StudioSegmentedOption(value: TmCalculator.ConcentrationMode.equimolar, title: "Primer3 等摩尔 (C_T/4)", tint: .blue)
+                                        ]
+                                    )
+                                }
+                            }
+
+                            ViewThatFits(in: .horizontal) {
+                                HStack(alignment: .center, spacing: 10) {
+                                    Text(L10n.t("盐校正模型"))
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(.secondary)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                    StudioSegmentedPicker(
+                                        selection: $saltCorrectionMode,
+                                        options: [
+                                            StudioSegmentedOption(value: TmCalculator.SaltCorrectionMode.santaLucia2004, title: "SantaLucia 2004 (50 mM Na⁺)", tint: .teal),
+                                            StudioSegmentedOption(value: TmCalculator.SaltCorrectionMode.owczarzy2008, title: "Owczarzy 2008 (+1.5 mM Mg²⁺)", tint: .orange)
+                                        ]
+                                    )
+                                }
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(L10n.t("盐校正模型"))
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(.secondary)
+                                    StudioSegmentedPicker(
+                                        selection: $saltCorrectionMode,
+                                        options: [
+                                            StudioSegmentedOption(value: TmCalculator.SaltCorrectionMode.santaLucia2004, title: "SantaLucia 2004 (50 mM Na⁺)", tint: .teal),
+                                            StudioSegmentedOption(value: TmCalculator.SaltCorrectionMode.owczarzy2008, title: "Owczarzy 2008 (+1.5 mM Mg²⁺)", tint: .orange)
+                                        ]
+                                    )
+                                }
+                            }
+
+                            Text(L10n.t("浓度口径说明：SnapGene 默认非对称过量 (C_eff = C_T) 较 Primer3 等摩尔 (C_T/4) 对非自互补引物偏高约 +1.6 ℃；Owczarzy 2008 默认按 50 mM Na⁺ / 1.5 mM Mg²⁺ / 0.6 mM dNTP 游离 Mg²⁺ 校正。"))
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .onChange(of: concentrationMode) { _, _ in
+                            if vm.tmResult != nil { recalculateTm() }
+                        }
+                        .onChange(of: saltCorrectionMode) { _, _ in
+                            if vm.tmResult != nil { recalculateTm() }
+                        }
+
                         // 居左紧凑操作栏（测算主按钮 + 序列转换分段胶囊组）
                         StudioActionBar {
                             StudioPrimaryActionButton(
@@ -67,7 +166,7 @@ public struct SequenceToolsView: View {
                                 isLoading: vm.isCalculating,
                                 isDisabled: vm.cleanLength == 0
                             ) {
-                                Task { await vm.calculateTm() }
+                                recalculateTm()
                             }
                             
                             StudioSegmentedPillGroup(
@@ -82,7 +181,7 @@ public struct SequenceToolsView: View {
                 }
                 
                 if let tm = vm.tmResult {
-                    StudioCard(title: "Tm 与二级结构热力学评估 (SantaLucia + primer3)") {
+                    StudioCard(title: "Tm 与二级结构热力学评估 (SantaLucia 2004 DP)") {
                         EmptyView()
                     } content: {
                         VStack(alignment: .leading, spacing: 10) {
@@ -91,6 +190,8 @@ public struct SequenceToolsView: View {
                                 StudioMetricBadge(label: L10n.t("GC 含量"), value: "\(String(format: "%.1f", tm.gcPercent))%", color: .purple)
                                 StudioMetricBadge(label: L10n.t("解链温度 Tm"), value: "\(String(format: "%.1f", tm.tm)) ℃", color: .red)
                                 StudioMetricBadge(label: L10n.t("推荐退火 Ta"), value: "\(String(format: "%.1f", tm.recommendedTa)) ℃", color: .green)
+                                StudioMetricBadge(label: L10n.t("浓度口径"), value: L10n.t(concentrationModeShortTitle), color: .indigo)
+                                StudioMetricBadge(label: L10n.t("盐校正"), value: L10n.t(saltCorrectionShortTitle), color: .teal)
                             }
                             PrimerCardView(
                                 primer: PrimerItem(

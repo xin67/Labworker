@@ -190,6 +190,44 @@
       },
       "tolerance": 0.05,
       "note": "独立 Owczarzy et al. (2008) 方程核算值 (Ka=3e4 M^-1, [Mg2+]_free=0.9210 mM, R=0.6069, equimolar C_T/4 -> 71.1 ℃)"
+    },
+    {
+      "id": "tm_p22_owczarzy2008_mg_parity_gcgaattcgc",
+      "input": {
+        "sequence": "GCGAATTCGCGCGAATTCGC",
+        "five_prime_overhang": "",
+        "three_prime_overhang": "",
+        "mv_conc": 50.0,
+        "dv_conc": 1.5,
+        "dntp_conc": 0.6,
+        "primer_conc": 2.5e-07,
+        "salt_correction": "owczarzy2008",
+        "concentration_mode": "asymmetricExcess"
+      },
+      "expected": {
+        "tm": 66.4
+      },
+      "tolerance": 0.05,
+      "note": "P2-2 双端 Mg2+ 盐校正对照 (Owczarzy 2008 独立公式核算 66.41 ℃ vs 同序列 santaLucia2004 67.17 ℃)"
+    },
+    {
+      "id": "tm_p22_santalucia2004_mg_equimolar_egfp",
+      "input": {
+        "sequence": "ATGGTGAGCAAGGGCGAGGAGCTG",
+        "five_prime_overhang": "",
+        "three_prime_overhang": "",
+        "mv_conc": 50.0,
+        "dv_conc": 1.5,
+        "dntp_conc": 0.6,
+        "primer_conc": 2.5e-07,
+        "salt_correction": "santaLucia2004",
+        "concentration_mode": "equimolar"
+      },
+      "expected": {
+        "tm": 70.8
+      },
+      "tolerance": 0.05,
+      "note": "P2-2 双端 Mg2+ 盐校正对照 (SantaLucia 2004 + von Ahsen 等效单价 163.84 mM, equimolar C_T/4 独立公式核算 70.80 ℃ vs Owczarzy 2008 71.1 ℃)"
     }
   ]
 }
