@@ -1,9 +1,21 @@
 import Foundation
 import Accelerate
 
-/// Synthego ICE / TIDE 风格 Sanger 编辑池四色峰图解卷积引擎
-/// 使用 Apple 原生 Accelerate (vDSP) 实现 Lawson-Hanson Active-Set 非负最小二乘 (NNLS) 求解器（零外部 C++ 依赖）
+/// TIDE/ICE-inspired Lawson-Hanson NNLS + <1% sparse refit Sanger 编辑池四色峰图解卷积引擎
+/// 使用 Apple 原生 Accelerate (vDSP) 实现非负最小二乘 (NNLS) 与阈值剪枝支持集重拟合（非 Synthego ICE 原版 LASSO/L1 回归，零外部 C++ 依赖）
 public struct CRISPRDeconvolutionEngine: Sendable {
+
+    /// 默认统一移码搜索范围（-20...+20 bp，矩阵与色谱图入口保持一致）
+    public static let defaultShiftRange: ClosedRange<Int> = -20...20
+    /// 扩展大缺失预设范围（-30...+14 bp，用于显式捕获 <= -21 bp 大片段框内缺失 KO 分量）
+    public static let iceExtendedDeletionShiftRange: ClosedRange<Int> = -30...14
+
+    /// 解卷积模型前提假设与局限说明（与 Python MCP `model_assumptions` 逐字对齐）
+    public static let standardModelAssumptions: [String] = [
+        "Linear superposition of ideal one-hot four-channel peak templates (TIDE/ICE-inspired Lawson-Hanson NNLS + <1% sparse refit, not exact Synthego ICE LASSO).",
+        "Sensitive to capillary electrophoresis secondary-peak compression (~30% compression can bias indel/KO estimates by ~7-8 percentage points).",
+        "Requires baseline-subtracted, Mott quality-trimmed trace peaks; low fit R^2 (<0.75) indicates unreliable absolute quantification (prefer R^2-scaled metrics)."
+    ]
 
     // MARK: - 1. 数据模型
 
@@ -73,6 +85,12 @@ public struct CRISPRDeconvolutionEngine: Sendable {
         public let alignmentOffsetBp: Int
         /// WT 与 HDR 列向量的余弦相似度（用于共线性诊断）
         public let hdrWTCosineSimilarity: Double?
+        /// 按模型拟合优度 R² 缩放后的保守编辑率（indelPercent * rSquared），低 R² 峰图下避免高估编辑率
+        public let rSquaredScaledIndelPercent: Double
+        /// 按模型拟合优度 R² 缩放后的保守敲除得分（koScore * rSquared）
+        public let rSquaredScaledKOScore: Double
+        /// 模型前提假设与边界局限声明（线性 one-hot 叠加、次峰压缩敏感性、基线扣除前置条件）
+        public let modelAssumptions: [String]
 
         public init(
             cutIndex0Based: Int,
@@ -92,7 +110,10 @@ public struct CRISPRDeconvolutionEngine: Sendable {
             dominantIndels: [ComponentContribution],
             warnings: [DeconvolutionWarning],
             alignmentOffsetBp: Int = 0,
-            hdrWTCosineSimilarity: Double? = nil
+            hdrWTCosineSimilarity: Double? = nil,
+            rSquaredScaledIndelPercent: Double? = nil,
+            rSquaredScaledKOScore: Double? = nil,
+            modelAssumptions: [String] = CRISPRDeconvolutionEngine.standardModelAssumptions
         ) {
             self.cutIndex0Based = cutIndex0Based
             self.isReverseStrandSgRNA = isReverseStrandSgRNA
@@ -112,6 +133,42 @@ public struct CRISPRDeconvolutionEngine: Sendable {
             self.warnings = warnings
             self.alignmentOffsetBp = alignmentOffsetBp
             self.hdrWTCosineSimilarity = hdrWTCosineSimilarity
+            self.rSquaredScaledIndelPercent = rSquaredScaledIndelPercent ?? (indelPercent * rSquared)
+            self.rSquaredScaledKOScore = rSquaredScaledKOScore ?? (koScore * rSquared)
+            self.modelAssumptions = modelAssumptions
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case cutIndex0Based, isReverseStrandSgRNA, requestedWindowBp, effectiveWindowBp
+            case shiftMinBp, shiftMaxBp, wtPercent, indelPercent, koScore, hdrPercent
+            case totalEditedPercent, rSquared, residualNorm, contributions, dominantIndels
+            case warnings, alignmentOffsetBp, hdrWTCosineSimilarity
+            case rSquaredScaledIndelPercent, rSquaredScaledKOScore, modelAssumptions
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.cutIndex0Based = try c.decode(Int.self, forKey: .cutIndex0Based)
+            self.isReverseStrandSgRNA = try c.decode(Bool.self, forKey: .isReverseStrandSgRNA)
+            self.requestedWindowBp = try c.decode(Int.self, forKey: .requestedWindowBp)
+            self.effectiveWindowBp = try c.decode(Int.self, forKey: .effectiveWindowBp)
+            self.shiftMinBp = try c.decode(Int.self, forKey: .shiftMinBp)
+            self.shiftMaxBp = try c.decode(Int.self, forKey: .shiftMaxBp)
+            self.wtPercent = try c.decode(Double.self, forKey: .wtPercent)
+            self.indelPercent = try c.decode(Double.self, forKey: .indelPercent)
+            self.koScore = try c.decode(Double.self, forKey: .koScore)
+            self.hdrPercent = try c.decode(Double.self, forKey: .hdrPercent)
+            self.totalEditedPercent = try c.decode(Double.self, forKey: .totalEditedPercent)
+            self.rSquared = try c.decode(Double.self, forKey: .rSquared)
+            self.residualNorm = try c.decode(Double.self, forKey: .residualNorm)
+            self.contributions = try c.decode([ComponentContribution].self, forKey: .contributions)
+            self.dominantIndels = try c.decode([ComponentContribution].self, forKey: .dominantIndels)
+            self.warnings = try c.decode([DeconvolutionWarning].self, forKey: .warnings)
+            self.alignmentOffsetBp = try c.decodeIfPresent(Int.self, forKey: .alignmentOffsetBp) ?? 0
+            self.hdrWTCosineSimilarity = try c.decodeIfPresent(Double.self, forKey: .hdrWTCosineSimilarity)
+            self.rSquaredScaledIndelPercent = try c.decodeIfPresent(Double.self, forKey: .rSquaredScaledIndelPercent) ?? (self.indelPercent * self.rSquared)
+            self.rSquaredScaledKOScore = try c.decodeIfPresent(Double.self, forKey: .rSquaredScaledKOScore) ?? (self.koScore * self.rSquared)
+            self.modelAssumptions = try c.decodeIfPresent([String].self, forKey: .modelAssumptions) ?? CRISPRDeconvolutionEngine.standardModelAssumptions
         }
     }
 
@@ -649,14 +706,14 @@ public struct CRISPRDeconvolutionEngine: Sendable {
 
     // MARK: - 4. 核心四色峰值矩阵 NNLS 解卷积（TIDE/ICE 插入模型 + 稀疏重拟合 + 共线性诊断）
 
-    /// 对切点下游窗口的四通道荧光峰矩阵执行 NNLS 解卷积
+    /// 对切点下游窗口的四通道荧光峰矩阵执行 TIDE/ICE-inspired Lawson-Hanson NNLS + 稀疏重拟合解卷积
     public static func deconvolvePeakMatrices(
         wtPeaksACGT: [[Double]],
         editedWindowPeaksACGT: [[Double]],
         cutIndex0Based: Int,
         isReverseStrandSgRNA: Bool = false,
         requestedWindowBp: Int = 150,
-        shiftRange: ClosedRange<Int> = -20...20,
+        shiftRange: ClosedRange<Int> = CRISPRDeconvolutionEngine.defaultShiftRange,
         hdrWindowPeaksACGT: [[Double]]? = nil,
         noiseFloorWeight: Double = 1e-6,
         minComponentPercent: Double = 1.0,
@@ -1024,7 +1081,10 @@ public struct CRISPRDeconvolutionEngine: Sendable {
             dominantIndels: dominant,
             warnings: warnings,
             alignmentOffsetBp: alignmentOffsetBp,
-            hdrWTCosineSimilarity: hdrCosSim
+            hdrWTCosineSimilarity: hdrCosSim,
+            rSquaredScaledIndelPercent: indelPct * rSquared,
+            rSquaredScaledKOScore: koPct * rSquared,
+            modelAssumptions: CRISPRDeconvolutionEngine.standardModelAssumptions
         )
     }
 
@@ -1102,14 +1162,15 @@ public struct CRISPRDeconvolutionEngine: Sendable {
     // MARK: - 5. 从 ABIF ChromatogramRecord 直接解卷积
 
     /// 从 WT.ab1 与 Edited.ab1 解析记录及 sgRNA/HDR 序列执行端到端解卷积
-    /// 顺序：先 Mott 质量裁切，再在高质量有效区内执行逐通道局部基线扣除、上游窗口 WT↔Edited 自动对齐、HDR 同量纲缩放
+    /// 顺序：先 Mott 质量裁切，再在高质量有效区内执行逐通道局部基线扣除、上游窗口 WT↔Edited 自动对齐、HDR 同量纲缩放；
+    /// 默认移码搜索范围统一为 `defaultShiftRange` (-20...20)，如需检测 -21...-30 bp 大缺失可显式传入 `iceExtendedDeletionShiftRange`。
     public static func deconvolveChromatograms(
         wt: SangerAlignmentEngine.ChromatogramRecord,
         edited: SangerAlignmentEngine.ChromatogramRecord,
         sgRNASequence: String,
         hdrDonorSequence: String? = nil,
         requestedWindowBp: Int = 150,
-        shiftRange: ClosedRange<Int> = -30...14
+        shiftRange: ClosedRange<Int> = CRISPRDeconvolutionEngine.defaultShiftRange
     ) -> DeconvolutionResult {
         func extractCalledPeaksMatrix(_ rec: SangerAlignmentEngine.ChromatogramRecord) -> [[Double]] {
             rec.calledPeaks.map { pk in
@@ -1243,7 +1304,10 @@ public struct CRISPRDeconvolutionEngine: Sendable {
                 dominantIndels: res.dominantIndels,
                 warnings: warns,
                 alignmentOffsetBp: res.alignmentOffsetBp,
-                hdrWTCosineSimilarity: res.hdrWTCosineSimilarity
+                hdrWTCosineSimilarity: res.hdrWTCosineSimilarity,
+                rSquaredScaledIndelPercent: res.rSquaredScaledIndelPercent,
+                rSquaredScaledKOScore: res.rSquaredScaledKOScore,
+                modelAssumptions: res.modelAssumptions
             )
         }
         return res

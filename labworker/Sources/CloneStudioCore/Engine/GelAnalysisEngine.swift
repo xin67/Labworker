@@ -141,7 +141,7 @@ public struct GelLadderCalibrationFit: Sendable {
     public let r2: Double
     public let n: Int
     public let points: [(y: Double, log10Size: Double, size: Double)]
-    /// 自然三次样条分段系数（按 y 升序排列，用于琼脂糖凝胶非对数线性两端的精确插值）
+    /// Fritsch–Carlson PCHIP 单调保形三次 Hermite 样条分段系数（按 y 升序排列，用于琼脂糖凝胶非对数线性两端的精确插值）
     public let splineKnotsY: [Double]
     public let splineA: [Double]
     public let splineB: [Double]
@@ -748,10 +748,27 @@ public enum GelAnalysisEngine {
             "hasVirtualDigestLane": .bool(lanes.contains(where: \.isVirtualDigestLane))
         ]
         if let f = fit {
+            paramsDict["calibrationModel"] = .string(f.splineKnotsY.count >= 3 ? "fritsch-carlson-pchip" : "log-linear-ols")
             paramsDict["fitSlope"] = .double(f.slope)
             paramsDict["fitIntercept"] = .double(f.intercept)
             paramsDict["fitR2"] = .double(f.r2)
             paramsDict["calibrationPointCount"] = .int(f.n)
+            paramsDict["wellOriginY"] = .double(f.wellOriginY)
+            paramsDict["dyeFrontY"] = .double(f.dyeFrontY)
+            paramsDict["calibrationPoints"] = .array(f.points.map { pt in
+                .object([
+                    "yFraction": .double(pt.y),
+                    "log10Size": .double(pt.log10Size),
+                    "size": .double(pt.size)
+                ])
+            })
+            if !f.splineKnotsY.isEmpty {
+                paramsDict["pchipKnotsY"] = .array(f.splineKnotsY.map { .double($0) })
+                paramsDict["pchipCoeffA"] = .array(f.splineA.map { .double($0) })
+                paramsDict["pchipCoeffB"] = .array(f.splineB.map { .double($0) })
+                paramsDict["pchipCoeffC"] = .array(f.splineC.map { .double($0) })
+                paramsDict["pchipCoeffD"] = .array(f.splineD.map { .double($0) })
+            }
         }
         if !virtualDigestEnzymes.isEmpty {
             paramsDict["virtualDigestEnzymes"] = .array(virtualDigestEnzymes.map { .string($0) })

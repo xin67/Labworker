@@ -1902,16 +1902,16 @@ public enum PlateReaderAssayEngine {
         }
     }
 
-    /// 32 点 Gauss-Legendre 节点与权重（缓存常量，用于区间 [-1, 1] 精确积分）
-    private static let gl32: (nodes: [Double], weights: [Double]) = {
-        let n = 32
+    /// 64 点 Gauss-Legendre 节点与权重（缓存常量，用于区间 [-1, 1] 高精度数值积分）
+    private static let gl64: (nodes: [Double], weights: [Double]) = {
+        let n = 64
         var nodes = [Double](repeating: 0.0, count: n)
         var weights = [Double](repeating: 0.0, count: n)
         let m = n / 2
         for i in 0..<m {
             var z = cos(Double.pi * (Double(i) + 0.75) / (Double(n) + 0.5))
             var pp = 0.0
-            for _ in 0..<20 {
+            for _ in 0..<30 {
                 var p1 = 1.0
                 var p2 = 0.0
                 for j in 1...n {
@@ -1939,106 +1939,154 @@ public enum PlateReaderAssayEngine {
         return (1.0 - halfDf) * log(2.0) + (df - 1.0) * log(s) - 0.5 * s * s - QPCRStatistics.logGamma(halfDf)
     }
 
-    /// Dunnett 双侧精确 p 值：1 - ∫_0^∞ f_{χ_ν}(s) [ ∫_{-∞}^∞ φ(z) ∏_i (Φ((d·s/√ν - ρ_i z)/√(1-ρ_i²)) - Φ((-d·s/√ν - ρ_i z)/√(1-ρ_i²))) dz ] ds
+    /// Dunnett 双侧精确 p 值（64 点 Gauss-Legendre 直接积分上尾 1 - ∏ P_j，使用 erfc + 无抵消递推消除大 |t| 灾难性抵消与 1e-12 下限）
     private static func dunnettTwoSidedPValue(absT d: Double, df: Double, rhos: [Double]) -> Double {
         guard d > 0 else { return 1.0 }
-        guard d < 1e4 else { return 0.0 }
+        guard d.isFinite else { return 0.0 }
         let m = rhos.count
         if m == 1 {
             return QPCRStatistics.studentTTwoSidedP(t: d, df: df) ?? 1.0
         }
         let sqrtDf = sqrt(df)
+        let invSqrt2 = 1.0 / sqrt(2.0)
         let sCenter = sqrt(max(0.5, df - 1.0))
-        let sLo = max(1e-6, sCenter - 6.5)
-        let sHi = sCenter + 7.5
-        let sHalf = 0.5 * (sHi - sLo)
-        let sMid = 0.5 * (sHi + sLo)
+        let sLo = max(1e-12, sCenter - 10.0)
+        let sHi = sCenter + 10.0
 
-        let zLo = -7.0
-        let zHi = 7.0
+        // 当 |t| 较大时，被积上尾集中在小 s 区 [sLo, 10*sqrt(df)/d]，拆分区间使 64 节点聚焦活跃尾部
+        let sCut = 10.0 * sqrtDf / max(1e-9, d)
+        let sIntervals: [(Double, Double)] = (sCut > sLo && sCut < sHi) ? [(sLo, sCut), (sCut, sHi)] : [(sLo, sHi)]
+
+        let zLo = -9.0
+        let zHi = 9.0
         let zHalf = 0.5 * (zHi - zLo)
         let zMid = 0.5 * (zHi + zLo)
 
         let oneMinusRho2Sqrt = rhos.map { sqrt(max(1e-12, 1.0 - $0 * $0)) }
-        let nodes = gl32.nodes
-        let weights = gl32.weights
+        let nodes = gl64.nodes
+        let weights = gl64.weights
+        let nNodes = nodes.count
 
-        var probAccept = 0.0
-        for isIdx in 0..<nodes.count {
-            let s = sMid + sHalf * nodes[isIdx]
-            let logFs = logChiPDF(s: s, df: df)
-            if logFs < -35.0 { continue }
-            let fs = exp(logFs)
-            let dsScaled = d * s / sqrtDf
-
-            var innerSum = 0.0
-            for izIdx in 0..<nodes.count {
-                let z = zMid + zHalf * nodes[izIdx]
-                var prod = 1.0
-                for j in 0..<m {
-                    let denom = oneMinusRho2Sqrt[j]
-                    let hiArg = (dsScaled - rhos[j] * z) / denom
-                    let loArg = (-dsScaled - rhos[j] * z) / denom
-                    let diff = normalCDF(hiArg) - normalCDF(loArg)
-                    if diff <= 0 {
-                        prod = 0.0
-                        break
-                    }
-                    prod *= diff
-                }
-                innerSum += weights[izIdx] * normalPDF(z) * prod
-            }
-            probAccept += weights[isIdx] * fs * (zHalf * innerSum)
+        var zs = [Double](repeating: 0.0, count: nNodes)
+        var wPhi = [Double](repeating: 0.0, count: nNodes)
+        for iz in 0..<nNodes {
+            let z = zMid + zHalf * nodes[iz]
+            zs[iz] = z
+            wPhi[iz] = weights[iz] * normalPDF(z)
         }
-        probAccept *= sHalf
-        return min(1.0, max(0.0, 1.0 - probAccept))
+
+        var tailProb = 0.0
+        for (aS, bS) in sIntervals {
+            let sHalf = 0.5 * (bS - aS)
+            let sMid = 0.5 * (bS + aS)
+            var subSum = 0.0
+            for isIdx in 0..<nNodes {
+                let s = sMid + sHalf * nodes[isIdx]
+                if s <= 0.0 { continue }
+                let logFs = logChiPDF(s: s, df: df)
+                if logFs < -700.0 { continue }
+                let fs = exp(logFs)
+                let dsScaled = d * s / sqrtDf
+
+                var innerSum = 0.0
+                for izIdx in 0..<nNodes {
+                    let z = zs[izIdx]
+                    // 精确递推 R_k = 1 - ∏_{j<=k} (1 - q_j) = R_{k-1} + (1 - R_{k-1}) * q_k，零灾难性抵消
+                    var oneMinusProd = 0.0
+                    for j in 0..<m {
+                        let denom = oneMinusRho2Sqrt[j]
+                        let hiArg = (dsScaled - rhos[j] * z) / denom
+                        let loArg = (-dsScaled - rhos[j] * z) / denom
+                        if hiArg <= loArg {
+                            oneMinusProd = 1.0
+                            break
+                        }
+                        let qj = 0.5 * erfc(hiArg * invSqrt2) + 0.5 * erfc(-loArg * invSqrt2)
+                        if qj >= 1.0 {
+                            oneMinusProd = 1.0
+                            break
+                        }
+                        oneMinusProd += (1.0 - oneMinusProd) * qj
+                    }
+                    innerSum += wPhi[izIdx] * oneMinusProd
+                }
+                subSum += weights[isIdx] * fs * (zHalf * innerSum)
+            }
+            tailProb += sHalf * subSum
+        }
+        return min(1.0, max(0.0, tailProb))
     }
 
-    /// Studentized Range Q_{k, df} 上尾概率 P(Q >= q)
+    /// Studentized Range Q_{k, df} 上尾概率 P(Q >= q)（64 点 Gauss-Legendre 直接积分上尾，使用无抵消多项式分解消除小 p 值精度损失）
     private static func studentizedRangeUpperTailP(q: Double, k: Int, df: Double) -> Double {
         guard q > 0 else { return 1.0 }
-        guard q < 1e4 else { return 0.0 }
+        guard q.isFinite else { return 0.0 }
         if k == 2 {
             // Q_{2, df} = sqrt(2) * |t_{df}|
             return QPCRStatistics.studentTTwoSidedP(t: q / sqrt(2.0), df: df) ?? 1.0
         }
         let sqrtDf = sqrt(df)
+        let invSqrt2 = 1.0 / sqrt(2.0)
         let sCenter = sqrt(max(0.5, df - 1.0))
-        let sLo = max(1e-6, sCenter - 6.5)
-        let sHi = sCenter + 7.5
-        let sHalf = 0.5 * (sHi - sLo)
-        let sMid = 0.5 * (sHi + sLo)
+        let sLo = max(1e-12, sCenter - 10.0)
+        let sHi = sCenter + 10.0
+        let sCut = 10.0 * sqrtDf / max(1e-9, q)
+        let sIntervals: [(Double, Double)] = (sCut > sLo && sCut < sHi) ? [(sLo, sCut), (sCut, sHi)] : [(sLo, sHi)]
 
-        let zLo = -7.0
-        let zHi = 7.0
+        let zLo = -9.0
+        let zHi = 9.0
         let zHalf = 0.5 * (zHi - zLo)
         let zMid = 0.5 * (zHi + zLo)
 
         let kf = Double(k)
-        let km1 = Double(k - 1)
-        let nodes = gl32.nodes
-        let weights = gl32.weights
+        let nodes = gl64.nodes
+        let weights = gl64.weights
+        let nNodes = nodes.count
 
-        var probAccept = 0.0
-        for isIdx in 0..<nodes.count {
-            let s = sMid + sHalf * nodes[isIdx]
-            let logFs = logChiPDF(s: s, df: df)
-            if logFs < -35.0 { continue }
-            let fs = exp(logFs)
-            let qsScaled = q * s / sqrtDf
-
-            var innerSum = 0.0
-            for izIdx in 0..<nodes.count {
-                let z = zMid + zHalf * nodes[izIdx]
-                let span = max(0.0, normalCDF(z + qsScaled) - normalCDF(z))
-                if span > 0 {
-                    innerSum += weights[izIdx] * kf * normalPDF(z) * pow(span, km1)
-                }
-            }
-            probAccept += weights[isIdx] * fs * (zHalf * innerSum)
+        var zs = [Double](repeating: 0.0, count: nNodes)
+        var wKPhi = [Double](repeating: 0.0, count: nNodes)
+        var aVals = [Double](repeating: 0.0, count: nNodes)
+        for iz in 0..<nNodes {
+            let z = zMid + zHalf * nodes[iz]
+            zs[iz] = z
+            wKPhi[iz] = weights[iz] * kf * normalPDF(z)
+            aVals[iz] = 0.5 * erfc(z * invSqrt2) // 1 - Φ(z)
         }
-        probAccept *= sHalf
-        return min(1.0, max(0.0, 1.0 - probAccept))
+
+        var tailProb = 0.0
+        for (aS, bS) in sIntervals {
+            let sHalf = 0.5 * (bS - aS)
+            let sMid = 0.5 * (bS + aS)
+            var subSum = 0.0
+            for isIdx in 0..<nNodes {
+                let s = sMid + sHalf * nodes[isIdx]
+                if s <= 0.0 { continue }
+                let logFs = logChiPDF(s: s, df: df)
+                if logFs < -700.0 { continue }
+                let fs = exp(logFs)
+                let qsScaled = q * s / sqrtDf
+
+                var innerSum = 0.0
+                for izIdx in 0..<nNodes {
+                    let a = aVals[izIdx]
+                    if a <= 0.0 { continue }
+                    let b = 0.5 * erfc((zs[izIdx] + qsScaled) * invSqrt2) // 1 - Φ(z + q*s/sqrt(df))
+                    if b <= 0.0 { continue }
+                    let c = max(0.0, a - b) // Φ(z + q*s/sqrt(df)) - Φ(z)
+                    // 恒等式：a^{k-1} - c^{k-1} = b * Σ_{r=0}^{k-2} a^r * c^{k-2-r}（全非负项求和，无相减抵消）
+                    var poly = 0.0
+                    var aPow = 1.0
+                    for r in 0..<(k - 1) {
+                        poly += aPow * pow(c, Double(k - 2 - r))
+                        aPow *= a
+                    }
+                    innerSum += wKPhi[izIdx] * b * poly
+                }
+                subSum += weights[isIdx] * fs * (zHalf * innerSum)
+            }
+            tailProb += sHalf * subSum
+        }
+        return min(1.0, max(0.0, tailProb))
     }
 
     /// χ² 分布上尾概率 Q(df/2, x/2)（正则化上不完全伽马函数）

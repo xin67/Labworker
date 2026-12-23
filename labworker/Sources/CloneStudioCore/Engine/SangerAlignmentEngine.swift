@@ -1,6 +1,11 @@
 import Foundation
 
 /// Sanger 测序 (.ab1 / .abi / .seq) 四色荧光毛细管电泳峰图解析与环状质粒比对验证引擎
+/// 方法学说明：
+/// - ABIF 数值数组按目录项 `elemType` 解码（支持 1=int8, 2=uint8, 3=uint16, 4=int16, 5=int32/uint16, 7=float32, 8=float64）；
+/// - 质量值语义：含 PCON 标签或 FASTQ 时使用仪器原始 Phred Q；缺失 PCON 或纯文本输入时回退为基于单点次/主峰比的经验估算值（非校准 Phred 概率，见 `hasNativeQualityScores`）；
+/// - 杂合双峰 (`secondaryRatio >= 0.30`) 基于 PLOC 单点四通道采样且未扣通道基线，在 `verifyAgainstPlasmid` 中仅对 Mott 修剪后的有效高质区计入变异与判级；
+/// - 序列比对采用经验打分 (+3/-2/-6/-1) 的带状半全局 Gotoh 算法（不做逐碱基质量加权）。
 public struct SangerAlignmentEngine {
 
     // MARK: - 1. 数据模型
@@ -10,9 +15,10 @@ public struct SangerAlignmentEngine {
         public let id: Int                  // 1-based 测序读长位置
         public let base: Character          // 主峰碱基 (A/C/G/T/N)
         public let traceIndex: Int          // 对应荧光轨迹采样点下标
-        public let phredQuality: Int        // Phred 质量值 (0 - 62)
+        /// 质量值（存在 PCON/FASTQ 时为原生 Phred Q 0–62；否则为非校准 SNR 经验估算值）
+        public let phredQuality: Int
         public let primarySignal: Int       // 主峰荧光强度
-        public let secondaryBase: Character? // 次峰碱基（当次峰/主峰 >= 0.30 时标记双峰）
+        public let secondaryBase: Character? // 次峰碱基（PLOC 单点次峰/主峰 >= 0.30 时标记双峰，未做通道基线扣除）
         public let secondaryRatio: Double   // 次峰/主峰高度比 (0.0 - 1.0)
         public let isTrimmed: Bool          // 是否处于两端低质量修剪区
 
@@ -36,6 +42,40 @@ public struct SangerAlignmentEngine {
         public let trimStart0: Int          // 0-based 有效高质区起点 (含)
         public let trimEnd0: Int            // 0-based 有效高质区终点 (不含)
         public let calledPeaks: [CalledPeak]
+        /// 质量分数是否源自仪器 PCON / FASTQ 原生 Phred Q（false 表示由峰高比启发式估算，非校准 Phred 概率）
+        public let hasNativeQualityScores: Bool
+
+        public init(
+            sampleName: String,
+            filePath: String?,
+            isBinaryAB1: Bool,
+            rawSequence: String,
+            qualityScores: [Int],
+            peakLocations: [Int],
+            traceA: [Int],
+            traceC: [Int],
+            traceG: [Int],
+            traceT: [Int],
+            trimStart0: Int,
+            trimEnd0: Int,
+            calledPeaks: [CalledPeak],
+            hasNativeQualityScores: Bool = true
+        ) {
+            self.sampleName = sampleName
+            self.filePath = filePath
+            self.isBinaryAB1 = isBinaryAB1
+            self.rawSequence = rawSequence
+            self.qualityScores = qualityScores
+            self.peakLocations = peakLocations
+            self.traceA = traceA
+            self.traceC = traceC
+            self.traceG = traceG
+            self.traceT = traceT
+            self.trimStart0 = trimStart0
+            self.trimEnd0 = trimEnd0
+            self.calledPeaks = calledPeaks
+            self.hasNativeQualityScores = hasNativeQualityScores
+        }
 
         public var rawLength: Int { rawSequence.count }
         public var trimmedLength: Int { max(0, trimEnd0 - trimStart0) }
@@ -189,6 +229,17 @@ public struct SangerAlignmentEngine {
         Int(Int32(bitPattern: readUInt32BE(data, offset)))
     }
 
+    private static func readFloat32BE(_ data: Data, _ offset: Int) -> Float {
+        Float(bitPattern: readUInt32BE(data, offset))
+    }
+
+    private static func readFloat64BE(_ data: Data, _ offset: Int) -> Double {
+        guard offset + 8 <= data.count else { return 0.0 }
+        let hi = UInt64(readUInt32BE(data, offset))
+        let lo = UInt64(readUInt32BE(data, offset + 4))
+        return Double(bitPattern: (hi << 32) | lo)
+    }
+
     private static func parseABIFBinary(
         _ data: Data,
         fallbackSampleName: String,
@@ -235,18 +286,78 @@ public struct SangerAlignmentEngine {
             }
         }
 
-        func extractInt16Array(_ key: String) -> [Int] {
+        /// 按 ABIF 目录项 `elemType` 解码数值数组：
+        /// 1 = int8 (signed byte, 钳位 >= 0), 2 = uint8 (char/unsigned byte), 3 = uint16 (BE),
+        /// 4 = int16 (BE, 钳位 >= 0), 5 = (elemSize==2 ? uint16 BE : int32 BE 钳位 >= 0),
+        /// 7 = IEEE-754 float32 (BE, 取整钳位 >= 0), 8 = float64 (BE, 取整钳位 >= 0)。
+        func extractNumericArray(_ key: String) -> [Int] {
             guard let entry = entries[key], let bytes = extractBytes(entry) else { return [] }
-            let count = min(entry.numElements, bytes.count / 2)
+            let nElem = max(0, entry.numElements)
+            guard nElem > 0, !bytes.isEmpty else { return [] }
             var arr: [Int] = []
-            arr.reserveCapacity(count)
-            let isUnsigned16 = (entry.elemType == 5) // ABIF elemType 5 = unsigned short (UInt16)
-            for i in 0..<count {
-                if isUnsigned16 {
-                    arr.append(Int(readUInt16BE(bytes, i * 2)))
-                } else {
-                    let v = Int(readInt16BE(bytes, i * 2))
+            switch entry.elemType {
+            case 1: // signed 8-bit integer (int8)
+                let count = min(nElem, bytes.count)
+                arr.reserveCapacity(count)
+                for i in 0..<count {
+                    let v = Int(Int8(bitPattern: bytes[i]))
                     arr.append(max(0, v))
+                }
+            case 2: // unsigned 8-bit integer / char (uint8)
+                let count = min(nElem, bytes.count)
+                arr.reserveCapacity(count)
+                for i in 0..<count {
+                    arr.append(Int(bytes[i]))
+                }
+            case 3: // unsigned 16-bit integer (word / uint16 BE)
+                let count = min(nElem, bytes.count / 2)
+                arr.reserveCapacity(count)
+                for i in 0..<count {
+                    arr.append(Int(readUInt16BE(bytes, i * 2)))
+                }
+            case 4: // signed 16-bit integer (short / int16 BE)
+                let count = min(nElem, bytes.count / 2)
+                arr.reserveCapacity(count)
+                for i in 0..<count {
+                    arr.append(max(0, Int(readInt16BE(bytes, i * 2))))
+                }
+            case 5: // ABIF standard: 5 = long (int32, elemSize=4); 兼容旧版 2 字节 uint16 编码
+                if entry.elemSize == 2 {
+                    let count = min(nElem, bytes.count / 2)
+                    arr.reserveCapacity(count)
+                    for i in 0..<count {
+                        arr.append(Int(readUInt16BE(bytes, i * 2)))
+                    }
+                } else {
+                    let count = min(nElem, bytes.count / 4)
+                    arr.reserveCapacity(count)
+                    for i in 0..<count {
+                        arr.append(max(0, readInt32BE(bytes, i * 4)))
+                    }
+                }
+            case 7: // IEEE 754 32-bit float (BE)
+                let count = min(nElem, bytes.count / 4)
+                arr.reserveCapacity(count)
+                for i in 0..<count {
+                    let f = readFloat32BE(bytes, i * 4)
+                    arr.append(f.isFinite ? max(0, Int(f.rounded())) : 0)
+                }
+            case 8: // IEEE 754 64-bit double (BE)
+                let count = min(nElem, bytes.count / 8)
+                arr.reserveCapacity(count)
+                for i in 0..<count {
+                    let d = readFloat64BE(bytes, i * 8)
+                    arr.append(d.isFinite ? max(0, Int(d.rounded())) : 0)
+                }
+            default:
+                if entry.elemSize == 1 {
+                    let count = min(nElem, bytes.count)
+                    arr.reserveCapacity(count)
+                    for i in 0..<count { arr.append(Int(bytes[i])) }
+                } else {
+                    let count = min(nElem, bytes.count / 2)
+                    arr.reserveCapacity(count)
+                    for i in 0..<count { arr.append(max(0, Int(readInt16BE(bytes, i * 2)))) }
                 }
             }
             return arr
@@ -263,7 +374,7 @@ public struct SangerAlignmentEngine {
         let dataNums = entries["DATA#9"] != nil ? [9, 10, 11, 12] : [1, 2, 3, 4]
         var channelTraces: [Character: [Int]] = [:]
         for (idx, dNum) in dataNums.enumerated() where idx < channelOrder.count {
-            channelTraces[channelOrder[idx]] = extractInt16Array("DATA#\(dNum)")
+            channelTraces[channelOrder[idx]] = extractNumericArray("DATA#\(dNum)")
         }
         let traceA = channelTraces["A"] ?? []
         let traceC = channelTraces["C"] ?? []
@@ -287,9 +398,9 @@ public struct SangerAlignmentEngine {
         guard !cleanBases.isEmpty else { return nil }
 
         // 4. 读取 Peak Locations (PLOC#1 或 PLOC#2)
-        var peakLocs = extractInt16Array("PLOC#1")
+        var peakLocs = extractNumericArray("PLOC#1")
         if peakLocs.isEmpty {
-            peakLocs = extractInt16Array("PLOC#2")
+            peakLocs = extractNumericArray("PLOC#2")
         }
         let traceLen = max(traceA.count, traceC.count, traceG.count, traceT.count)
         if peakLocs.count < cleanBases.count {
@@ -298,10 +409,12 @@ public struct SangerAlignmentEngine {
             }
         }
 
-        // 5. 读取 Phred Quality (PCON#1 或 PCON#2)
+        // 5. 读取 Phred Quality (PCON#1 或 PCON#2，同样遵循 ABIF elemType 解码)
         var qualities: [Int] = []
-        if let pcon = entries["PCON#1"] ?? entries["PCON#2"], let qBytes = extractBytes(pcon) {
-            qualities = qBytes.prefix(cleanBases.count).map { Int($0) }
+        if entries["PCON#1"] != nil {
+            qualities = Array(extractNumericArray("PCON#1").prefix(cleanBases.count))
+        } else if entries["PCON#2"] != nil {
+            qualities = Array(extractNumericArray("PCON#2").prefix(cleanBases.count))
         }
 
         // 6. 读取样本名 SMPL#1
@@ -407,7 +520,8 @@ public struct SangerAlignmentEngine {
                 traceT: rec.traceT,
                 trimStart0: rec.trimStart0,
                 trimEnd0: rec.trimEnd0,
-                calledPeaks: rec.calledPeaks
+                calledPeaks: rec.calledPeaks,
+                hasNativeQualityScores: false
             )
         }
         return ChromatogramRecord(
@@ -423,7 +537,8 @@ public struct SangerAlignmentEngine {
             traceT: [],
             trimStart0: 0,
             trimEnd0: cleanSeq.count,
-            calledPeaks: []
+            calledPeaks: [],
+            hasNativeQualityScores: false
         )
     }
 
@@ -469,7 +584,7 @@ public struct SangerAlignmentEngine {
             if i < qualities.count {
                 qScore = qualities[i]
             } else {
-                // 根据信噪比自动估算 Phred Q 值
+                // 缺失 PCON 时的经验信噪比伪质量估算（非校准 Phred 错误率 -10*log10(P_err)）
                 let estimated = Int(round(max(8.0, min(52.0, 48.0 * (1.0 - ratio * 0.85)))))
                 qScore = b == "N" ? 5 : estimated
             }
@@ -524,7 +639,8 @@ public struct SangerAlignmentEngine {
             traceT: traceT,
             trimStart0: trimStart,
             trimEnd0: trimEnd,
-            calledPeaks: calledPeaks
+            calledPeaks: calledPeaks,
+            hasNativeQualityScores: qualities.count >= n && n > 0
         )
     }
 

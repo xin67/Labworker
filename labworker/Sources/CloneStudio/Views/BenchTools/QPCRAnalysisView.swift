@@ -41,7 +41,7 @@ public struct QPCRAnalysisView: View {
     @State private var sourceFileURL: URL? = nil
     @State private var wells: [QPCRWellRecord] = []
     @State private var settings: QPCRSettings = QPCRSettings()
-    @State private var errorBarMode: QPCRErrorBarMode = .sem
+    @State private var errorBarMode: QPCRErrorBarMode = .ci95
     @State private var selectedQCFilter: QPCRQCFlag? = nil
     @State private var showCSVEditor: Bool = false
     @State private var showHeatmap: Bool = true
@@ -405,7 +405,7 @@ public struct QPCRAnalysisView: View {
                             let isSel = (selectedQCFilter == item.flag)
                             let isSevere = (item.flag == .ntcAmplified || item.flag == .noRTAmplified || item.flag == .meltOutlier)
                             StudioActionPillButton(
-                                title: "\(item.flag.rawValue) (\(item.count))",
+                                title: "\(item.flag.localizedTitle) (\(item.count))",
                                 icon: isSel ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
                                 tint: isSevere ? .red : .orange,
                                 isProminent: isSel
@@ -516,7 +516,7 @@ public struct QPCRAnalysisView: View {
                                     if let flags = wellQC?.flags, !flags.isEmpty {
                                         let primaryFlag = flags.first!
                                         let isRed = (primaryFlag == .ntcAmplified || primaryFlag == .noRTAmplified || primaryFlag == .meltOutlier)
-                                        Text(L10n.t(primaryFlag.rawValue))
+                                        Text(primaryFlag.localizedTitle)
                                             .font(.system(size: 9.5, weight: .bold))
                                             .foregroundColor(isRed ? .red : .orange)
                                             .padding(.horizontal, 5)
@@ -569,9 +569,17 @@ public struct QPCRAnalysisView: View {
     private func errorBarBounds(for item: QPCRGroupSummary) -> (low: Double, high: Double)? {
         switch errorBarMode {
         case .sd:
+            // 优先采用与几何均值严格自洽的 ΔCt 空间非对称几何 SD 区间 2^{-(ΔΔCt ± SD_ΔCt)}
+            if let lo = item.foldGeomSDLow, let hi = item.foldGeomSDHigh, hi > lo {
+                return (max(0, lo), hi)
+            }
             guard let sd = item.sdFold, sd > 0 else { return nil }
             return (max(0, item.meanFold - sd), item.meanFold + sd)
         case .sem:
+            // 优先采用与几何均值严格自洽的 ΔCt 空间非对称几何 SEM 区间 2^{-(ΔΔCt ± SEM_ΔCt)}
+            if let lo = item.foldGeomSEMLow, let hi = item.foldGeomSEMHigh, hi > lo {
+                return (max(0, lo), hi)
+            }
             guard let sem = item.semFold, sem > 0 else { return nil }
             return (max(0, item.meanFold - sem), item.meanFold + sem)
         case .ci95:
@@ -585,7 +593,7 @@ public struct QPCRAnalysisView: View {
     private var ddctChartCard: some View {
         let out = ddctOut
         return StudioCard(
-            title: L10n.tr("相对表达量柱状图 (2^-ΔΔCt Fold Change ± \(errorBarMode.title))", "Relative Expression (2^-ΔΔCt Fold Change ± \(L10n.t(errorBarMode.title)))"),
+            title: L10n.tr("相对表达量柱状图 (2^-ΔΔCt 几何均值 · \(errorBarMode.title))", "Relative Expression (2^-ΔΔCt Geom. Mean · \(L10n.t(errorBarMode.title)))"),
             headerTrailing: {
                 StudioFlowLayout(horizontalSpacing: 6, verticalSpacing: 4) {
                     StudioMenuPicker(
@@ -596,6 +604,10 @@ public struct QPCRAnalysisView: View {
                         prefix: "误差线",
                         compact: true
                     )
+                    .help(L10n.tr(
+                        "默认 95% CI 与几何均值及 log2 空间 Welch t 检验严格一致；SD / SEM 误差线采用 ΔCt 空间非对称几何区间 2^-(ΔΔCt ± SD/SEM)，避免线性算术 SD 与几何均值混用。",
+                        "Default 95% CI matches geometric mean and log2-space Welch's t-test; SD and SEM error bars plot asymmetric ΔCt-space geometric bounds 2^-(ΔΔCt ± SD/SEM) consistent with the geometric mean."
+                    ))
                     
                     StudioMetricBadge(label: L10n.t("内参"), value: out.references.joined(separator: "/"), color: .teal)
                     StudioMetricBadge(label: L10n.t("对照组"), value: out.controlLabel, color: .blue)
@@ -615,6 +627,24 @@ public struct QPCRAnalysisView: View {
                         Spacer(minLength: 0)
                     }
                     .studioInnerBox(tint: .red, paddingH: 10, paddingV: 8)
+                }
+
+                if !out.warnings.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(Array(out.warnings.enumerated()), id: \.offset) { _, warn in
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: "info.circle.fill")
+                                    .foregroundColor(.orange)
+                                    .font(.system(size: 12.5))
+                                Text(warn)
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundColor(.orange)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                            }
+                        }
+                    }
+                    .studioInnerBox(tint: .orange, paddingH: 10, paddingV: 8)
                 }
                 
                 if out.groupResults.isEmpty {
@@ -688,10 +718,13 @@ public struct QPCRAnalysisView: View {
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 if showHeatmap && !out.heatmapCells.isEmpty {
+                    let disambiguateSample = !out.duplicateSampleNamesAcrossGroups.isEmpty
+                    let distinctRowCount = Set(out.heatmapCells.map { "\($0.group)|\($0.sample)" }).count
                     Chart(out.heatmapCells) { cell in
+                        let sampleLabel = (disambiguateSample && !cell.group.isEmpty) ? "\(cell.group) / \(cell.sample)" : cell.sample
                         RectangleMark(
                             x: .value(L10n.t("靶基因"), cell.target),
-                            y: .value(L10n.t("样品"), cell.sample)
+                            y: .value(L10n.t("样品"), sampleLabel)
                         )
                         .foregroundStyle(by: .value("ΔΔCt", cell.ddCt ?? 0.0))
                         .annotation(position: .overlay) {
@@ -702,7 +735,7 @@ public struct QPCRAnalysisView: View {
                                 .shadow(color: .black.opacity(0.55), radius: 2, x: 0, y: 1)
                         }
                     }
-                    .frame(height: max(120, CGFloat(out.samples.count * 38)))
+                    .frame(height: max(120, CGFloat(max(out.samples.count, distinctRowCount) * 38)))
                 }
                 
                 // 表头说明：明确区分生物学重复数与技术复孔数及 Holm 校正
@@ -753,7 +786,11 @@ public struct QPCRAnalysisView: View {
                                     .frame(width: 62, alignment: .leading)
                                     .lineLimit(1)
                                 StudioMetricBadge(label: L10n.t("n（生物学重复）/ 复孔数"), value: "\(row.nBiological)/\(row.nTechnicalWells)", color: .secondary)
-                                StudioMetricBadge(label: "Fold", value: String(format: "%.2f±%.2f", row.meanFold, row.semFold ?? 0), color: .blue)
+                                StudioMetricBadge(label: L10n.tr("几何 Fold", "Geom. Fold"), value: String(format: "%.2f", row.meanFold), color: .blue)
+                                    .help(L10n.tr(
+                                        "几何均值 2^-ΔΔCt = \(String(format: "%.3f", row.meanFold))（线性算术 SEM = \(row.semFold.map { String(format: "%.3f", $0) } ?? "—")，算术 SD = \(row.sdFold.map { String(format: "%.3f", $0) } ?? "—")；ΔCt SD = \(row.sdDCt.map { String(format: "%.3f", $0) } ?? "—")）",
+                                        "Geometric mean 2^-ΔΔCt = \(String(format: "%.3f", row.meanFold)) (linear arithmetic SEM = \(row.semFold.map { String(format: "%.3f", $0) } ?? "—"), arithmetic SD = \(row.sdFold.map { String(format: "%.3f", $0) } ?? "—"); ΔCt SD = \(row.sdDCt.map { String(format: "%.3f", $0) } ?? "—"))"
+                                    ))
                                 StudioMetricBadge(label: "Fold 95% CI", value: ci95Text, color: .indigo)
                                 if settings.multipleComparison == .none {
                                     StudioMetricBadge(label: "p (raw)", value: pHolmText, color: pBadgeColor)
@@ -775,7 +812,11 @@ public struct QPCRAnalysisView: View {
                                 StudioFlowLayout(horizontalSpacing: 6, verticalSpacing: 4) {
                                     StudioMetricBadge(label: L10n.t("n（生物学重复）/ 复孔数"), value: "\(row.nBiological)/\(row.nTechnicalWells)", color: .secondary)
                                     StudioMetricBadge(label: "ΔCt", value: String(format: "%.2f±%.2f", row.meanDCt, row.sdDCt ?? 0), color: .indigo)
-                                    StudioMetricBadge(label: "Fold", value: String(format: "%.2f±%.2f", row.meanFold, row.semFold ?? 0), color: .blue)
+                                    StudioMetricBadge(label: L10n.tr("几何 Fold", "Geom. Fold"), value: String(format: "%.2f", row.meanFold), color: .blue)
+                                        .help(L10n.tr(
+                                            "几何均值 2^-ΔΔCt = \(String(format: "%.3f", row.meanFold))（线性算术 SEM = \(row.semFold.map { String(format: "%.3f", $0) } ?? "—")，算术 SD = \(row.sdFold.map { String(format: "%.3f", $0) } ?? "—")；ΔCt SD = \(row.sdDCt.map { String(format: "%.3f", $0) } ?? "—")）",
+                                            "Geometric mean 2^-ΔΔCt = \(String(format: "%.3f", row.meanFold)) (linear arithmetic SEM = \(row.semFold.map { String(format: "%.3f", $0) } ?? "—"), arithmetic SD = \(row.sdFold.map { String(format: "%.3f", $0) } ?? "—"); ΔCt SD = \(row.sdDCt.map { String(format: "%.3f", $0) } ?? "—"))"
+                                        ))
                                     StudioMetricBadge(label: "Fold 95% CI", value: ci95Text, color: .indigo)
                                     if settings.multipleComparison == .none {
                                         StudioMetricBadge(label: "p (raw)", value: pHolmText, color: pBadgeColor)
@@ -817,8 +858,24 @@ public struct QPCRAnalysisView: View {
                                     StudioMetricBadge(label: "R²", value: String(format: "%.4f", r2), color: r2 >= 0.98 ? .green : .orange)
                                 }
                                 if let eff = fit.efficiencyPct {
-                                    StudioMetricBadge(label: L10n.t("扩增效率 E"), value: String(format: "%.1f%%", eff), color: (eff >= 90 && eff <= 110) ? .green : .orange)
+                                    StudioMetricBadge(label: L10n.t("扩增效率 E"), value: String(format: "%.1f%%", eff), color: (eff >= 90 && eff <= 110) ? .green : (fit.valid ? .orange : .red))
                                 }
+                                if !fit.valid {
+                                    StudioMetricBadge(label: L10n.tr("门禁", "Gate"), value: L10n.tr("无效已拒", "Rejected"), color: .red)
+                                }
+                            }
+                            if let fitWarn = fit.warning {
+                                HStack(alignment: .top, spacing: 6) {
+                                    Image(systemName: fit.valid ? "exclamationmark.triangle.fill" : "xmark.octagon.fill")
+                                        .foregroundColor(fit.valid ? .orange : .red)
+                                        .font(.system(size: 11.5))
+                                    Text(fitWarn)
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundColor(fit.valid ? .orange : .red)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Spacer(minLength: 0)
+                                }
+                                .studioInnerBox(tint: fit.valid ? .orange : .red, paddingH: 8, paddingV: 6)
                             }
                             
                             Chart {

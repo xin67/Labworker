@@ -220,6 +220,8 @@ public struct WBAnalysisParams: Codable, Equatable, Sendable {
     public var backgroundMode: WBBgSubtractionMode
     public var effectiveBitDepthOverride: Int?
     public var linearizeSRGB: Bool
+    /// 同行条带统一 ROI 尺寸开关（默认开启，消除强弱条带因 16%/18% 相对阈值截断不同尺寸引发的非线性压缩失真）
+    public var uniformRowROI: Bool
 
     enum CodingKeys: String, CodingKey {
         case rollingBallRadius = "rolling_ball_radius"
@@ -234,6 +236,7 @@ public struct WBAnalysisParams: Codable, Equatable, Sendable {
         case backgroundMode = "background_mode"
         case effectiveBitDepthOverride = "effective_bit_depth"
         case linearizeSRGB = "linearize_srgb"
+        case uniformRowROI = "uniform_row_roi"
     }
 
     public init(
@@ -248,7 +251,8 @@ public struct WBAnalysisParams: Codable, Equatable, Sendable {
         saturationRatioThreshold: Double = 0.01,
         backgroundMode: WBBgSubtractionMode = .globalRollingBall,
         effectiveBitDepthOverride: Int? = nil,
-        linearizeSRGB: Bool = false
+        linearizeSRGB: Bool = false,
+        uniformRowROI: Bool = true
     ) {
         self.rollingBallRadius = rollingBallRadius
         self.expectedLanes = expectedLanes
@@ -262,6 +266,7 @@ public struct WBAnalysisParams: Codable, Equatable, Sendable {
         self.backgroundMode = backgroundMode
         self.effectiveBitDepthOverride = effectiveBitDepthOverride
         self.linearizeSRGB = linearizeSRGB
+        self.uniformRowROI = uniformRowROI
     }
 
     public init(from decoder: Decoder) throws {
@@ -278,6 +283,7 @@ public struct WBAnalysisParams: Codable, Equatable, Sendable {
         self.backgroundMode = try c.decodeIfPresent(WBBgSubtractionMode.self, forKey: .backgroundMode) ?? .globalRollingBall
         self.effectiveBitDepthOverride = try c.decodeIfPresent(Int.self, forKey: .effectiveBitDepthOverride)
         self.linearizeSRGB = try c.decodeIfPresent(Bool.self, forKey: .linearizeSRGB) ?? false
+        self.uniformRowROI = try c.decodeIfPresent(Bool.self, forKey: .uniformRowROI) ?? true
     }
 }
 
@@ -295,6 +301,16 @@ public struct WBAnalysisResult: Codable, Equatable, Sendable {
     public var lanes: [WBLane]
     public var bands: [WBBand]
     public var params: WBAnalysisParams
+    /// 实际执行定量引擎标识：`"swift-native"` 或 `"python-wbquant"`
+    public var executionEngine: String
+    /// Rolling-Ball 实际使用的稳健动态范围 [P0.2, P99.8]（若未启用 Rolling-Ball 则为 nil）
+    public var rollingBallRobustRange: Double?
+    /// Rolling-Ball 实际使用的抗混叠降采样倍率 (1 / 2 / 4)
+    public var rollingBallDownsampleFactor: Int?
+    /// 条带纵向上下边界收紧相对峰值阈值（默认 0.16）
+    public var roiVerticalCutoffRatio: Double
+    /// 条带横向左右边界收紧相对峰值阈值（默认 0.18）
+    public var roiHorizontalCutoffRatio: Double
 
     enum CodingKeys: String, CodingKey {
         case imagePath = "image_path"
@@ -307,6 +323,11 @@ public struct WBAnalysisResult: Codable, Equatable, Sendable {
         case skewAngle = "skew_angle"
         case stripROI = "strip_roi"
         case lanes, bands, params
+        case executionEngine = "execution_engine"
+        case rollingBallRobustRange = "rolling_ball_robust_range"
+        case rollingBallDownsampleFactor = "rolling_ball_downsample_factor"
+        case roiVerticalCutoffRatio = "roi_vertical_cutoff_ratio"
+        case roiHorizontalCutoffRatio = "roi_horizontal_cutoff_ratio"
     }
 
     public init(
@@ -322,7 +343,12 @@ public struct WBAnalysisResult: Codable, Equatable, Sendable {
         params: WBAnalysisParams,
         effectiveBitDepth: Int? = nil,
         isNonlinear8BitWarning: Bool = false,
-        warnings: [String] = []
+        warnings: [String] = [],
+        executionEngine: String = "swift-native",
+        rollingBallRobustRange: Double? = nil,
+        rollingBallDownsampleFactor: Int? = nil,
+        roiVerticalCutoffRatio: Double = 0.16,
+        roiHorizontalCutoffRatio: Double = 0.18
     ) {
         self.imagePath = imagePath
         self.width = width
@@ -337,6 +363,11 @@ public struct WBAnalysisResult: Codable, Equatable, Sendable {
         self.lanes = lanes
         self.bands = bands
         self.params = params
+        self.executionEngine = executionEngine
+        self.rollingBallRobustRange = rollingBallRobustRange
+        self.rollingBallDownsampleFactor = rollingBallDownsampleFactor
+        self.roiVerticalCutoffRatio = roiVerticalCutoffRatio
+        self.roiHorizontalCutoffRatio = roiHorizontalCutoffRatio
     }
 
     public init(from decoder: Decoder) throws {
@@ -354,6 +385,11 @@ public struct WBAnalysisResult: Codable, Equatable, Sendable {
         self.lanes = try c.decode([WBLane].self, forKey: .lanes)
         self.bands = try c.decode([WBBand].self, forKey: .bands)
         self.params = try c.decodeIfPresent(WBAnalysisParams.self, forKey: .params) ?? WBAnalysisParams()
+        self.executionEngine = try c.decodeIfPresent(String.self, forKey: .executionEngine) ?? "swift-native"
+        self.rollingBallRobustRange = try c.decodeIfPresent(Double.self, forKey: .rollingBallRobustRange)
+        self.rollingBallDownsampleFactor = try c.decodeIfPresent(Int.self, forKey: .rollingBallDownsampleFactor)
+        self.roiVerticalCutoffRatio = try c.decodeIfPresent(Double.self, forKey: .roiVerticalCutoffRatio) ?? 0.16
+        self.roiHorizontalCutoffRatio = try c.decodeIfPresent(Double.self, forKey: .roiHorizontalCutoffRatio) ?? 0.18
     }
 }
 
@@ -1169,6 +1205,9 @@ public enum WesternBlotEngine {
             if params.autoDeskew {
                 args.append("--deskew")
             }
+            if !params.uniformRowROI {
+                args.append("--no-uniform-row-roi")
+            }
             if let roi = customROI {
                 args.append(contentsOf: ["--roi", "\(roi.x),\(roi.y),\(roi.width),\(roi.height)"])
             }
@@ -1182,7 +1221,8 @@ public enum WesternBlotEngine {
                 args.append(contentsOf: ["--out-png", png])
             }
             if let data = runPythonCLI(arguments: args),
-               let result = try? JSONDecoder().decode(WBAnalysisResult.self, from: data) {
+               var result = try? JSONDecoder().decode(WBAnalysisResult.self, from: data) {
+                result.executionEngine = "python-wbquant"
                 return result
             }
         }
@@ -1232,10 +1272,21 @@ public enum WesternBlotEngine {
         
         // 1. 去背景模式二选一（严禁全局 Rolling-Ball 与局部基线双重叠加）：返回有符号净信号消除噪声整流偏置
         var correctedSigned: [Double]
+        var rbRobustRange: Double? = nil
+        var rbDownsampleFactor: Int? = nil
         if params.backgroundMode == .localTrapezoid {
             correctedSigned = workingSignal
         } else {
-            correctedSigned = subtractRollingBallNative(signal: workingSignal, width: w, height: h, radius: params.rollingBallRadius, intensityRange: nil).signedNet
+            let rbMeta = subtractRollingBallNativeWithMetadata(
+                signal: workingSignal,
+                width: w,
+                height: h,
+                radius: params.rollingBallRadius,
+                intensityRange: nil
+            )
+            correctedSigned = rbMeta.signedNet
+            rbRobustRange = rbMeta.robustRange
+            rbDownsampleFactor = rbMeta.downsampleFactor
         }
         var correctedDetect = correctedSigned.map { max(0.0, $0) }
         
@@ -1260,9 +1311,12 @@ public enum WesternBlotEngine {
         // 4. 波谷列投影划分泳道并计算高斯加权行剖面
         let lanes = detectLanesNative(signal: correctedDetect, width: w, height: h, stripROI: stripROI, expectedLanes: params.expectedLanes)
         
-        // 5. 在每条泳道内寻峰并执行上下左右四边自适应收紧与跨泳道同行聚类对齐
+        // 5. 在每条泳道内寻峰并执行上下左右四边自适应收紧、跨泳道同行聚类对齐，以及可选的同行统一 ROI 尺寸标准化
         let rawDetections = detectBandsInLanesNative(signal: correctedDetect, width: w, height: h, lanes: lanes, params: params)
-        let aligned = alignBandRowsNative(detections: rawDetections, rowTolerance: max(12, stripROI.height / 14))
+        var aligned = alignBandRowsNative(detections: rawDetections, rowTolerance: max(12, stripROI.height / 14))
+        if params.uniformRowROI {
+            aligned = enforceUniformRowROIsNative(alignedBoxes: aligned, lanes: lanes, imageWidth: w, imageHeight: h)
+        }
         
         // 6. 单次去背景有符号净积分、信噪比、过曝占比与相对对照 Fold Change
         let bands = quantifyAlignedBandsNative(
@@ -1276,6 +1330,19 @@ public enum WesternBlotEngine {
             saturationRatioThreshold: params.saturationRatioThreshold,
             backgroundMode: params.backgroundMode
         )
+
+        // 7. 滚球半径与最大条带宽度/高度校验：半径小于条带尺寸时滚动球可能钻入条带内部低估 10–20% 净光密度
+        if params.backgroundMode == .globalRollingBall && params.rollingBallRadius > 0 && !bands.isEmpty {
+            let maxBandW = bands.map(\.width).max() ?? 0
+            let maxBandH = bands.map(\.height).max() ?? 0
+            let maxBandSpan = max(maxBandW, maxBandH)
+            if maxBandSpan > 0 && params.rollingBallRadius < maxBandSpan {
+                warnings.append(L10n.tr(
+                    "滚球半径 (\(params.rollingBallRadius) px) 小于检测到的最大条带宽度/高度 (\(maxBandW)×\(maxBandH) px)，滚动球可能陷入条带内部导致背景高估、净光密度低估 10–20%；建议将半径设为最大条带尺寸的 1.5–2× 以上。",
+                    "Rolling-ball radius (\(params.rollingBallRadius) px) is smaller than the largest detected band span (\(maxBandW)×\(maxBandH) px); the ball may enter the band and underestimate net IOD by 10–20%. Increase radius to >=1.5–2x band span."
+                ))
+            }
+        }
         
         return WBAnalysisResult(
             imagePath: imagePath,
@@ -1290,7 +1357,12 @@ public enum WesternBlotEngine {
             params: params,
             effectiveBitDepth: buf.effectiveBitDepth,
             isNonlinear8BitWarning: buf.isNonlinear8BitWarning,
-            warnings: warnings
+            warnings: warnings,
+            executionEngine: "swift-native",
+            rollingBallRobustRange: rbRobustRange,
+            rollingBallDownsampleFactor: rbDownsampleFactor,
+            roiVerticalCutoffRatio: 0.16,
+            roiHorizontalCutoffRatio: 0.18
         )
     }
     
@@ -1442,9 +1514,10 @@ public enum WesternBlotEngine {
         return (small, sw, sh)
     }
     
-    /// 真 2D 椭球面滚动球背景扣除（Sternberg 1983 / ImageJ & skimage.restoration.ellipsoid_kernel 等价）：
-    /// 空间半轴 r_xy = radius / scale，强度半轴 R_z = radius * (intensityRange / 255.0) 与降采样因子完全解耦；
-    /// 等价核 k(dx, dy) = R_z * (1 - sqrt(1 - (dx² + dy²) / r_xy²)) >= 0。
+    /// 真 2D 椭球面滚动球背景扣除（Sternberg 1983 / ImageJ 精确球形灰阶形态学开运算 = 腐蚀后膨胀）：
+    /// - 空间半轴 r_xy = radius / scale，强度半轴 R_z = radius * (robustRange / 255.0) 与降采样因子完全解耦；
+    /// - 冠高核 k(dx, dy) = R_z * (1 - sqrt(1 - (dx² + dy²) / r_xy²)) >= 0，稳健动态范围 `robustRange = P99.8 - P0.2`；
+    /// - 注：本实现严格遵循 Sternberg/ImageJ 形态学开运算，与 `skimage.restoration.rolling_ball` 默认的纯腐蚀穹顶核约定不等价（条带附近背景可相差至多 ~10% 动态范围）。
     public static func subtractRollingBallNative(
         signal: [Double],
         width: Int,
@@ -1452,11 +1525,31 @@ public enum WesternBlotEngine {
         radius: Int,
         intensityRange: Double? = nil
     ) -> (signedNet: [Double], background: [Double]) {
-        guard width > 0, height > 0, signal.count == width * height else { return (signal, Array(repeating: 0.0, count: signal.count)) }
+        let res = subtractRollingBallNativeWithMetadata(
+            signal: signal,
+            width: width,
+            height: height,
+            radius: radius,
+            intensityRange: intensityRange
+        )
+        return (res.signedNet, res.background)
+    }
+
+    /// 执行真 2D 椭球面 Rolling-Ball 形态学开运算并同步返回溯源元数据 (`robustRange` 与 `downsampleFactor`)
+    public static func subtractRollingBallNativeWithMetadata(
+        signal: [Double],
+        width: Int,
+        height: Int,
+        radius: Int,
+        intensityRange: Double? = nil
+    ) -> (signedNet: [Double], background: [Double], robustRange: Double, downsampleFactor: Int) {
+        guard width > 0, height > 0, signal.count == width * height else {
+            return (signal, Array(repeating: 0.0, count: signal.count), 0.0, 1)
+        }
         if radius <= 0 {
             let bgMed = median(signal)
             let bg = Array(repeating: bgMed, count: signal.count)
-            return (signal.map { $0 - bgMed }, bg)
+            return (signal.map { $0 - bgMed }, bg, 0.0, 1)
         }
         let effRange: Double = {
             if let explicit = intensityRange, explicit > 0 { return explicit }
@@ -1499,7 +1592,7 @@ public enum WesternBlotEngine {
                 signedNet[rowOut + x] = signal[rowOut + x] - bg
             }
         }
-        return (signedNet, bgFull)
+        return (signedNet, bgFull, effRange, scale)
     }
     
     /// 2D 椭球面结构元素灰阶形态学开运算（空间半轴 radiusXY 与强度半轴 radiusZ 解耦）
@@ -2057,6 +2150,44 @@ public enum WesternBlotEngine {
             return a.0 < b.0
         }
         return aligned
+    }
+
+    /// 强制同一分子量行 (`rowIndex`) 内所有泳道采用完全统一的 ROI 宽度与高度（取行内最大宽高并受最小泳道宽度与图高约束），
+    /// 以各条带原有检测中心对齐并钳位在所属泳道边界内，消除强弱条带因 16%/18% 截断差异导致的不等面积非线性压缩。
+    private static func enforceUniformRowROIsNative(
+        alignedBoxes: [(Int, Int, Int, Int, Int, Int, Int)],
+        lanes: [WBLane],
+        imageWidth: Int,
+        imageHeight: Int
+    ) -> [(Int, Int, Int, Int, Int, Int, Int)] {
+        guard !alignedBoxes.isEmpty else { return [] }
+        let laneByIndex = Dictionary(uniqueKeysWithValues: lanes.map { ($0.index, $0) })
+        let byRow = Dictionary(grouping: alignedBoxes, by: { $0.1 })
+        var out: [(Int, Int, Int, Int, Int, Int, Int)] = []
+        out.reserveCapacity(alignedBoxes.count)
+
+        for rIdx in byRow.keys.sorted() {
+            guard let rowBoxes = byRow[rIdx], !rowBoxes.isEmpty else { continue }
+            let maxW = rowBoxes.map { $0.4 }.max() ?? 6
+            let maxH = rowBoxes.map { $0.5 }.max() ?? 6
+            let minLaneW = rowBoxes.compactMap { laneByIndex[$0.0]?.width }.min() ?? imageWidth
+            let targetW = max(6, min(maxW, min(minLaneW, imageWidth)))
+            let targetH = max(6, min(maxH, imageHeight))
+
+            for box in rowBoxes.sorted(by: { $0.0 < $1.0 }) {
+                let (laneIdx, rowIdx, bx, by, bw, bh, peakY) = box
+                let cx = bx + bw / 2
+                let cy = by + bh / 2
+                let laneX0 = laneByIndex[laneIdx]?.xStart ?? 0
+                let laneX1 = laneByIndex[laneIdx]?.xEnd ?? imageWidth
+                let maxX = max(laneX0, laneX1 - targetW)
+                let newX = max(laneX0, min(maxX, cx - targetW / 2))
+                let maxY = max(0, imageHeight - targetH)
+                let newY = max(0, min(maxY, cy - targetH / 2))
+                out.append((laneIdx, rowIdx, newX, newY, targetW, targetH, peakY))
+            }
+        }
+        return out
     }
     
     /// 单次去背景有符号净积分定量（严格禁止全局 Rolling-Ball 与局部基线双重叠加，消除 max(0, ...) 噪声整流偏置）
@@ -3166,23 +3297,42 @@ public enum WesternBlotEngine {
             inputs.append(inputRec)
         }
         let policy = quantOut?.saturationPolicy ?? result.params.saturationPolicy
+        let actualEngine = !result.executionEngine.isEmpty ? result.executionEngine : engine
         var paramsDict: [String: AnyCodableValue] = [
+            "executionEngine": .string(actualEngine),
             "backgroundMode": .string(backgroundMode),
             "rollingBallRadius": .int(result.params.rollingBallRadius),
             "expectedLanes": .int(result.params.expectedLanes),
             "bandProminence": .double(result.params.bandProminence),
             "stripThreshold": .double(result.params.stripThreshold),
             "primaryBandOnly": .bool(result.params.primaryBandOnly),
+            "uniformRowROI": .bool(result.params.uniformRowROI),
+            "roiVerticalCutoffRatio": .double(result.roiVerticalCutoffRatio),
+            "roiHorizontalCutoffRatio": .double(result.roiHorizontalCutoffRatio),
             "controlLaneIndex": .int(result.params.controlLaneIndex),
             "normalizeByLoadingControl": .bool(normalizeByLoadingControl),
             "saturationPolicy": .string(policy.rawValue),
             "saturationRatioThreshold": .double(result.params.saturationRatioThreshold),
-            "bitDepth": .int(result.bitDepth)
+            "bitDepth": .int(result.bitDepth),
+            "effectiveBitDepth": .int(result.effectiveBitDepth),
+            "linearizeSRGB": .bool(result.params.linearizeSRGB),
+            "autoDeskew": .bool(result.params.autoDeskew),
+            "skewAngle": .double(result.skewAngle)
         ]
+        if let rr = result.rollingBallRobustRange {
+            paramsDict["rollingBallRobustRange"] = .double(rr)
+        }
+        if let df = result.rollingBallDownsampleFactor {
+            paramsDict["rollingBallDownsampleFactor"] = .int(df)
+        }
         if let expRec = exposureRecommendation {
             paramsDict["recommendedExposureSeconds"] = .double(expRec.recommendedExposureSeconds)
             paramsDict["recommendedImagePath"] = .string(expRec.recommendedImagePath)
             paramsDict["allBandsLinear"] = .bool(expRec.allBandsLinear)
+            if let recFrame = expRec.frames.first(where: { $0.imagePath == expRec.recommendedImagePath }) {
+                paramsDict["recommendedMeanSNR"] = .double(recFrame.meanSNR)
+                paramsDict["recommendedMinBandSNR"] = .double(recFrame.minBandSNR)
+            }
         }
         let exclusions: [AnalysisRun.Exclusion] = (quantOut?.excludedBands ?? []).map {
             AnalysisRun.Exclusion(itemID: $0.bandID, reason: $0.reason)
@@ -3190,7 +3340,7 @@ public enum WesternBlotEngine {
         return AnalysisRun(
             schemaVersion: 2,
             module: NavItem.westernBlot.rawValue,
-            engine: engine,
+            engine: actualEngine,
             inputs: inputs,
             parameters: paramsDict,
             manualEdits: manualEdits,
@@ -3253,7 +3403,14 @@ public enum WesternBlotEngine {
         public let intercept: Double
         public let r2: Double
         public let isSaturatedInMaxExposure: Bool
+        /// 仅在 >=3 个未饱和曝光点、正斜率、R² >= 阈值、相对截距 <= 限值且无最大曝光过曝截断时判定为探测器曝光时间线性
         public let isLinear: Bool
+        /// 参与线性回归检验的未饱和曝光点数（<3 时 2 点拟合 R² 恒为 1.0，不足以证明线性）
+        public let unsaturatedPointCount: Int
+        /// 相对截距比 |intercept| / max(netIOD_unsat)（用于拦截恒定高偏置平坦曲线的伪 R²=1）
+        public let relativeIntercept: Double?
+        /// 未通过线性核验的原因说明
+        public let rejectionReason: String?
 
         public init(
             bandID: String,
@@ -3264,7 +3421,10 @@ public enum WesternBlotEngine {
             intercept: Double,
             r2: Double,
             isSaturatedInMaxExposure: Bool,
-            isLinear: Bool
+            isLinear: Bool,
+            unsaturatedPointCount: Int = 0,
+            relativeIntercept: Double? = nil,
+            rejectionReason: String? = nil
         ) {
             self.bandID = bandID
             self.laneIndex = laneIndex
@@ -3275,6 +3435,30 @@ public enum WesternBlotEngine {
             self.r2 = r2
             self.isSaturatedInMaxExposure = isSaturatedInMaxExposure
             self.isLinear = isLinear
+            self.unsaturatedPointCount = unsaturatedPointCount
+            self.relativeIntercept = relativeIntercept
+            self.rejectionReason = rejectionReason
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case bandID, laneIndex, rowIndex, points, slope, intercept, r2
+            case isSaturatedInMaxExposure, isLinear, unsaturatedPointCount, relativeIntercept, rejectionReason
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.bandID = try c.decode(String.self, forKey: .bandID)
+            self.laneIndex = try c.decode(Int.self, forKey: .laneIndex)
+            self.rowIndex = try c.decode(Int.self, forKey: .rowIndex)
+            self.points = try c.decode([WBExposurePoint].self, forKey: .points)
+            self.slope = try c.decode(Double.self, forKey: .slope)
+            self.intercept = try c.decode(Double.self, forKey: .intercept)
+            self.r2 = try c.decode(Double.self, forKey: .r2)
+            self.isSaturatedInMaxExposure = try c.decode(Bool.self, forKey: .isSaturatedInMaxExposure)
+            self.isLinear = try c.decode(Bool.self, forKey: .isLinear)
+            self.unsaturatedPointCount = try c.decodeIfPresent(Int.self, forKey: .unsaturatedPointCount) ?? self.points.count
+            self.relativeIntercept = try c.decodeIfPresent(Double.self, forKey: .relativeIntercept)
+            self.rejectionReason = try c.decodeIfPresent(String.self, forKey: .rejectionReason)
         }
     }
 
@@ -3285,19 +3469,48 @@ public enum WesternBlotEngine {
         public let isSaturated: Bool
         public let maxSignal: Double
         public let bandNetIODs: [String: Double]
+        /// 各条带实测信噪比 SNR = peakSignal / localBackgroundSD
+        public let bandSNRs: [String: Double]
+        /// 本曝光帧所有条带的平均实测 SNR
+        public let meanSNR: Double
+        /// 本曝光帧最弱条带的实测 SNR
+        public let minBandSNR: Double
         
         public init(
             imagePath: String,
             exposureSeconds: Double,
             isSaturated: Bool,
             maxSignal: Double,
-            bandNetIODs: [String: Double]
+            bandNetIODs: [String: Double],
+            bandSNRs: [String: Double] = [:],
+            meanSNR: Double = 0.0,
+            minBandSNR: Double = 0.0
         ) {
             self.imagePath = imagePath
             self.exposureSeconds = exposureSeconds
             self.isSaturated = isSaturated
             self.maxSignal = maxSignal
             self.bandNetIODs = bandNetIODs
+            self.bandSNRs = bandSNRs
+            self.meanSNR = meanSNR
+            self.minBandSNR = minBandSNR
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case imagePath, exposureSeconds, isSaturated, maxSignal, bandNetIODs
+            case bandSNRs, meanSNR, minBandSNR
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.imagePath = try c.decode(String.self, forKey: .imagePath)
+            self.exposureSeconds = try c.decode(Double.self, forKey: .exposureSeconds)
+            self.isSaturated = try c.decode(Bool.self, forKey: .isSaturated)
+            self.maxSignal = try c.decode(Double.self, forKey: .maxSignal)
+            self.bandNetIODs = try c.decode([String: Double].self, forKey: .bandNetIODs)
+            self.bandSNRs = try c.decodeIfPresent([String: Double].self, forKey: .bandSNRs) ?? [:]
+            self.meanSNR = try c.decodeIfPresent(Double.self, forKey: .meanSNR) ?? 0.0
+            self.minBandSNR = try c.decodeIfPresent(Double.self, forKey: .minBandSNR) ?? 0.0
         }
     }
 
@@ -3366,12 +3579,16 @@ public enum WesternBlotEngine {
         )
     }
 
-    /// 对同张膜的多张不同曝光时间图像序列执行全条带线性动态范围核验与最佳定量曝光推荐 (P14)
+    /// 对同张膜的多张不同曝光时间图像序列执行**探测器曝光时间响应线性**核验与最佳未饱和曝光推荐 (P14)
+    /// 说明：本函数检验单张膜在不同曝光时间下的 CCD/CMOS 探测器线性响应（区别于梯度蛋白上样量线性检验）；
+    /// 线性判定严格要求 >=3 个未饱和曝光点（2 点恒得 R²=1.0）、相对截距 |b|/y_max <= maxRelativeIntercept 且净信号随曝光增长显著，
+    /// 并基于各条带真实信噪比 (SNR = band peak / local background SD) 推荐最优未饱和曝光帧。
     public static func analyzeExposureSeries(
         series: [(imagePath: String, exposureSeconds: Double, buffer: RawGrayBuffer16?)],
         params: WBAnalysisParams = WBAnalysisParams(),
         referenceBands: [WBBand]? = nil,
-        r2LinearityThreshold: Double = 0.98
+        r2LinearityThreshold: Double = 0.98,
+        maxRelativeIntercept: Double = 0.20
     ) -> WBExposureRecommendation? {
         let sortedSeries = series.filter { $0.exposureSeconds > 0 }.sorted { $0.exposureSeconds < $1.exposureSeconds }
         guard sortedSeries.count >= 2 else { return nil }
@@ -3405,6 +3622,7 @@ public enum WesternBlotEngine {
 
         var frameSummaries: [WBExposureSeriesFrame] = []
         var bandPointsMap: [String: [WBExposurePoint]] = [:]
+        var bandUnsatPointsMap: [String: [WBExposurePoint]] = [:]
         var bandSaturatedInMax: [String: Bool] = [:]
 
         for (fIdx, frame) in loadedFrames.enumerated() {
@@ -3415,39 +3633,52 @@ public enum WesternBlotEngine {
                 fallbackBuffer: frame.buffer
             )
             var iodMap: [String: Double] = [:]
+            var snrMap: [String: Double] = [:]
+            var snrList: [Double] = []
             var frameAnySaturated = false
             for b in requantBands {
                 iodMap[b.id] = b.netIOD
+                snrMap[b.id] = b.snr
+                if b.snr.isFinite {
+                    snrList.append(b.snr)
+                }
                 if b.isSaturated {
                     frameAnySaturated = true
                 }
-                bandPointsMap[b.id, default: []].append(
-                    WBExposurePoint(exposureSeconds: frame.exposureSeconds, netIOD: b.netIOD)
-                )
+                let pt = WBExposurePoint(exposureSeconds: frame.exposureSeconds, netIOD: b.netIOD)
+                bandPointsMap[b.id, default: []].append(pt)
+                if !b.isSaturated {
+                    bandUnsatPointsMap[b.id, default: []].append(pt)
+                }
                 if fIdx == loadedFrames.count - 1 {
                     bandSaturatedInMax[b.id] = b.isSaturated
                 }
             }
+            let meanSNR = snrList.isEmpty ? 0.0 : (snrList.reduce(0.0, +) / Double(snrList.count))
+            let minSNR = snrList.min() ?? 0.0
             frameSummaries.append(
                 WBExposureSeriesFrame(
                     imagePath: frame.imagePath,
                     exposureSeconds: frame.exposureSeconds,
                     isSaturated: frameAnySaturated,
                     maxSignal: frame.buffer.signal.max() ?? 0.0,
-                    bandNetIODs: iodMap
+                    bandNetIODs: iodMap,
+                    bandSNRs: snrMap,
+                    meanSNR: (meanSNR * 100.0).rounded() / 100.0,
+                    minBandSNR: (minSNR * 100.0).rounded() / 100.0
                 )
             )
         }
 
         var bandLinearities: [WBBandLinearityResult] = []
         var allLinear = true
-        let unsatFrameExposureSet = Set(frameSummaries.filter { !$0.isSaturated }.map(\.exposureSeconds))
 
         for baseBand in anchorBands {
             let pts = bandPointsMap[baseBand.id] ?? []
             guard pts.count >= 2 else { continue }
-            // 自动剔除已触发饱和上限的帧，再对其余未饱和帧执行 OLS 线性拟合（避免过饱和平台扭曲未饱和区线性斜率）
-            let unsatPts = pts.filter { unsatFrameExposureSet.contains($0.exposureSeconds) }
+            // 按单条带未饱和掩码剔除已触发饱和上限的帧，再对未饱和点执行 OLS 线性拟合（要求 >=3 个未饱和点方可判定线性）
+            let unsatPts = bandUnsatPointsMap[baseBand.id] ?? []
+            let hasEnoughUnsat = unsatPts.count >= 3
             let fitPts = unsatPts.count >= 2 ? unsatPts : pts
             let regPoints = fitPts.map { (x: $0.exposureSeconds, y: $0.netIOD) }
             let reg = QPCRStatistics.linearRegression(regPoints)
@@ -3455,8 +3686,36 @@ public enum WesternBlotEngine {
             let intercept = reg?.intercept ?? 0.0
             let r2 = reg?.r2 ?? 0.0
             let satMax = bandSaturatedInMax[baseBand.id] ?? false
-            let isLin = (slope > 0) && (r2 >= r2LinearityThreshold) && !satMax
-            if !isLin {
+
+            let yMax = fitPts.map(\.netIOD).max() ?? 0.0
+            let xMin = fitPts.map(\.exposureSeconds).min() ?? 0.0
+            let xMax = fitPts.map(\.exposureSeconds).max() ?? 0.0
+            let relIntercept: Double? = yMax > 1e-9 ? (abs(intercept) / yMax) : nil
+            let interceptOK = (relIntercept ?? Double.infinity) <= maxRelativeIntercept
+            let signalSpan = slope * (xMax - xMin)
+            let growthOK = yMax > 1e-9 && (signalSpan / yMax) >= 0.10
+
+            // 未饱和区间具备 >=3 点、正斜率、高 R²、低相对截距且净信号显著增长，则该未饱和曝光区间通过线性核验
+            let isLin = hasEnoughUnsat && (slope > 0) && (r2 >= r2LinearityThreshold) && interceptOK && growthOK
+            var rejectParts: [String] = []
+            if !hasEnoughUnsat {
+                rejectParts.append(L10n.tr("未饱和曝光点数仅 \(unsatPts.count) (<3，2 点回归 R² 恒为 1.0 不足以证实线性)", "only \(unsatPts.count) unsaturated exposure(s) (<3 required; 2 points trivially give R²=1.0)"))
+            }
+            if slope <= 0 {
+                rejectParts.append(L10n.tr("斜率 ≤ 0", "non-positive slope"))
+            }
+            if r2 < r2LinearityThreshold {
+                rejectParts.append("R² = \(String(format: "%.4f", r2)) < \(String(format: "%.2f", r2LinearityThreshold))")
+            }
+            if !interceptOK {
+                let relPct = (relIntercept ?? 1.0) * 100.0
+                rejectParts.append(L10n.tr("相对截距 \(String(format: "%.1f%%", relPct)) > \(String(format: "%.0f%%", maxRelativeIntercept * 100.0))（存在高恒定偏置或平坦非比例响应）", "relative intercept \(String(format: "%.1f%%", relPct)) > \(String(format: "%.0f%%", maxRelativeIntercept * 100.0))% (flat/high-offset non-proportional response)"))
+            } else if !growthOK {
+                rejectParts.append(L10n.tr("曝光时间内净信号增幅 < 10%（响应平坦）", "net signal growth across exposures < 10% (flat response)"))
+            }
+            let rejectText = (isLin || rejectParts.isEmpty) ? nil : rejectParts.joined(separator: "; ")
+
+            if !isLin || satMax {
                 allLinear = false
             }
             bandLinearities.append(
@@ -3469,7 +3728,10 @@ public enum WesternBlotEngine {
                     intercept: (intercept * 100.0).rounded() / 100.0,
                     r2: (r2 * 10000.0).rounded() / 10000.0,
                     isSaturatedInMaxExposure: satMax,
-                    isLinear: isLin
+                    isLinear: isLin,
+                    unsaturatedPointCount: unsatPts.count,
+                    relativeIntercept: relIntercept.map { ($0 * 10000.0).rounded() / 10000.0 },
+                    rejectionReason: rejectText
                 )
             )
         }
@@ -3478,12 +3740,48 @@ public enum WesternBlotEngine {
         let recommendedFrame: WBExposureSeriesFrame
         let reason: String
 
-        if let bestSafe = nonSaturatedFrames.last {
+        if !nonSaturatedFrames.isEmpty {
+            // 基于实测条带平均 SNR 推荐最优未饱和帧；若 SNR 接近（相对差 <= 1%，如按常数缩放的合成帧）则优先较长曝光以提升动态计数
+            let maxMeanSNR = nonSaturatedFrames.map(\.meanSNR).max() ?? 0.0
+            let snrTieCutoff = maxMeanSNR * 0.99
+            let bestSafe = nonSaturatedFrames
+                .filter { $0.meanSNR >= snrTieCutoff - 1e-6 }
+                .max(by: { a, b in
+                    if abs(a.exposureSeconds - b.exposureSeconds) > 1e-9 {
+                        return a.exposureSeconds < b.exposureSeconds
+                    }
+                    return a.meanSNR < b.meanSNR
+                }) ?? nonSaturatedFrames.last!
             recommendedFrame = bestSafe
-            reason = L10n.tr("推荐 \(Int(bestSafe.exposureSeconds))s 曝光：所有条带处于线性动态响应区间且未过曝 (信噪比最高)", "Recommended \(Int(bestSafe.exposureSeconds))s exposure: all bands within linear dynamic range (best SNR)")
+            let expStr = bestSafe.exposureSeconds == floor(bestSafe.exposureSeconds)
+                ? "\(Int(bestSafe.exposureSeconds))s"
+                : String(format: "%.2fs", bestSafe.exposureSeconds)
+            let snrDesc = String(format: "SNR %.1f (min %.1f)", bestSafe.meanSNR, bestSafe.minBandSNR)
+            if nonSaturatedFrames.count >= 3 && allLinear {
+                reason = L10n.tr(
+                    "推荐 \(expStr) 曝光：未过曝且实测信噪比最优 (\(snrDesc))，≥3 帧探测器曝光时间响应线性检验通过（注：此为探测器响应线性，非上样量线性）",
+                    "Recommended \(expStr) exposure: unsaturated with best measured \(snrDesc); detector exposure-time linearity verified across >=3 unsaturated frames (distinct from protein loading linearity)"
+                )
+            } else if nonSaturatedFrames.count < 3 {
+                reason = L10n.tr(
+                    "推荐 \(expStr) 曝光：未过曝且实测信噪比最优 (\(snrDesc))；但未饱和帧仅 \(nonSaturatedFrames.count) 帧 (<3)，无法独立证实探测器曝光线性",
+                    "Recommended \(expStr) exposure: unsaturated with best measured \(snrDesc); only \(nonSaturatedFrames.count) unsaturated frame(s) (<3), insufficient to verify exposure linearity"
+                )
+            } else {
+                reason = L10n.tr(
+                    "推荐 \(expStr) 曝光：未过曝且实测信噪比最优 (\(snrDesc))；部分条带未通过严格探测器曝光线性核验，请复查斜率/截距",
+                    "Recommended \(expStr) exposure: unsaturated with best measured \(snrDesc); some bands failed strict exposure linearity checks (check slope/intercept)"
+                )
+            }
         } else {
             recommendedFrame = frameSummaries.first!
-            reason = L10n.tr("全部曝光帧均存在过曝条带；自动回退最短曝光 (\(Int(recommendedFrame.exposureSeconds))s) 以减小失真", "All exposures saturated; falling back to shortest frame (\(Int(recommendedFrame.exposureSeconds))s)")
+            let expStr = recommendedFrame.exposureSeconds == floor(recommendedFrame.exposureSeconds)
+                ? "\(Int(recommendedFrame.exposureSeconds))s"
+                : String(format: "%.2fs", recommendedFrame.exposureSeconds)
+            reason = L10n.tr(
+                "全部曝光帧均存在过曝条带；自动回退最短曝光 (\(expStr)，实测平均 SNR \(String(format: "%.1f", recommendedFrame.meanSNR))) 以减小失真",
+                "All exposures saturated; falling back to shortest frame (\(expStr), measured mean SNR \(String(format: "%.1f", recommendedFrame.meanSNR)))"
+            )
         }
 
         return WBExposureRecommendation(

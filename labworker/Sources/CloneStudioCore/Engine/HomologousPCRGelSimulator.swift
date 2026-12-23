@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - 1. 琼脂糖凝胶浓度与电泳迁移物理模型
+// MARK: - 1. 琼脂糖凝胶浓度与经验逻辑斯蒂迁移示意模型（未标定视觉预览启发式）
 
 /// 质粒同源重组 PCR 扩增琼脂糖凝胶电泳常用浓度档位
 public enum AgaroseGelConcentration: String, CaseIterable, Identifiable, Codable, Sendable {
@@ -57,7 +57,8 @@ public enum AgaroseGelConcentration: String, CaseIterable, Identifiable, Codable
         }
     }
 
-    /// 计算给定片段大小 (bp) 在胶孔 (0.0) 到指示剂前缘 (1.0) 间的归一化迁移距离 yFraction ∈ [0.06, 0.94]
+    /// 未标定经验逻辑斯蒂启发式迁移预览曲线：估算片段在胶孔 (0.0) 到指示剂前缘 (1.0) 间的相对视觉位置 yFraction ∈ [0.06, 0.94]。
+    /// 声明：本函数仅用于克隆预判与示意性视觉预览，非经实验缓冲液 (TAE/TBE)、电场强度或 Ferguson/reptation 标定的物理迁移定律。
     public func migrationY(sizeBp: Int) -> Double {
         migrationY(sizeBp: Double(sizeBp))
     }
@@ -210,6 +211,14 @@ public struct GelResolutionWarning: Identifiable, Hashable, Codable, Sendable {
 
 /// 同源重组扩增模拟凝胶完整输出包
 public struct HomologousPCRGelSimulationResult: Hashable, Codable, Sendable {
+    public static let empiricalModelType = "uncalibrated_empirical_logistic_preview"
+    public static var defaultModelDisclaimer: String {
+        L10n.tr(
+            "迁移位置基于未标定经验逻辑斯蒂启发式曲线生成，仅用于条带大小相对示意与视觉预览；真实电泳迁移受 TAE/TBE 缓冲液、电压梯度、胶体品牌及 DNA 拓扑影响，精确分子量测定请以实拍 Marker 标准曲线 (GelAnalysisEngine) 为准。",
+            "Band positions use an uncalibrated empirical logistic heuristic for visual preview only; true migration depends on buffer (TAE/TBE), field strength, agarose brand, and DNA topology. Use measured ladder calibration (GelAnalysisEngine) for quantitative sizing."
+        )
+    }
+
     public let title: String
     public let concentration: AgaroseGelConcentration
     public let recommendedConcentration: AgaroseGelConcentration
@@ -220,6 +229,10 @@ public struct HomologousPCRGelSimulationResult: Hashable, Codable, Sendable {
     public let longestAmpliconBp: Int
     public let suggestedExtensionNote: String
     public let infoNotice: String?
+    /// 迁移模型类型标识（明确标注为未标定经验视觉预览启发式）
+    public let modelType: String
+    /// 模型适用边界与非物理标定声明
+    public let modelDisclaimer: String
 
     public init(
         title: String,
@@ -231,7 +244,9 @@ public struct HomologousPCRGelSimulationResult: Hashable, Codable, Sendable {
         warnings: [GelResolutionWarning],
         longestAmpliconBp: Int,
         suggestedExtensionNote: String,
-        infoNotice: String? = nil
+        infoNotice: String? = nil,
+        modelType: String = HomologousPCRGelSimulationResult.empiricalModelType,
+        modelDisclaimer: String = HomologousPCRGelSimulationResult.defaultModelDisclaimer
     ) {
         self.title = title
         self.concentration = concentration
@@ -243,6 +258,30 @@ public struct HomologousPCRGelSimulationResult: Hashable, Codable, Sendable {
         self.longestAmpliconBp = longestAmpliconBp
         self.suggestedExtensionNote = suggestedExtensionNote
         self.infoNotice = infoNotice
+        self.modelType = modelType
+        self.modelDisclaimer = modelDisclaimer
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case title, concentration, recommendedConcentration, ladder, recommendedLadderID
+        case lanes, warnings, longestAmpliconBp, suggestedExtensionNote, infoNotice
+        case modelType, modelDisclaimer
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.title = try c.decode(String.self, forKey: .title)
+        self.concentration = try c.decode(AgaroseGelConcentration.self, forKey: .concentration)
+        self.recommendedConcentration = try c.decode(AgaroseGelConcentration.self, forKey: .recommendedConcentration)
+        self.ladder = try c.decode(GelMarkerLadderPreset.self, forKey: .ladder)
+        self.recommendedLadderID = try c.decode(String.self, forKey: .recommendedLadderID)
+        self.lanes = try c.decode([SimulatedGelLane].self, forKey: .lanes)
+        self.warnings = try c.decode([GelResolutionWarning].self, forKey: .warnings)
+        self.longestAmpliconBp = try c.decode(Int.self, forKey: .longestAmpliconBp)
+        self.suggestedExtensionNote = try c.decode(String.self, forKey: .suggestedExtensionNote)
+        self.infoNotice = try c.decodeIfPresent(String.self, forKey: .infoNotice)
+        self.modelType = try c.decodeIfPresent(String.self, forKey: .modelType) ?? HomologousPCRGelSimulationResult.empiricalModelType
+        self.modelDisclaimer = try c.decodeIfPresent(String.self, forKey: .modelDisclaimer) ?? HomologousPCRGelSimulationResult.defaultModelDisclaimer
     }
 
     /// 是否存在可用于渲染的非 Marker 条带
@@ -254,6 +293,7 @@ public struct HomologousPCRGelSimulationResult: Hashable, Codable, Sendable {
     public func exportCSV() -> String {
         var lines = [
             "# Labworker Homologous Recombination Agarose Gel Simulation",
+            "# Migration_Model: \(modelType) (empirical visual preview heuristic; not physically calibrated)",
             "# Gel_Concentration: \(concentration.rawValue), Ladder: \(ladder.name)",
             "Lane_Index,Lane_Name,Role,Size_bp,Normalized_Migration_Y,Detail"
         ]

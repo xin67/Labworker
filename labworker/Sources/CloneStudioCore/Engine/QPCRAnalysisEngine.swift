@@ -63,10 +63,20 @@ public enum QPCRQCFlag: String, CaseIterable, Identifiable, Codable, Sendable {
     case replicateSd = "复孔SD偏大"
     case outlier = "离群值"
     case duplicateWell = "孔位重复"
+    case duplicateSampleAcrossGroups = "跨组同名样本"
     case missingRef = "内参缺失"
     case invalid = "信息不全"
     
     public var id: String { rawValue }
+
+    public var localizedTitle: String {
+        switch self {
+        case .duplicateSampleAcrossGroups:
+            return L10n.tr("跨组同名样本", "Duplicate Sample Across Groups")
+        default:
+            return L10n.t(rawValue)
+        }
+    }
 }
 
 public struct QPCRWellRecord: Identifiable, Hashable, Codable, Sendable {
@@ -284,11 +294,24 @@ public struct QPCRGroupSummary: Identifiable, Sendable {
     public let nBiological: Int
     public let nTechnicalWells: Int
     public var nSamples: Int { nBiological }
+    /// 几何均值倍数 2^{-(meanDCt - ctrlMeanDCt)}，与 log2 空间 Welch t 检验及 95% CI 严格一致
     public let meanFold: Double
+    /// 线性 Fold 空间算术样本标准差（保留用于向后兼容；与几何均值口径不同，作图优先使用 foldCI95 或 foldGeomSD）
     public let sdFold: Double?
+    /// 线性 Fold 空间算术标准误（保留用于向后兼容；与几何均值口径不同，作图优先使用 foldCI95 或 foldGeomSEM）
     public let semFold: Double?
     public let meanDCt: Double
     public let sdDCt: Double?
+    /// ΔCt 空间标准误 (sdDCt / sqrt(nBiological))
+    public let semDCt: Double?
+    /// 与几何均值严格自洽的非对称几何 SD 区间下界 2^{-(ΔΔCt + SD_ΔCt)}
+    public let foldGeomSDLow: Double?
+    /// 与几何均值严格自洽的非对称几何 SD 区间上界 2^{-(ΔΔCt - SD_ΔCt)}
+    public let foldGeomSDHigh: Double?
+    /// 与几何均值严格自洽的非对称几何 SEM 区间下界 2^{-(ΔΔCt + SEM_ΔCt)}
+    public let foldGeomSEMLow: Double?
+    /// 与几何均值严格自洽的非对称几何 SEM 区间上界 2^{-(ΔΔCt - SEM_ΔCt)}
+    public let foldGeomSEMHigh: Double?
     public let pValue: Double?
     public let pAdjusted: Double?
     public let multipleComparison: QPCRMultipleComparisonMethod
@@ -299,6 +322,62 @@ public struct QPCRGroupSummary: Identifiable, Sendable {
     public let statNote: QPCRStatNote
     public let foldValues: [Double]
     public let isControl: Bool
+
+    public init(
+        category: String,
+        categoryKey: String,
+        target: String,
+        targetKey: String,
+        nBiological: Int,
+        nTechnicalWells: Int,
+        meanFold: Double,
+        sdFold: Double?,
+        semFold: Double?,
+        meanDCt: Double,
+        sdDCt: Double?,
+        semDCt: Double? = nil,
+        foldGeomSDLow: Double? = nil,
+        foldGeomSDHigh: Double? = nil,
+        foldGeomSEMLow: Double? = nil,
+        foldGeomSEMHigh: Double? = nil,
+        pValue: Double?,
+        pAdjusted: Double?,
+        multipleComparison: QPCRMultipleComparisonMethod,
+        ddCtCI95Low: Double?,
+        ddCtCI95High: Double?,
+        foldCI95Low: Double?,
+        foldCI95High: Double?,
+        statNote: QPCRStatNote,
+        foldValues: [Double],
+        isControl: Bool
+    ) {
+        self.category = category
+        self.categoryKey = categoryKey
+        self.target = target
+        self.targetKey = targetKey
+        self.nBiological = nBiological
+        self.nTechnicalWells = nTechnicalWells
+        self.meanFold = meanFold
+        self.sdFold = sdFold
+        self.semFold = semFold
+        self.meanDCt = meanDCt
+        self.sdDCt = sdDCt
+        self.semDCt = semDCt
+        self.foldGeomSDLow = foldGeomSDLow
+        self.foldGeomSDHigh = foldGeomSDHigh
+        self.foldGeomSEMLow = foldGeomSEMLow
+        self.foldGeomSEMHigh = foldGeomSEMHigh
+        self.pValue = pValue
+        self.pAdjusted = pAdjusted
+        self.multipleComparison = multipleComparison
+        self.ddCtCI95Low = ddCtCI95Low
+        self.ddCtCI95High = ddCtCI95High
+        self.foldCI95Low = foldCI95Low
+        self.foldCI95High = foldCI95High
+        self.statNote = statNote
+        self.foldValues = foldValues
+        self.isControl = isControl
+    }
     
     public var effectivePValueForSignificance: Double? {
         switch multipleComparison {
@@ -318,7 +397,7 @@ public struct QPCRGroupSummary: Identifiable, Sendable {
 }
 
 public struct QPCRHeatmapCell: Identifiable, Sendable {
-    public var id: String { "\(sample)|\(target)" }
+    public var id: String { "\(group)|\(sample)|\(target)" }
     public let sample: String
     public let group: String
     public let target: String
@@ -337,6 +416,36 @@ public struct QPCRDdctAnalysisOut: Sendable {
     public let sampleResults: [QPCRSampleResult]
     public let groupResults: [QPCRGroupSummary]
     public let heatmapCells: [QPCRHeatmapCell]
+    /// 非阻断性数据质量提示（如跨组同名样本已按复合键独立分桶）
+    public let warnings: [String]
+    /// 在 ≥2 个不同非空分组中重复出现的样本名列表
+    public let duplicateSampleNamesAcrossGroups: [String]
+
+    public init(
+        references: [String],
+        targets: [String],
+        samples: [String],
+        groups: [String],
+        controlLabel: String,
+        contaminatedTargets: [String],
+        sampleResults: [QPCRSampleResult],
+        groupResults: [QPCRGroupSummary],
+        heatmapCells: [QPCRHeatmapCell],
+        warnings: [String] = [],
+        duplicateSampleNamesAcrossGroups: [String] = []
+    ) {
+        self.references = references
+        self.targets = targets
+        self.samples = samples
+        self.groups = groups
+        self.controlLabel = controlLabel
+        self.contaminatedTargets = contaminatedTargets
+        self.sampleResults = sampleResults
+        self.groupResults = groupResults
+        self.heatmapCells = heatmapCells
+        self.warnings = warnings
+        self.duplicateSampleNamesAcrossGroups = duplicateSampleNamesAcrossGroups
+    }
 }
 
 public struct QPCRStandardCurveFit: Identifiable, Sendable {
@@ -357,6 +466,8 @@ public struct QPCRStandardCurveFit: Identifiable, Sendable {
     public let ctMax: Double?
     public let valid: Bool
     public let points: [(x: Double, y: Double)]
+    /// 标曲质量门禁提示（当 R² ∈ [0.90, 0.98)、效率超出 90%–110% 或标曲无效被拒绝时填充）
+    public let warning: String?
 
     public init(
         targetKey: String,
@@ -373,7 +484,8 @@ public struct QPCRStandardCurveFit: Identifiable, Sendable {
         slopeSE: Double? = nil,
         efficiencySE: Double? = nil,
         ctMin: Double? = nil,
-        ctMax: Double? = nil
+        ctMax: Double? = nil,
+        warning: String? = nil
     ) {
         self.targetKey = targetKey
         self.target = target
@@ -390,6 +502,7 @@ public struct QPCRStandardCurveFit: Identifiable, Sendable {
         self.ctMax = ctMax
         self.valid = valid
         self.points = points
+        self.warning = warning
     }
 }
 
@@ -881,8 +994,16 @@ public enum QPCRAnalysisEngine {
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .lowercased()
     }
+
+    /// 复合样本桶键：当 group 非空时编码为 `groupKey::sampleKey`，隔离跨组同名样本（P2-5）；
+    /// 当 group 为空时退化为 `sampleKey`，保持单组/无分组输入 100% 向后兼容。
+    public static func compositeSampleKey(group: String, sample: String) -> String {
+        let gk = normKey(group)
+        let sk = normKey(sample)
+        return gk.isEmpty ? sk : "\(gk)::\(sk)"
+    }
     
-    /// 计算每个反应孔的质量控制标记（NTC污染、no-RT扩增、Tm熔解偏离、Undetermined、高Ct、复孔SD超标、离群值、重复孔位、缺失内参）(P08)
+    /// 计算每个反应孔的质量控制标记（NTC污染、no-RT扩增、Tm熔解偏离、Undetermined、高Ct、复孔SD超标、离群值、重复孔位、跨组同名样本、缺失内参）(P08 / P2-5)
     public static func computeQC(
         wells: [QPCRWellRecord],
         settings: QPCRSettings
@@ -892,13 +1013,19 @@ public enum QPCRAnalysisEngine {
         var wellCounts: [String: Int] = [:]
         var targetSampleCts: [String: [Double]] = [:]
         var targetSampleTms: [String: [Double]] = [:]
+        var groupsBySampleKey: [String: Set<String>] = [:]
         
         for w in wells {
             let sKey = normKey(w.sample)
             let tKey = normKey(w.target)
+            let grpKey = normKey(w.group)
+            let compKey = compositeSampleKey(group: w.group, sample: w.sample)
             if !sKey.isEmpty && !tKey.isEmpty {
-                let gKey = "\(sKey)|\(tKey)"
-                repGroups[gKey, default: []].append(w)
+                let repKey = "\(compKey)|\(tKey)"
+                repGroups[repKey, default: []].append(w)
+            }
+            if w.wellType == .sample && w.quantity == nil && !sKey.isEmpty && !grpKey.isEmpty {
+                groupsBySampleKey[sKey, default: []].insert(grpKey)
             }
             let wKey = normKey(w.well)
             if !wKey.isEmpty {
@@ -913,6 +1040,9 @@ public enum QPCRAnalysisEngine {
                 }
             }
         }
+        let duplicateAcrossGroupsSampleKeys = Set(groupsBySampleKey.compactMap { (sk, grps) in
+            grps.count >= 2 ? sk : nil
+        })
         
         // 计算各 target 的样品孔 Tm 中位数（用于检测非特异扩增或引物二聚体导致的熔解峰偏离）
         var targetMedianTm: [String: Double] = [:]
@@ -924,9 +1054,10 @@ public enum QPCRAnalysisEngine {
         }
         
         var repStats: [String: (n: Int, mean: Double?, sd: Double?)] = [:]
+        var repMeanBySampleTargetFallback: [String: Double] = [:]
         var outlierWellIDs = Set<String>()
         
-        for (gKey, list) in repGroups {
+        for (repKey, list) in repGroups {
             let measured = list.compactMap { w -> (id: String, ct: Double)? in
                 guard w.include, let ct = w.ct else { return nil }
                 if let tm = w.tm, let med = targetMedianTm[normKey(w.target)], abs(tm - med) > settings.meltTolerance {
@@ -935,7 +1066,14 @@ public enum QPCRAnalysisEngine {
                 return (w.id, ct)
             }
             let cts = measured.map(\.ct)
-            repStats[gKey] = (cts.count, cts.isEmpty ? nil : QPCRStatistics.mean(cts), QPCRStatistics.sampleSd(cts))
+            let repMean = cts.isEmpty ? nil : QPCRStatistics.mean(cts)
+            repStats[repKey] = (cts.count, repMean, QPCRStatistics.sampleSd(cts))
+            if let meanVal = repMean, let firstWell = list.first {
+                let fallbackKey = "\(normKey(firstWell.sample))|\(normKey(firstWell.target))"
+                if repMeanBySampleTargetFallback[fallbackKey] == nil {
+                    repMeanBySampleTargetFallback[fallbackKey] = meanVal
+                }
+            }
             
             // 基于中位数的稳健离群检测：避免均值掩蔽或 n=3 时将正常孔连同离群孔一并误删
             if measured.count >= 3, let center = QPCRStatistics.median(cts) {
@@ -955,6 +1093,8 @@ public enum QPCRAnalysisEngine {
             let sKey = normKey(w.sample)
             let tKey = normKey(w.target)
             let wKey = normKey(w.well)
+            let compKey = compositeSampleKey(group: w.group, sample: w.sample)
+            let repKey = "\(compKey)|\(tKey)"
             
             if sKey.isEmpty || tKey.isEmpty {
                 flags.append(.invalid)
@@ -973,7 +1113,9 @@ public enum QPCRAnalysisEngine {
                         .replacingOccurrences(of: "nrt", with: "")
                         .replacingOccurrences(of: "-rt", with: "")
                         .trimmingCharacters(in: CharacterSet(charactersIn: " _-"))
-                    let matchedSampleMean = repStats["\(strippedSample)|\(tKey)"]?.mean
+                    let strippedCompKey = compositeSampleKey(group: w.group, sample: strippedSample)
+                    let matchedSampleMean = repStats["\(strippedCompKey)|\(tKey)"]?.mean
+                        ?? repMeanBySampleTargetFallback["\(strippedSample)|\(tKey)"]
                     let fallbackTargetMean = targetSampleCts[tKey].flatMap { $0.isEmpty ? nil : QPCRStatistics.mean($0) }
                     if let refSampleCt = matchedSampleMean ?? fallbackTargetMean {
                         if (ct - refSampleCt) < settings.noRTDeltaCtThreshold {
@@ -1000,8 +1142,7 @@ public enum QPCRAnalysisEngine {
                         flags.append(.meltOutlier)
                     }
                 }
-                let gKey = "\(sKey)|\(tKey)"
-                if let st = repStats[gKey], w.ct != nil {
+                if let st = repStats[repKey], w.ct != nil {
                     if st.n >= 2, let sd = st.sd, sd > settings.sdLimit {
                         flags.append(.replicateSd)
                     }
@@ -1009,12 +1150,15 @@ public enum QPCRAnalysisEngine {
                         flags.append(.outlier)
                     }
                 }
+                if w.wellType == .sample && w.quantity == nil && duplicateAcrossGroupsSampleKeys.contains(sKey) {
+                    flags.append(.duplicateSampleAcrossGroups)
+                }
             }
             
             if !wKey.isEmpty && (wellCounts[wKey] ?? 0) > 1 {
                 flags.append(.duplicateWell)
             }
-            let st = repStats["\(sKey)|\(tKey)"]
+            let st = repStats[repKey]
             out[w.id] = QPCRWellQCResult(
                 flags: flags,
                 replicateN: st?.n ?? 0,
@@ -1069,6 +1213,7 @@ public enum QPCRAnalysisEngine {
         var targetMap: [String: String] = [:]
         var sampleMap: [String: String] = [:]
         var groupMap: [String: String] = [:]
+        var groupsPerSampleKey: [String: Set<String>] = [:]
         
         for w in nonStandardWells {
             let tk = normKey(w.target)
@@ -1077,12 +1222,27 @@ public enum QPCRAnalysisEngine {
             if !sk.isEmpty && sampleMap[sk] == nil { sampleMap[sk] = w.sample.trimmingCharacters(in: .whitespaces) }
             let gk = normKey(w.group)
             if !gk.isEmpty && groupMap[gk] == nil { groupMap[gk] = w.group.trimmingCharacters(in: .whitespaces) }
+            if !sk.isEmpty && !gk.isEmpty {
+                groupsPerSampleKey[sk, default: []].insert(gk)
+            }
         }
         
         let sortedTargets = targetMap.values.sorted()
-        let sortedSamples = sampleMap.values.sorted()
         let sortedGroups = groupMap.values.sorted()
         let hasGroups = !sortedGroups.isEmpty
+
+        var ddctWarnings: [String] = []
+        var duplicateSampleLabels: [String] = []
+        for sk in groupsPerSampleKey.keys.sorted() {
+            guard let grpKeys = groupsPerSampleKey[sk], grpKeys.count >= 2 else { continue }
+            let sLabel = sampleMap[sk] ?? sk
+            duplicateSampleLabels.append(sLabel)
+            let grpLabels = grpKeys.compactMap { groupMap[$0] ?? $0 }.sorted().joined(separator: ", ")
+            ddctWarnings.append(L10n.tr(
+                "检测到同名样本 [\(sLabel)] 出现在多个分组 (\(grpLabels)) 中，已按 (分组, 样本) 复合键独立分桶定量，未跨组合并。",
+                "Duplicate sample name [\(sLabel)] appears across multiple groups (\(grpLabels)); quantified separately via composite (group, sample) keys without cross-group merging."
+            ))
+        }
         
         // 解析内参基因列表
         let reqRefKeys = settings.referenceTargets.map(normKey).filter { targetMap[$0] != nil }
@@ -1108,23 +1268,24 @@ public enum QPCRAnalysisEngine {
             let sk = normKey(w.sample)
             let tk = normKey(w.target)
             let gk = normKey(w.group)
-            let sLabel = sampleMap[sk] ?? w.sample
-            let gLabel = groupMap[gk] ?? w.group
+            let bk = compositeSampleKey(group: w.group, sample: w.sample)
+            let sLabel = sampleMap[sk] ?? w.sample.trimmingCharacters(in: .whitespaces)
+            let gLabel = groupMap[gk] ?? w.group.trimmingCharacters(in: .whitespaces)
             let category = (hasGroups && !gLabel.isEmpty) ? gLabel : sLabel
             
-            if buckets[sk] == nil {
-                buckets[sk] = SampleBucket(
+            if buckets[bk] == nil {
+                buckets[bk] = SampleBucket(
                     sample: sLabel,
-                    sampleKey: sk,
+                    sampleKey: bk,
                     group: gLabel,
                     category: category,
                     isControl: false
                 )
             }
             if activeRefKeySet.contains(tk) {
-                buckets[sk]?.refWells[tk, default: []].append(w)
+                buckets[bk]?.refWells[tk, default: []].append(w)
             } else {
-                buckets[sk]?.targetWells[tk, default: []].append(w)
+                buckets[bk]?.targetWells[tk, default: []].append(w)
             }
         }
         
@@ -1134,8 +1295,14 @@ public enum QPCRAnalysisEngine {
             if ba.category != bb.category { return ba.category < bb.category }
             return ba.sample < bb.sample
         }
+        let sortedSamples: [String] = duplicateSampleLabels.isEmpty
+            ? sampleMap.values.sorted()
+            : orderedSampleKeys.map { bk in
+                let b = buckets[bk]!
+                return b.group.isEmpty ? b.sample : "\(b.group) / \(b.sample)"
+            }
         
-        // 确定对照组样品集合
+        // 确定对照组样品集合（兼容复合键与裸样本名）
         var controlSampleKeys = Set<String>()
         var controlLabel = ""
         let reqCtrlGroupKey = normKey(settings.controlGroup)
@@ -1148,12 +1315,30 @@ public enum QPCRAnalysisEngine {
                 controlLabel = groupMap[reqCtrlGroupKey] ?? settings.controlGroup
             }
         }
-        if controlSampleKeys.isEmpty && !reqCtrlSampleKey.isEmpty, buckets[reqCtrlSampleKey] != nil {
-            controlSampleKeys = [reqCtrlSampleKey]
-            controlLabel = sampleMap[reqCtrlSampleKey] ?? settings.controlSample
+        if controlSampleKeys.isEmpty && !reqCtrlSampleKey.isEmpty {
+            if buckets[reqCtrlSampleKey] != nil {
+                controlSampleKeys = [reqCtrlSampleKey]
+                controlLabel = buckets[reqCtrlSampleKey]!.sample
+            } else {
+                let matchedBySample = orderedSampleKeys.filter { normKey(buckets[$0]!.sample) == reqCtrlSampleKey }
+                if let exactGroupHit = matchedBySample.first(where: { !reqCtrlGroupKey.isEmpty && normKey(buckets[$0]!.group) == reqCtrlGroupKey }) {
+                    controlSampleKeys = [exactGroupHit]
+                    controlLabel = buckets[exactGroupHit]!.sample
+                } else if let firstHit = matchedBySample.first {
+                    controlSampleKeys = [firstHit]
+                    let b = buckets[firstHit]!
+                    controlLabel = (matchedBySample.count > 1 && !b.group.isEmpty) ? "\(b.group) / \(b.sample)" : b.sample
+                }
+            }
         }
         if controlSampleKeys.isEmpty, let firstKey = orderedSampleKeys.first {
-            controlSampleKeys = [firstKey]
+            let firstGrpKey = normKey(buckets[firstKey]!.group)
+            if hasGroups && !firstGrpKey.isEmpty {
+                let sameGroupKeys = orderedSampleKeys.filter { normKey(buckets[$0]!.group) == firstGrpKey }
+                controlSampleKeys = Set(sameGroupKeys)
+            } else {
+                controlSampleKeys = [firstKey]
+            }
             controlLabel = buckets[firstKey]!.category
         }
         for ck in controlSampleKeys {
@@ -1442,7 +1627,14 @@ public enum QPCRAnalysisEngine {
             for (idx, item) in pending.enumerated() {
                 let pAdj: Double? = item.isCtrl ? nil : (settings.multipleComparison == .holm ? holmPsForTarget[idx] : item.pVal)
                 let grpMeanDCt = QPCRStatistics.mean(item.allDCts)
-                let geomFold = pow(2.0, -(grpMeanDCt - ctrlMeanDCt))
+                let ddCtGrp = grpMeanDCt - ctrlMeanDCt
+                let geomFold = pow(2.0, -ddCtGrp)
+                let sdDCtVal = QPCRStatistics.sampleSd(item.allDCts)
+                let semDCtVal = QPCRStatistics.sem(item.allDCts)
+                let geomSDLo = sdDCtVal.map { pow(2.0, -(ddCtGrp + $0)) }
+                let geomSDHi = sdDCtVal.map { pow(2.0, -(ddCtGrp - $0)) }
+                let geomSEMLo = semDCtVal.map { pow(2.0, -(ddCtGrp + $0)) }
+                let geomSEMHi = semDCtVal.map { pow(2.0, -(ddCtGrp - $0)) }
                 groupResults.append(
                     QPCRGroupSummary(
                         category: item.cat,
@@ -1455,7 +1647,12 @@ public enum QPCRAnalysisEngine {
                         sdFold: QPCRStatistics.sampleSd(item.sampleFolds),
                         semFold: QPCRStatistics.sem(item.sampleFolds),
                         meanDCt: grpMeanDCt,
-                        sdDCt: QPCRStatistics.sampleSd(item.allDCts),
+                        sdDCt: sdDCtVal,
+                        semDCt: semDCtVal,
+                        foldGeomSDLow: geomSDLo,
+                        foldGeomSDHigh: geomSDHi,
+                        foldGeomSEMLow: geomSEMLo,
+                        foldGeomSEMHigh: geomSEMHi,
                         pValue: item.pVal,
                         pAdjusted: pAdj,
                         multipleComparison: settings.multipleComparison,
@@ -1489,6 +1686,11 @@ public enum QPCRAnalysisEngine {
                     semFold: g.semFold,
                     meanDCt: g.meanDCt,
                     sdDCt: g.sdDCt,
+                    semDCt: g.semDCt,
+                    foldGeomSDLow: g.foldGeomSDLow,
+                    foldGeomSDHigh: g.foldGeomSDHigh,
+                    foldGeomSEMLow: g.foldGeomSEMLow,
+                    foldGeomSEMHigh: g.foldGeomSEMHigh,
                     pValue: g.pValue,
                     pAdjusted: g.isControl ? nil : bhAdjPs[idx],
                     multipleComparison: .bhFDR,
@@ -1514,7 +1716,9 @@ public enum QPCRAnalysisEngine {
             contaminatedTargets: contaminatedTargets,
             sampleResults: sampleResults,
             groupResults: finalGroupResults,
-            heatmapCells: heatmapCells
+            heatmapCells: heatmapCells,
+            warnings: ddctWarnings,
+            duplicateSampleNamesAcrossGroups: duplicateSampleLabels
         )
     }
     
@@ -1544,9 +1748,46 @@ public enum QPCRAnalysisEngine {
             let label = targetMap[tk] ?? tk
             let ys = pts.map(\.y)
             if let reg = QPCRStatistics.linearRegressionWithSE(pts) {
-                let eff = QPCRStatistics.efficiencyFromSlope(reg.slope) * 100.0
+                let effFrac = QPCRStatistics.efficiencyFromSlope(reg.slope)
+                let eff = effFrac * 100.0
                 let effSE = reg.slopeSE.flatMap { QPCRStatistics.efficiencySEFromSlope(slope: reg.slope, slopeSE: $0) }
-                let valid = reg.slope < 0 && eff.isFinite
+                // 严格标准曲线门禁：斜率必须为负、线性 R² >= 0.90 且扩增效率位于物理合理区间 [50%, 150%]，阻断垃圾曲线注入 Pfaffl 定量
+                let valid = reg.slope < 0
+                    && effFrac.isFinite
+                    && reg.r2.isFinite
+                    && reg.r2 >= 0.90
+                    && effFrac >= 0.50
+                    && effFrac <= 1.50
+                let fitWarn: String? = {
+                    if !valid {
+                        var reasons: [String] = []
+                        if reg.slope >= 0 {
+                            reasons.append(L10n.tr("斜率 ≥ 0 (\(String(format: "%.3f", reg.slope)))", "slope >= 0 (\(String(format: "%.3f", reg.slope)))"))
+                        }
+                        if !reg.r2.isFinite || reg.r2 < 0.90 {
+                            reasons.append("R² = \(String(format: "%.4f", reg.r2)) < 0.90")
+                        }
+                        if !effFrac.isFinite || effFrac < 0.50 || effFrac > 1.50 {
+                            let effText = eff.isFinite ? String(format: "%.1f%%", eff) : "NaN"
+                            reasons.append(L10n.tr("扩增效率 \(effText) 超出有效区间 50%–150%", "efficiency \(effText) outside valid 50%–150% range"))
+                        }
+                        return L10n.tr(
+                            "标准曲线未通过质量门禁（\(reasons.joined(separator: "；"))），已拒绝用于绝对定量与 Pfaffl 效率注入。",
+                            "Standard curve failed quality gate (\(reasons.joined(separator: "; "))); rejected for quantification and Pfaffl efficiency injection."
+                        )
+                    }
+                    var notes: [String] = []
+                    if pts.count < 3 {
+                        notes.append(L10n.tr("仅 \(pts.count) 个标准品点（R² 恒为 1.0），建议至少 4–5 个梯度浓度", "only \(pts.count) calibration points (R² trivially 1.0); >=4 dilution levels recommended"))
+                    }
+                    if reg.r2 < 0.98 {
+                        notes.append(L10n.tr("线性拟合 R² = \(String(format: "%.4f", reg.r2)) 低于 MIQE 推荐值 0.98", "linearity R² = \(String(format: "%.4f", reg.r2)) is below MIQE recommended 0.98"))
+                    }
+                    if eff < 90.0 || eff > 110.0 {
+                        notes.append(L10n.tr("扩增效率 \(String(format: "%.1f%%", eff)) 偏离 MIQE 理想区间 90%–110%", "efficiency \(String(format: "%.1f%%", eff)) outside MIQE ideal 90%–110% range"))
+                    }
+                    return notes.isEmpty ? nil : notes.joined(separator: "; ")
+                }()
                 let fit = QPCRStandardCurveFit(
                     targetKey: tk,
                     target: label,
@@ -1562,7 +1803,8 @@ public enum QPCRAnalysisEngine {
                     slopeSE: reg.slopeSE,
                     efficiencySE: effSE,
                     ctMin: ys.min(),
-                    ctMax: ys.max()
+                    ctMax: ys.max(),
+                    warning: fitWarn
                 )
                 fits.append(fit)
                 fitMap[tk] = fit
@@ -1578,7 +1820,8 @@ public enum QPCRAnalysisEngine {
                     xMin: nil,
                     xMax: nil,
                     valid: false,
-                    points: pts
+                    points: pts,
+                    warning: L10n.tr("标准品点数不足或浓度无梯度，无法拟合标准曲线。", "Insufficient standard points or zero concentration spread for regression.")
                 )
                 fits.append(fit)
             }
@@ -1607,13 +1850,14 @@ public enum QPCRAnalysisEngine {
                   let intercept = fit.intercept else { continue }
             
             let logQ = (ct - intercept) / slope
-            let bKey = "\(sk)|\(tk)"
+            let compKey = compositeSampleKey(group: w.group, sample: w.sample)
+            let bKey = "\(compKey)|\(tk)"
             if buckets[bKey] == nil {
                 let grp = w.group.trimmingCharacters(in: .whitespaces)
                 let smp = w.sample.trimmingCharacters(in: .whitespaces)
                 buckets[bKey] = StdBucket(
                     sample: smp,
-                    sampleKey: sk,
+                    sampleKey: compKey,
                     target: fit.target,
                     targetKey: tk,
                     group: grp,
@@ -1733,15 +1977,16 @@ public enum QPCRAnalysisEngine {
                   w.wellType == .sample, let ct = w.ct else { continue }
             let tk = normKey(w.target)
             guard uniqueRefKeys.contains(tk) else { continue }
-            let sk = normKey(w.sample)
-            guard !sk.isEmpty else { continue }
+            let skRaw = normKey(w.sample)
+            guard !skRaw.isEmpty else { continue }
+            let bk = compositeSampleKey(group: w.group, sample: w.sample)
             if targetLabel[tk] == nil { targetLabel[tk] = w.target.trimmingCharacters(in: .whitespaces) }
             let grp = w.group.trimmingCharacters(in: .whitespaces)
-            // 严禁将空 group 回退为 sample 名制造伪单样本分组
-            if sampleGroup[sk] == nil || (sampleGroup[sk]?.isEmpty == true && !grp.isEmpty) {
-                sampleGroup[sk] = grp
+            // 严禁将空 group 回退为 sample 名制造伪单样本分组，且按 (group, sample) 复合键分桶严禁跨组合并同名样本 (P2-5)
+            if sampleGroup[bk] == nil || (sampleGroup[bk]?.isEmpty == true && !grp.isEmpty) {
+                sampleGroup[bk] = grp
             }
-            sampleRefCts[sk, default: [:]][tk, default: []].append(ct)
+            sampleRefCts[bk, default: [:]][tk, default: []].append(ct)
         }
 
         let completeSamples = sampleRefCts.keys.sorted().filter { sk in
@@ -1923,11 +2168,29 @@ public enum QPCRAnalysisEngine {
                     "Reference \(label) has stepwise geNorm M=\(String(format: "%.3f", mVal)) > 1.0 (unstable)."
                 ))
             }
-            if let rho = nfRho, rho > 0.50 {
+            // 注：0.50 为本工具经验提示阈值，非 Andersen et al. (2004) 原文硬性截断标准
+            let normFinderEmpiricalRhoThreshold = 0.50
+            if let rho = nfRho, rho > normFinderEmpiricalRhoThreshold {
                 anyUnstable = true
                 warnings.append(L10n.tr(
-                    "内参 \(label) 的 NormFinder 稳定度 ρ=\(String(format: "%.3f", rho)) > 0.50，组间/组内变异过高。",
-                    "Reference \(label) has NormFinder stability ρ=\(String(format: "%.3f", rho)) > 0.50 (excessive inter/intra-group variation)."
+                    "内参 \(label) 的 NormFinder 稳定度 ρ=\(String(format: "%.3f", rho)) 超过经验参考阈值 0.50（注：0.50 为经验提示阈值，非 Andersen 2004 硬性截断标准，应结合各候选基因相对排序综合判读）。",
+                    "Reference \(label) has NormFinder stability ρ=\(String(format: "%.3f", rho)) > 0.50 (empirical advisory threshold, not an Andersen 2004 hard cutoff; interpret alongside relative ranking)."
+                ))
+            }
+        }
+
+        // P3-5: 检测 geNorm 最差排除基因与 NormFinder 最优基因（最低 ρ）排序冲突，提示 Andersen 2004 >40% 不稳定内参假设失效风险
+        if nGenes >= 3,
+           let geNormWorst = exclusionOrder.first,
+           !normFinderMap.isEmpty,
+           let bestNFEntry = normFinderMap.min(by: { $0.value < $1.value }) {
+            let nfBestLabel = targetLabel[uniqueRefKeys[bestNFEntry.key]] ?? uniqueRefKeys[bestNFEntry.key]
+            let maxM = stepwiseM.values.max() ?? 0.0
+            let nfSpread = (normFinderMap.values.max() ?? 0.0) - bestNFEntry.value
+            if nfBestLabel == geNormWorst && (maxM > 0.15 || nfSpread > 0.05) {
+                warnings.append(L10n.tr(
+                    "排序冲突提示：geNorm 最先排除的最不稳定内参 [\(nfBestLabel)] 在 NormFinder 中反被排为最优（最低 ρ）。根据 Andersen et al. (2004) 局限，当候选内参中不稳定/共调控基因占比过高（约 >40%）时，双向中心化会将组间系统效应转嫁至稳定基因；建议增加独立通路候选内参（≥5 个）交叉复核。",
+                    "Ranking conflict advisory: geNorm's least stable gene [\(nfBestLabel)] is ranked best (lowest ρ) by NormFinder. Per Andersen et al. (2004), when >40% of candidate references are unstable or co-regulated, two-way centering can transfer inter-group bias onto stable genes; add more independent candidate references (ideally ≥5) to verify."
                 ))
             }
         }
@@ -2103,7 +2366,7 @@ public enum QPCRAnalysisEngine {
             )
         }
         
-        let paramsDict: [String: AnyCodableValue] = [
+        var paramsDict: [String: AnyCodableValue] = [
             "referenceTargets": .array(settings.referenceTargets.map { .string($0) }),
             "activeReferences": .array(analysis.references.map { .string($0) }),
             "controlGroup": .string(settings.controlGroup),
@@ -2121,6 +2384,9 @@ public enum QPCRAnalysisEngine {
             "defaultEfficiencyPct": .double(settings.defaultEfficiencyPct),
             "quantityIsLog10": .bool(settings.quantityIsLog10)
         ]
+        if !analysis.duplicateSampleNamesAcrossGroups.isEmpty {
+            paramsDict["duplicateSampleNamesAcrossGroups"] = .array(analysis.duplicateSampleNamesAcrossGroups.map { .string($0) })
+        }
         
         var exclusions: [AnalysisRun.Exclusion] = []
         for w in wells {
