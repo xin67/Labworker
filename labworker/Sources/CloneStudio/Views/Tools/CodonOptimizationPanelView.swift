@@ -13,6 +13,7 @@ public struct CodonOptimizationPanelView: View {
     @State private var preset: SynthesisVendorPreset = .twist
     @State private var forbiddenEnzymes: Set<String> = Set(CodonOptimizationEngine.defaultForbiddenEnzymes)
     @State private var customForbiddenText: String = ""
+    @State private var customUpstream5UTRText: String = ""
     @State private var minWindowGC: Double = 35
     @State private var maxWindowGC: Double = 65
     @State private var maxHomopolymer: Int = 5
@@ -158,6 +159,16 @@ public struct CodonOptimizationPanelView: View {
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 11.5))
                         .frame(maxWidth: 260)
+                }
+
+                HStack(spacing: 8) {
+                    Text(L10n.tr("自定义 5'-UTR (可选):", "Custom 5'-UTR (optional):"))
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    TextField(L10n.tr("留空采用宿主默认 RBS/Kozak（>70 nt 自动截断告警）", "Blank uses host RBS/Kozak (>70 nt triggers truncation warning)"), text: $customUpstream5UTRText)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 11.5))
+                        .frame(maxWidth: 340)
                 }
             }
         }
@@ -335,6 +346,7 @@ public struct CodonOptimizationPanelView: View {
             .components(separatedBy: CharacterSet(charactersIn: ",;\n "))
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
+        let cleaned5UTR = BioSequence.clean(customUpstream5UTRText)
         let cfg = CodonOptimizationEngine.OptimizationConfig(
             host: host,
             preset: preset,
@@ -345,7 +357,8 @@ public struct CodonOptimizationPanelView: View {
             gcWindowSizeBp: 50,
             maxHomopolymerLength: maxHomopolymer,
             maxDirectRepeatLength: maxRepeatLen,
-            optimizeFivePrimeStructure: optimizeFivePrime
+            optimizeFivePrimeStructure: optimizeFivePrime,
+            customUpstream5UTR: cleaned5UTR.isEmpty ? nil : cleaned5UTR
         )
         report = CodonOptimizationEngine.optimize(
             inputSequence: rawInput,

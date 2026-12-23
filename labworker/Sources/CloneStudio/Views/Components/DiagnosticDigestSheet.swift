@@ -308,10 +308,10 @@ public struct DiagnosticDigestSheet: View {
                 let bg = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: StudioRadius.inner)
                 ctx.fill(bg, with: .color(Color(red: 0.06, green: 0.08, blue: 0.12)))
 
-                let lanesData: [(title: String, bands: [Int], color: Color)] = [
-                    ("DL5000", ladderSizes, .orange),
-                    (L10n.t("空载"), rec.emptyVectorBandsBp, .cyan),
-                    (L10n.t("重组"), rec.recombinantBandsBp, .green)
+                let lanesData: [(title: String, bands: [Int], partialBands: [Int], color: Color)] = [
+                    ("DL5000", ladderSizes, [], .orange),
+                    (L10n.t("空载"), rec.emptyVectorBandsBp, rec.emptyPartialBandsBp, .cyan),
+                    (L10n.t("重组"), rec.recombinantBandsBp, rec.recombinantPartialBandsBp, .green)
                 ]
                 let topMargin: CGFloat = 28
                 let bottomMargin: CGFloat = 14
@@ -345,6 +345,25 @@ public struct DiagnosticDigestSheet: View {
                             ctx.draw(label, at: CGPoint(x: cx + bw / 2 + 4, y: yPos), anchor: .leading)
                         }
                     }
+
+                    for pbp in lane.partialBands {
+                        let yFrac = conc.migrationY(sizeBp: pbp)
+                        let yPos = topMargin + CGFloat(yFrac) * usableH
+                        let dashPath = Path { p in
+                            p.move(to: CGPoint(x: cx - bw / 2, y: yPos))
+                            p.addLine(to: CGPoint(x: cx + bw / 2, y: yPos))
+                        }
+                        ctx.stroke(
+                            dashPath,
+                            with: .color(Color.orange.opacity(0.75)),
+                            style: StrokeStyle(lineWidth: 2.2, lineCap: .round, dash: [4, 3])
+                        )
+                        let label = Text("\(pbp)*")
+                            .font(.system(size: 8.0, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundColor(Color.orange.opacity(0.85))
+                        ctx.draw(label, at: CGPoint(x: cx + bw / 2 + 4, y: yPos), anchor: .leading)
+                    }
                 }
             }
             .allowedDynamicRange(.standard)
@@ -354,6 +373,16 @@ public struct DiagnosticDigestSheet: View {
                     .stroke(StudioPalette.cardBorder(isLight: appState.isLightAppearance), lineWidth: 1)
             )
             .frame(minHeight: 240, maxHeight: 300)
+
+            if !rec.emptyPartialBandsBp.isEmpty || !rec.recombinantPartialBandsBp.isEmpty || rec.emptyMayLeaveUncutCircular || rec.recombinantMayLeaveUncutCircular {
+                Text(
+                    (rec.emptyMayLeaveUncutCircular || rec.recombinantMayLeaveUncutCircular)
+                        ? L10n.tr("橙色虚线 (*): 甲基化受抑制位点未完全切开时的潜在部分酶切条带；环状质粒全切点受抑制时还可能残留未切超螺旋/开环条带。", "Dashed amber (*): potential partial-cleavage bands from methylation-impaired sites; uncut circular plasmid species may also remain.")
+                        : L10n.tr("橙色虚线 (*): 甲基化受抑制位点未完全切开时的潜在部分酶切条带。", "Dashed amber (*): potential partial-cleavage bands from methylation-impaired sites.")
+                )
+                .font(.system(size: 10.5))
+                .foregroundStyle(.orange)
+            }
         }
     }
 

@@ -508,7 +508,7 @@ public struct PrimerCardView: View {
             let tmWarnings: [String] = {
                 let targetSeq = primer.specificSequence.isEmpty ? primer.fullSequence : primer.specificSequence
                 var warns = PrimerCardThermoCache.tmResult(for: targetSeq).warnings
-                if fullLengthTm != nil && targetSeq != primer.fullSequence {
+                if targetSeq != primer.fullSequence {
                     warns.append(contentsOf: PrimerCardThermoCache.tmResult(for: primer.fullSequence).warnings)
                 }
                 return warns

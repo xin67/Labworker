@@ -14,7 +14,7 @@ public struct CRISPRDeconvolutionEngine: Sendable {
     public static let standardModelAssumptions: [String] = [
         "Linear superposition of ideal one-hot four-channel peak templates (TIDE/ICE-inspired Lawson-Hanson NNLS + <1% sparse refit, not exact Synthego ICE LASSO).",
         "Sensitive to capillary electrophoresis dye-terminator secondary-peak compression and signal decay, which can bias absolute indel/KO/HDR estimates; inspect trace quality alongside scores.",
-        "Requires baseline-subtracted, Mott quality-trimmed trace peaks; low fit R^2 (<0.75) indicates unreliable absolute quantification (prefer R^2-scaled metrics)."
+        "Matrix entry applies per-channel 10th-percentile baseline subtraction by default (subtractBaseline=true, disabled automatically when already subtracted by chromatogram entry); low fit R^2 (<0.75) indicates unreliable absolute quantification (prefer R^2-scaled indel/KO/HDR/total-edited metrics)."
     ]
 
     // MARK: - 1. 数据模型
@@ -1297,7 +1297,8 @@ public struct CRISPRDeconvolutionEngine: Sendable {
             requestedWindowBp: requestedWindowBp,
             shiftRange: shiftRange,
             hdrWindowPeaksACGT: hdrWin,
-            alignmentOffsetBp: alignOffset
+            alignmentOffsetBp: alignOffset,
+            subtractBaseline: false
         )
         if hdrAlignFailed {
             var warns = res.warnings

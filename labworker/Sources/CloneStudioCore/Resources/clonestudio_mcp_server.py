@@ -5756,22 +5756,6 @@ _CRISPR_DECONV_MODEL_ASSUMPTIONS = [
 ]
 
 
-def _subtract_channel_baselines(peaks: list, quantile: float = 0.10) -> list:
-    if not peaks:
-        return peaks
-    n = len(peaks)
-    q = min(0.5, max(0.0, quantile))
-    idx = min(n - 1, max(0, int((n - 1) * q)))
-    baselines = []
-    for ch in range(4):
-        vals = sorted((row[ch] if len(row) > ch else 0.0) for row in peaks)
-        baselines.append(vals[idx])
-    return [
-        [max(0.0, (row[ch] if len(row) > ch else 0.0) - baselines[ch]) for ch in range(4)]
-        for row in peaks
-    ]
-
-
 def deconvolve_sanger_crispr(args: dict) -> dict:
     """TIDE/ICE 风格 Lawson-Hanson NNLS + <1% 稀疏剪枝重拟合解卷积（与 Swift CRISPRDeconvolutionEngine 1:1 对齐）"""
     wt_seq = _clean_seq_preserving_n(args.get("wt_sequence") or "")
@@ -5789,7 +5773,7 @@ def deconvolve_sanger_crispr(args: dict) -> dict:
     if not wt_peaks and wt_seq:
         wt_peaks = peaks_from_sequence(wt_seq)
     wt_peaks = [[float(v) for v in row[:4]] for row in (wt_peaks or [])]
-    if subtract_baseline and wt_peaks:
+    if subtract_baseline and wt_peaks and not args.get("_wt_baseline_subtracted", False):
         wt_peaks = _subtract_channel_baselines(wt_peaks)
 
     is_rev_sg = bool(args.get("is_reverse_strand_sgrna", False))
@@ -5828,7 +5812,7 @@ def deconvolve_sanger_crispr(args: dict) -> dict:
         cut_idx, is_rev_sg = loc
 
     edited_win_peaks = [[float(v) for v in row[:4]] for row in (args.get("edited_peaks_acgt") or [])]
-    if subtract_baseline and edited_win_peaks:
+    if subtract_baseline and edited_win_peaks and not args.get("_edited_baseline_subtracted", False):
         edited_win_peaks = _subtract_channel_baselines(edited_win_peaks)
 
     warnings = []
@@ -8818,6 +8802,7 @@ class DeconvoluteCrisprSangerInputDict(TypedDict, total=False):
     noise_floor_weight: float
     min_component_percent: float
     alignment_offset_bp: int
+    subtract_baseline: bool
     wt_ab1_path: Optional[str]
     edited_ab1_path: Optional[str]
 
@@ -9106,9 +9091,11 @@ def _prepare_deconv_input_dict(raw: Dict[str, Any]) -> Dict[str, Any]:
     # 统一峰矩阵模式与 .ab1 模式默认偏移范围为 -20..+20 bp（对齐 Swift CRISPRDeconvolutionEngine；大片段缺失可显式传 -30..+14）
     default_smin = -20
     default_smax = 20
-    for k, dv in (("shift_min_bp", default_smin), ("shift_max_bp", default_smax), ("noise_floor_weight", 1e-6), ("min_component_percent", 1.0), ("alignment_offset_bp", 0)):
+    for k, dv in (("shift_min_bp", default_smin), ("shift_max_bp", default_smax), ("noise_floor_weight", 1e-6), ("min_component_percent", 1.0), ("alignment_offset_bp", 0), ("subtract_baseline", True)):
         if d.get(k) is None:
             d[k] = dv
+    if not isinstance(d["subtract_baseline"], bool):
+        raise ValueError(f"subtract_baseline 必须为布尔值，收到 {type(d['subtract_baseline']).__name__}")
     for k in ("window_length_bp", "requested_window_length_bp", "cut_index_0based", "shift_min_bp", "shift_max_bp", "alignment_offset_bp"):
         if d.get(k) is not None and not _is_non_bool_int(d[k]):
             raise ValueError(f"{k} 必须为整数，收到 {type(d[k]).__name__}")
@@ -9216,6 +9203,7 @@ if _HAS_PYDANTIC:
         noise_floor_weight: float = Field(default=1e-6, ge=0.0)
         min_component_percent: float = Field(default=1.0, ge=0.0, le=50.0)
         alignment_offset_bp: int = 0
+        subtract_baseline: bool = True
         wt_ab1_path: Optional[str] = None
         edited_ab1_path: Optional[str] = None
 
@@ -9520,7 +9508,7 @@ def _stdlib_validate_deconv(raw: Dict[str, Any]) -> Dict[str, Any]:
         "hdr_donor_sequence", "hdr_peaks_acgt", "cut_index_0based",
         "is_reverse_strand_sgrna", "window_length_bp", "requested_window_length_bp",
         "shift_min_bp", "shift_max_bp", "noise_floor_weight", "min_component_percent",
-        "alignment_offset_bp", "wt_ab1_path", "edited_ab1_path",
+        "alignment_offset_bp", "subtract_baseline", "wt_ab1_path", "edited_ab1_path",
     }
     unknown = set(raw.keys()) - allowed
     if unknown:
@@ -9684,7 +9672,9 @@ def tool_deconvolute_crispr_sanger(args: Dict[str, Any]) -> DeconvoluteCrisprSan
         ws, we = _mott_quality_trim_range(wt_parsed.get("qualities") or [])
         wt_seq_trim = wt_parsed["sequence"][ws:we]
         wt_peaks_trim = wt_parsed["peaks_acgt"][ws:we]
-        validated["wt_peaks_acgt"] = _subtract_channel_baselines(wt_peaks_trim)
+        do_sub = bool(validated.get("subtract_baseline", True))
+        validated["wt_peaks_acgt"] = _subtract_channel_baselines(wt_peaks_trim) if do_sub else wt_peaks_trim
+        validated["_wt_baseline_subtracted"] = do_sub
         if not validated.get("wt_sequence"):
             validated["wt_sequence"] = wt_seq_trim
 
@@ -9697,7 +9687,10 @@ def tool_deconvolute_crispr_sanger(args: Dict[str, Any]) -> DeconvoluteCrisprSan
             ed_parsed = _extract_ab1_peaks_acgt(f.read())
         es, ee = _mott_quality_trim_range(ed_parsed.get("qualities") or [])
         ed_seq_trim = ed_parsed["sequence"][es:ee]
-        ed_peaks_corr = _subtract_channel_baselines(ed_parsed["peaks_acgt"][es:ee])
+        do_sub = bool(validated.get("subtract_baseline", True))
+        ed_peaks_raw = ed_parsed["peaks_acgt"][es:ee]
+        ed_peaks_corr = _subtract_channel_baselines(ed_peaks_raw) if do_sub else ed_peaks_raw
+        validated["_edited_baseline_subtracted"] = do_sub
         cut_idx = validated.get("cut_index_0based")
         wt_seq = _clean_seq_preserving_n(validated.get("wt_sequence") or "")
         sg_seq = clean_seq(validated.get("sgrna_sequence") or "")
@@ -10193,6 +10186,7 @@ MCP_TOOLS = [
                 "noise_floor_weight": {"type": "number", "minimum": 0.0, "default": 1e-6, "description": "NNLS 权重噪声过滤阈值，默认 1e-6"},
                 "min_component_percent": {"type": "number", "minimum": 0.0, "maximum": 50.0, "default": 1.0, "description": "TIDE/ICE 风格稀疏剪枝最小占比阈值 (%)，默认 1.0"},
                 "alignment_offset_bp": {"type": "integer", "default": 0, "description": "上游 WT vs Edited 对齐偏移量 (bp)"},
+                "subtract_baseline": {"type": "boolean", "default": True, "description": "是否对输入四通道峰矩阵执行每通道 10% 分位数基线扣除，默认 True（.ab1 入口自动去重避免二次扣除）"},
                 "wt_ab1_path": {"type": ["string", "null"], "description": "可选：野生型 .ab1/.abi 测序文件绝对路径"},
                 "edited_ab1_path": {"type": ["string", "null"], "description": "可选：编辑池 .ab1/.abi 测序文件绝对路径"}
             }

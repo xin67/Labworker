@@ -3236,15 +3236,17 @@ public enum WesternBlotEngine {
     }
     
     public static func exportBlotCSV(_ out: BlotQuantificationOut) -> String {
+        let engineTag = "swift-native"
         var lines = [
+            "# Engine: \(engineTag)",
             "# Saturation_Policy: \(out.saturationPolicy.rawValue)",
-            "Lane,Sample,Group,Target_Net_IOD,Loading_Net_IOD,Target_Bg,Normalized_Ratio,Fold_Change,Saturated,Clipped_Pct,Excluded_From_Stats"
+            "Lane,Sample,Group,Target_Net_IOD,Loading_Net_IOD,Target_Bg,Normalized_Ratio,Fold_Change,Saturated,Clipped_Pct,Excluded_From_Stats,Engine,Saturation_Policy"
         ]
         let excludedSet = Set(out.excludedBands.map(\.laneIndex))
         for r in out.laneRows {
             let isEx = excludedSet.contains(r.laneIndex)
             lines.append(
-                "\(r.laneIndex),\(r.sampleName),\(r.groupName),\(String(format: "%.2f", r.targetNetVolume)),\(String(format: "%.2f", r.loadingNetVolume)),\(String(format: "%.4f", r.targetBackground)),\(String(format: "%.4f", r.normalizedRatio)),\(String(format: "%.4f", r.foldChange)),\(r.isSaturated ? "YES" : "NO"),\(String(format: "%.2f", r.clippedPct)),\(isEx ? "YES" : "NO")"
+                "\(r.laneIndex),\(r.sampleName),\(r.groupName),\(String(format: "%.2f", r.targetNetVolume)),\(String(format: "%.2f", r.loadingNetVolume)),\(String(format: "%.4f", r.targetBackground)),\(String(format: "%.4f", r.normalizedRatio)),\(String(format: "%.4f", r.foldChange)),\(r.isSaturated ? "YES" : "NO"),\(String(format: "%.2f", r.clippedPct)),\(isEx ? "YES" : "NO"),\(engineTag),\(out.saturationPolicy.rawValue)"
             )
         }
         if !out.excludedBands.isEmpty {
@@ -3268,13 +3270,15 @@ public enum WesternBlotEngine {
             "# Background_Method: \(bgMethodStr) (rolling_ball_radius=\(res.params.rollingBallRadius))",
             "# Linearize_sRGB: \(linearizeStr)",
             "# Saturation_Policy: \(policy.rawValue) (threshold=\(String(format: "%.1f%%", res.params.saturationRatioThreshold * 100.0)))",
-            "Band_ID,Lane,Row,X,Y,Width,Height,Peak_Y,Raw_IOD,Background_IOD,Net_IOD,Normalized_Ratio,Fold_Change,Saturated,Saturated_Pct,Excluded_From_Stats,Engine,Unified_Row_ROI,Background_Method,Linearize_sRGB,Saturation_Policy"
+            "Band_ID,Lane,Row,X,Y,Width,Height,Peak_Y,Raw_IOD,Background_IOD,Net_IOD,Normalized_Ratio,Fold_Change,Saturated,Saturated_Pct,Excluded_From_Stats,Engine,Unified_Row_ROI,Background_Method,Linearize_sRGB,Saturation_Policy,Rolling_Ball_Radius,Saturation_Threshold_Pct"
         ]
+        let rbRadiusStr = "\(res.params.rollingBallRadius)"
+        let satThreshPctStr = String(format: "%.1f", res.params.saturationRatioThreshold * 100.0)
         let excludedLaneSet = Set((quantOut?.excludedBands ?? []).map(\.laneIndex))
         for b in res.bands {
             let isEx = (policy == .excludeFromStats) && (b.isSaturated || excludedLaneSet.contains(b.laneIndex + 1))
             lines.append(
-                "\(b.id),\(b.laneIndex + 1),\(b.rowIndex + 1),\(b.x),\(b.y),\(b.width),\(b.height),\(b.peakY),\(String(format: "%.1f", b.rawIOD)),\(String(format: "%.1f", b.backgroundIOD)),\(String(format: "%.1f", b.netIOD)),\(String(format: "%.4f", b.normalizedRatio)),\(String(format: "%.4f", b.foldChange)),\(b.isSaturated ? "YES" : "NO"),\(String(format: "%.2f", b.saturatedRatio * 100.0)),\(isEx ? "YES" : "NO"),\(engineTag),\(unifiedROIStr),\(bgMethodStr),\(linearizeStr),\(policy.rawValue)"
+                "\(b.id),\(b.laneIndex + 1),\(b.rowIndex + 1),\(b.x),\(b.y),\(b.width),\(b.height),\(b.peakY),\(String(format: "%.1f", b.rawIOD)),\(String(format: "%.1f", b.backgroundIOD)),\(String(format: "%.1f", b.netIOD)),\(String(format: "%.4f", b.normalizedRatio)),\(String(format: "%.4f", b.foldChange)),\(b.isSaturated ? "YES" : "NO"),\(String(format: "%.2f", b.saturatedRatio * 100.0)),\(isEx ? "YES" : "NO"),\(engineTag),\(unifiedROIStr),\(bgMethodStr),\(linearizeStr),\(policy.rawValue),\(rbRadiusStr),\(satThreshPctStr)"
             )
         }
         if let exList = quantOut?.excludedBands, !exList.isEmpty {
@@ -3337,6 +3341,9 @@ public enum WesternBlotEngine {
             paramsDict["recommendedExposureSeconds"] = .double(expRec.recommendedExposureSeconds)
             paramsDict["recommendedImagePath"] = .string(expRec.recommendedImagePath)
             paramsDict["allBandsLinear"] = .bool(expRec.allBandsLinear)
+            paramsDict["allEvaluatedBandsLinear"] = .bool(expRec.allEvaluatedBandsLinear)
+            paramsDict["anyBandSaturatedInMaxExposure"] = .bool(expRec.anyBandSaturatedInMaxExposure)
+            paramsDict["skippedBandCount"] = .int(expRec.skippedBandCount)
             if let recFrame = expRec.frames.first(where: { $0.imagePath == expRec.recommendedImagePath }) {
                 paramsDict["recommendedMeanSNR"] = .double(recFrame.meanSNR)
                 paramsDict["recommendedMinBandSNR"] = .double(recFrame.minBandSNR)

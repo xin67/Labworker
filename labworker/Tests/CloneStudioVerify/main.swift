@@ -6476,10 +6476,34 @@ func runTest70AuditRepairsRegression() throws {
     )
     let wbCsv9f = WesternBlotEngine.exportWBAnalysisCSV(dummyWB)
     assert(wbCsv9f.contains("# Engine: swift-native") && wbCsv9f.contains("# Unified_Row_ROI:") && wbCsv9f.contains("# Background_Method:"), "WB export CSV must include engine/ROI/background provenance headers")
-    assert(wbCsv9f.contains("Excluded_From_Stats,Engine,Unified_Row_ROI,Background_Method,Linearize_sRGB,Saturation_Policy"), "WB export CSV header must include provenance columns in body")
-    assert(wbCsv9f.contains(",swift-native,true,\(dummyWB.params.backgroundMode.rawValue),false,excludeFromStats"), "WB export CSV data rows must carry provenance column values")
+    assert(wbCsv9f.contains("Excluded_From_Stats,Engine,Unified_Row_ROI,Background_Method,Linearize_sRGB,Saturation_Policy,Rolling_Ball_Radius,Saturation_Threshold_Pct"), "WB export CSV header must include provenance + radius/threshold columns in body")
+    assert(wbCsv9f.contains(",swift-native,true,\(dummyWB.params.backgroundMode.rawValue),false,excludeFromStats,\(dummyWB.params.rollingBallRadius),"), "WB export CSV data rows must carry provenance + radius/threshold values")
 
-    // (7) Methylation impaired partial-cleavage band simulation (BsaI Dcm-impaired site)
+    let dummyQuantOut = BlotQuantificationOut(
+        laneRows: [], groupStats: [], groups: ["Ctrl"], controlGroup: "Ctrl",
+        globalBackground: 100.0, saturationPolicy: .excludeFromStats, excludedBands: []
+    )
+    let blotCsv9f = WesternBlotEngine.exportBlotCSV(dummyQuantOut)
+    assert(blotCsv9f.contains("# Engine: swift-native") && blotCsv9f.contains("Excluded_From_Stats,Engine,Saturation_Policy"), "exportBlotCSV must carry Engine and Saturation_Policy provenance headers and body columns")
+
+    let expRecMock = WesternBlotEngine.WBExposureRecommendation(
+        recommendedImagePath: "/tmp/exp_10s.tif",
+        recommendedExposureSeconds: 10.0,
+        reason: "Linear across 3 unsaturated frames; 4th frame saturated",
+        allBandsLinear: false,
+        allEvaluatedBandsLinear: true,
+        anyBandSaturatedInMaxExposure: true,
+        skippedBandCount: 0,
+        bandLinearities: [],
+        frames: []
+    )
+    let wbRun9f = WesternBlotEngine.buildWBAnalysisRun(result: dummyWB, quantOut: dummyQuantOut, exposureRecommendation: expRecMock)
+    assert(wbRun9f.parameters["allBandsLinear"]?.boolValue == false, "buildWBAnalysisRun must preserve allBandsLinear=false when max frame saturates")
+    assert(wbRun9f.parameters["allEvaluatedBandsLinear"]?.boolValue == true, "buildWBAnalysisRun must record allEvaluatedBandsLinear=true")
+    assert(wbRun9f.parameters["anyBandSaturatedInMaxExposure"]?.boolValue == true, "buildWBAnalysisRun must record anyBandSaturatedInMaxExposure=true")
+    assert(wbRun9f.parameters["skippedBandCount"]?.intValue == 0, "buildWBAnalysisRun must record skippedBandCount=0")
+
+    // (7) Methylation impaired partial-cleavage band simulation & uncut-circular risk (BsaI Dcm-impaired site)
     if let bsaI = RestrictionEnzymeDatabase.shared.find(name: "BsaI") {
         let flankA = String(repeating: "ATAA", count: 100) // 400 bp
         let flankB = String(repeating: "TATT", count: 150) // 600 bp
@@ -6489,6 +6513,11 @@ func runTest70AuditRepairsRegression() throws {
         let partialFrags = DiagnosticDigestEngine.partialDigestBands(sequence: impairedPlasmid, enzymes: [bsaI], isCircular: true, damMethylated: true, dcmMethylated: true, cpgMethylated: false)
         assert(completeFrags.count == 2, "Complete digest with 1 reliable + 1 impaired BsaI site must yield 2 bands (got \(completeFrags))")
         assert(partialFrags == [impairedPlasmid.count], "Partial digest when Dcm-impaired BsaI fails to cut must predict full-length \(impairedPlasmid.count) bp extra band (got \(partialFrags))")
+
+        // All cuts on circular plasmid are Dcm-impaired -> mayLeaveUncutCircular must be true
+        let allImpairedCircular = flankA + "CCAGGTCTC" + flankB + "CCAGGTCTC"
+        let assessAllImp = DiagnosticDigestEngine.partialDigestAssessment(sequence: allImpairedCircular, enzymes: [bsaI], isCircular: true, damMethylated: true, dcmMethylated: true, cpgMethylated: false)
+        assert(assessAllImp.hasImpairedCuts && assessAllImp.mayLeaveUncutCircular, "Circular plasmid with only impaired cuts must flag mayLeaveUncutCircular=true")
     }
 
     // (8) CAI undefined (M/W-only) notice + product-path reachable >70 nt RNA truncation warning
@@ -6499,13 +6528,18 @@ func runTest70AuditRepairsRegression() throws {
     let longUTRReport = CodonOptimizationEngine.optimize(inputSequence: String(CodonOptimizationEngine.demoEGFPFragmentDNA.prefix(90)), isProteinInput: false, config: longUTRConfig)
     assert(longUTRReport.notices.contains(where: { $0.contains("70 nt") }), "Custom >25 nt 5'-UTR must reach >70 nt RNA truncation warning in optimize() product path")
 
-    // (9) CRISPRDeconvolutionEngine.deconvolvePeakMatrices automatic baseline subtraction
+    // (9) CRISPRDeconvolutionEngine.deconvolvePeakMatrices automatic baseline subtraction & chromatogram single-subtraction check
     let dcWTSeq = "GCTAGCTAGCATCGATCGATGCTAGCTAGCATGAGGCTCAGTACCTGATCCGATAGTCGATTGCAACGGTAACCGGTTAACTGACTGACTGATCGTACGTCCGGTTAACCAGTCGATCGATGCATGCATGAACCTTGGAAGGCCAATTGGCATGCATGCATCGATCGATCGGAATTCCGGTTAACCGGTTACGTACGTAC"
     let dcBaseWT = CRISPRDeconvolutionEngine.peaksFromSequence(dcWTSeq, primarySignal: 1000.0, backgroundSignal: 0.0)
     let dcOffsetWT = dcBaseWT.map { row in row.map { $0 + 200.0 } }
     let dcOffsetEd = Array(dcOffsetWT[30..<180])
     let dcRes = CRISPRDeconvolutionEngine.deconvolvePeakMatrices(wtPeaksACGT: dcOffsetWT, editedWindowPeaksACGT: dcOffsetEd, cutIndex0Based: 30, requestedWindowBp: 150)
     assert(abs(dcRes.wtPercent - 100.0) < 0.5 && dcRes.rSquared > 0.99, "Matrix entry with +200 DC baseline offset must auto-subtract baseline and recover ~100% WT (got wt=\(dcRes.wtPercent), R2=\(dcRes.rSquared))")
+    let sg20Chrom = String(dcWTSeq.dropFirst(15).prefix(20))
+    let wtAB1_9f = SangerAlignmentEngine.generateSyntheticAB1Data(sequence: dcWTSeq, sampleName: "WT_9f.ab1", simulateNoisyEnds: false)
+    let wtRec9f = SangerAlignmentEngine.parseData(wtAB1_9f, filePath: "WT_9f.ab1")
+    let chromRes9f = CRISPRDeconvolutionEngine.deconvolveChromatograms(wt: wtRec9f, edited: wtRec9f, sgRNASequence: sg20Chrom, requestedWindowBp: 120)
+    assert(abs(chromRes9f.wtPercent - 100.0) < 0.5 && chromRes9f.rSquared > 0.99, "Chromatogram entry must subtract baseline exactly once and recover ~100% WT (got wt=\(chromRes9f.wtPercent), R2=\(chromRes9f.rSquared))")
 
     pass("Audit repairs regression suite passed (P2-1..P2-6, P3-1/2/3/6/8/9/10, Kazusa 7108 Insect table, 3-tier methylation, WB exposure linearity & qPCR StdCurve gate).")
 }
